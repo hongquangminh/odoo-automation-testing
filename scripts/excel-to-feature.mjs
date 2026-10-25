@@ -1,5 +1,6 @@
 // Chuyển mỗi file testcases/*.xlsx thành 1 file .feature (mỗi sheet = 1 kịch bản) để chạy chung bộ từ khóa với Gherkin.
 // Sheet có tên bắt đầu bằng "_" (vd _TuKhoa) bị bỏ qua.
+// Truyền đường dẫn file (node scripts/excel-to-feature.mjs a.xlsx) thì chỉ kiểm tra file đó và in nội dung Gherkin ra màn hình, không ghi file.
 import ExcelJS from 'exceljs';
 import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -19,9 +20,10 @@ export function rowToStep(action, args, where) {
   return pattern.replace(/\{string\}/g, () => quote(args[i++]));
 }
 
-async function convert(file) {
+async function convert(path) {
+  const file = basename(path);
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(join(SRC, file));
+  await wb.xlsx.readFile(path);
   const lines = ['# language: vi', `# Sinh tự động từ ${SRC}/${file}. Đừng sửa file này, sửa file Excel.`, `Tính năng: ${basename(file, '.xlsx')}`];
   wb.eachSheet((ws) => {
     if (ws.name.startsWith('_')) return;
@@ -34,9 +36,16 @@ async function convert(file) {
       lines.push(`    * ${rowToStep(action, [target, value].filter(Boolean), where)}`);
     });
   });
-  writeFileSync(join(OUT, basename(file, '.xlsx') + '.feature'), lines.join('\n') + '\n');
+  return lines.join('\n') + '\n';
 }
 
+const check = process.argv.slice(2);
+if (check.length) {
+  for (const f of check) process.stdout.write(await convert(f));
+  process.exit(0);
+}
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-for (const f of readdirSync(SRC).filter((f) => f.endsWith('.xlsx') && !f.startsWith('~$'))) await convert(f);
+for (const f of readdirSync(SRC).filter((f) => f.endsWith('.xlsx') && !f.startsWith('~$'))) {
+  writeFileSync(join(OUT, basename(f, '.xlsx') + '.feature'), await convert(join(SRC, f)));
+}

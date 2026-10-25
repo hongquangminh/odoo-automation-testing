@@ -40,4 +40,4 @@ for (let r = 2; r <= 200; r++) {
   };
 }
 
-await wb.xlsx.writeFile('testcases/BanHang.xlsx');
+await wb.xlsx.writeFile(process.argv[2] || 'testcases/BanHang.xlsx');

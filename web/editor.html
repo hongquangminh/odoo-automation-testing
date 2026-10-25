@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soạn kịch bản Gherkin</title>
+<style>
+  :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1100px; padding: 16px; color: #222; background: #fff; }
+  h1 { color: var(--brand); font-size: 22px; }
+  button { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; }
+  button.alt { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .grid { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  textarea { width: 100%; box-sizing: border-box; min-height: 420px; font: 14px/1.6 ui-monospace, Consolas, monospace; padding: 8px; border: 1px solid var(--line); border-radius: 4px; tab-size: 2; }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: 7px; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; }
+  .steps button { display: block; width: 100%; text-align: left; margin: 4px 0; background: #f6f1f5; color: #222; font: 13px ui-monospace, Consolas, monospace; padding: 6px 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
+  #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  label { font-weight: 600; display: block; margin: 8px 0 4px; }
+  .ai { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
+  .ai.bad { border-color: var(--bad); color: var(--bad); }
+  .ai pre { white-space: pre-wrap; background: #fff; padding: 8px; border: 1px solid var(--line); font-size: 13px; }
+  .ai ul { margin: 6px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<p><a href="./">← Về trang chính</a></p>
+<h1>Soạn kịch bản Gherkin</h1>
+<div class="grid">
+  <div>
+    <label for="name">Tên file</label>
+    <input id="name" type="text" placeholder="vd: ban-hang/tao-bao-gia.feature">
+    <label for="add">Thêm bước (gõ vài chữ để chọn, Enter để chèn)</label>
+    <input id="add" type="text" list="steplist" placeholder="vd: bấm nút">
+    <datalist id="steplist"></datalist>
+    <label for="text">Nội dung</label>
+    <textarea id="text" spellcheck="false"></textarea>
+    <div id="msg" role="status"></div>
+    <div id="ai"></div>
+    <div class="row">
+      <button id="check" class="alt">Kiểm tra cú pháp</button>
+      <button id="aibtn" class="alt" hidden>🤖 AI kiểm tra</button>
+      <button id="save" class="alt">Lưu</button>
+      <button id="run">Lưu và chạy</button>
+    </div>
+  </div>
+  <div>
+    <label>Các bước có sẵn</label>
+    <p class="muted">Bấm để chèn vào vị trí con trỏ, rồi điền chữ trên màn hình Odoo vào giữa dấu "". Đầu bước dùng Biết / Khi / Thì / Và.</p>
+    <div class="steps" id="steps"></div>
+  </div>
+</div>
+<script src="ai.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; };
+const path = new URLSearchParams(location.search).get('path');
+const NEW = `# language: vi
+Tính năng: Tên tính năng
+
+  Kịch bản: Tên kịch bản
+    Biết mở menu "Sales > Orders > Quotations"
+    Khi bấm nút "New"
+    Thì kiểm tra trạng thái là "Quotation"
+`;
+
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', body });
+  return r.json();
+}
+const filePath = () => {
+  let n = $('#name').value.trim().replace(/^features\//, '');
+  if (n && !n.endsWith('.feature')) n += '.feature';
+  return n && 'features/' + n;
+};
+
+// Mẫu bước: {string} → "" để QC điền
+fetch('api/keywords').then((r) => r.json()).then((kw) => {
+  const tpl = Object.values(kw).map((p) => p.replaceAll('{string}', '""'));
+  $('#steplist').innerHTML = tpl.map((t) => `<option value='${t.replace(/'/g, '&#39;')}'>`).join('');
+  $('#steps').innerHTML = tpl.map((t, i) => `<button type="button" data-i="${i}">${t.replace(/</g, '&lt;')}</button>`).join('');
+  $('#steps').onclick = (e) => { const i = e.target.dataset.i; if (i) insert(tpl[i]); };
+});
+
+/** Chèn bước thành 1 dòng mới sau dòng hiện tại, đặt con trỏ vào giữa dấu "" đầu tiên */
+function insert(step) {
+  const ta = $('#text');
+  const v = ta.value;
+  const end = v.indexOf('\n', ta.selectionEnd);
+  const at = end === -1 ? v.length : end;
+  const line = `${v && !v.endsWith('\n') || end !== -1 ? '\n' : ''}    Và ${step}`;
+  ta.value = v.slice(0, at) + line + v.slice(at);
+  const q = line.indexOf('""');
+  const pos = at + (q === -1 ? line.length : q + 1);
+  ta.focus();
+  ta.setSelectionRange(pos, pos);
+}
+$('#add').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.value.trim()) return;
+  e.preventDefault();
+  insert(e.target.value.trim());
+  e.target.value = '';
+});
+
+async function check() {
+  const { errors } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
+  errors.length ? msg('Có lỗi:\n' + errors.join('\n')) : msg('Cú pháp đúng, mọi bước đều hợp lệ.', 'info');
+  return !errors.length;
+}
+async function save() {
+  const p = filePath();
+  if (!p) { msg('Nhập tên file trước khi lưu'); return null; }
+  const r = await post('api/save?path=' + encodeURIComponent(p), $('#text').value);
+  if (r.errors.length) { msg('Chưa lưu được:\n' + r.errors.join('\n')); return null; }
+  history.replaceState(null, '', '?path=' + encodeURIComponent(r.path));
+  msg('Đã lưu ' + r.path, 'info');
+  return r.path;
+}
+let aiEnabled = false;
+fetch('api/state').then((r) => r.json()).then((st) => { aiEnabled = st.aiEnabled; $('#aibtn').hidden = !aiEnabled; });
+const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => { $('#text').value = t; msg('Đã thay bằng bản AI đề xuất. Bấm Lưu để giữ.', 'info'); });
+$('#aibtn').onclick = aiCheck;
+$('#check').onclick = check;
+$('#save').onclick = async () => { if (await save() && aiEnabled) aiCheck(); };
+$('#run').onclick = async () => {
+  const p = await save();
+  if (!p) return;
+  const r = await post('api/run?file=' + encodeURIComponent(p));
+  if (r.errors) return msg(r.errors.join('\n'));
+  location.href = './';
+};
+
+if (path) {
+  $('#name').value = path.replace(/^features\//, '');
+  fetch('api/file?path=' + encodeURIComponent(path)).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => ($('#text').value = t), () => msg('Không mở được file ' + path));
+} else {
+  $('#text').value = NEW;
+}
+</script>
+</body>
+</html>

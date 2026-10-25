@@ -9,6 +9,7 @@ const bddTestDir = defineBddConfig({
   features: 'features/**/*.feature',
   steps: 'src/bdd/steps.ts',
   outputDir: '.features-gen',
+  language: 'vi', // không cần dòng "# language: vi" đầu file
 });
 
 export default defineConfig({

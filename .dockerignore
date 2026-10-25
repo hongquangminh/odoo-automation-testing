@@ -1,0 +1,9 @@
+node_modules
+.env
+.auth
+.git
+runs
+test-results
+playwright-report
+features/_excel
+.features-gen
