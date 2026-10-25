@@ -1,1 +1,113 @@
-# odoo-automation-testing
+# Odoo 19 Automation Testing
+
+Bộ test E2E tự động cho Odoo 19 dùng **Playwright + TypeScript**. Mặc định chạy với `https://o19e.m4x.id.vn`.
+
+## 1. Cài đặt (1 lần)
+
+Yêu cầu: **Node.js 20+** (khuyến nghị 22).
+
+```bash
+npm install
+npx playwright install chromium
+cp .env.example .env
+```
+
+Mở `.env` và điền thông tin:
+
+| Biến | Ý nghĩa |
+|------|---------|
+| `ODOO_URL` | Địa chỉ Odoo, vd `https://o19e.m4x.id.vn` |
+| `ODOO_DB` | Tên database. Bỏ trống nếu server chỉ có 1 database |
+| `ODOO_USER` | Tài khoản test (nên dùng user riêng cho QC, có quyền Sales) |
+| `ODOO_PASSWORD` | Mật khẩu |
+
+> ⚠️ File `.env` chứa mật khẩu, đã nằm trong `.gitignore`. **Không commit file này.**
+
+## 2. Chạy test
+
+| Lệnh | Mục đích |
+|------|----------|
+| `npm test` | Chạy toàn bộ test (chạy ngầm, không mở trình duyệt) |
+| `npm run test:headed` | Chạy và xem trình duyệt thao tác |
+| `npm run test:ui` | Giao diện Playwright UI: chọn test, chạy từng bước, xem lại |
+| `npx playwright test tests/sales` | Chỉ chạy 1 thư mục |
+| `npx playwright test -g "xác nhận"` | Chỉ chạy test có tên chứa chữ "xác nhận" |
+| `npm run report` | Mở báo cáo HTML của lần chạy gần nhất |
+
+Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụp màn hình, video và trace** (bấm vào test lỗi trong báo cáo → mục *Trace* để xem lại từng thao tác).
+
+## 3. Cấu trúc thư mục
+
+```
+├── .env.example          # Mẫu cấu hình
+├── playwright.config.ts  # Cấu hình Playwright (timeout, report, trình duyệt)
+├── src/
+│   ├── config.ts         # Đọc biến môi trường từ .env
+│   ├── fixtures.ts       # Khai báo các Page Object dùng trong test
+│   ├── odoo-rpc.ts       # Gọi API Odoo: tạo dữ liệu test, kiểm tra kết quả
+│   └── pages/            # Page Object
+│       ├── LoginPage.ts      # Màn hình đăng nhập
+│       ├── OdooApp.ts        # Mở app, mở menu, đi tới action
+│       ├── FormView.ts       # Thao tác form chung: nhập field, many2one, lưu, bấm nút
+│       ├── ListView.ts       # Thao tác list chung: tìm kiếm, mở dòng, tạo mới
+│       └── SaleOrderPage.ts  # Form Báo giá / Đơn bán hàng
+└── tests/
+    ├── auth.setup.ts     # Đăng nhập 1 lần, lưu session cho các test khác
+    ├── login.spec.ts     # Test đăng nhập
+    └── sales/quotation.spec.ts  # Test Báo giá → Xác nhận đơn
+```
+
+## 4. Viết test mới
+
+Ví dụ test mới trong `tests/sales/my-test.spec.ts`:
+
+```ts
+import { test, expect, uniq } from '../../src/fixtures';
+
+test('tạo báo giá cho khách mới', async ({ odoo, list, saleOrder, rpc }) => {
+  // Chuẩn bị dữ liệu qua API (nhanh, ổn định)
+  const customer = uniq('QC Customer');
+  await rpc.create('res.partner', { name: customer });
+
+  // Thao tác trên giao diện
+  await odoo.gotoAction('sale.action_quotations_with_onboarding');
+  await list.clickNew();
+  await saleOrder.setCustomer(customer);
+  await saleOrder.addProduct('Tên sản phẩm có sẵn', 2);
+  await saleOrder.save();
+
+  // Kiểm tra kết quả
+  const id = await saleOrder.recordId();
+  expect((await rpc.read('sale.order', id, ['state'])).state).toBe('draft');
+});
+```
+
+### Các thao tác có sẵn
+
+**`odoo`** (điều hướng)
+- `gotoAction('sale.action_quotations_with_onboarding')`: mở thẳng màn hình theo XML ID (nhanh, không phụ thuộc ngôn ngữ)
+- `openApp('Sales')`: mở app theo tên hiển thị
+- `openMenu('Orders', 'Quotations')`: mở menu con trên thanh menu
+
+**`form`** (mọi form view, field gọi theo **tên kỹ thuật**)
+- `fill('name', 'abc')`: nhập text
+- `selectMany2one('partner_id', 'Azure Interior')`: chọn giá trị dropdown many2one
+- `clickButton('action_confirm')`: bấm nút theo `name`
+- `save()`, `expectStatus('Sales Order')`, `recordId()`
+
+**`list`**: `search('abc')`, `row('abc')`, `openRow('abc')`, `clickNew()`, `expectCount(3)`
+
+**`rpc`** (API Odoo): `create(model, values)`, `read(model, id, fields)`, `call(model, method, args, kwargs)`
+
+### Mẹo cho QC
+
+- **Tìm tên kỹ thuật của field / XML ID của action**: bật *Developer mode* (Settings → Activate the developer mode, hoặc thêm `?debug=1` vào URL), rồi rê chuột vào nhãn field.
+- **Ưu tiên chọn phần tử theo `name` kỹ thuật** thay vì chữ hiển thị: test không bị vỡ khi đổi ngôn ngữ giao diện (EN ↔ VI).
+- **Kiểm tra kết quả bằng `rpc.read`** (vd `state === 'sale'`) thay vì đọc chữ trên màn hình.
+- **Dùng `uniq('...')`** để tạo tên dữ liệu không trùng giữa các lần chạy.
+- **Ghi lại thao tác thành code**: `npm run codegen -- https://o19e.m4x.id.vn` mở trình duyệt, bạn thao tác, Playwright sinh code. Sau đó chuyển code sinh ra sang dùng Page Object.
+
+## 5. Lưu ý
+
+- Test **tạo dữ liệu thật** (khách hàng, sản phẩm, báo giá có tiền tố `QC ...`) trên database đang trỏ tới. Chỉ chạy trên **database test/staging**, không chạy trên production.
+- Mặc định chạy tuần tự (1 worker) cho ổn định. Muốn chạy song song: `npx playwright test --workers=3`.
