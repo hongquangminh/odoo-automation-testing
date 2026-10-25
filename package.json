@@ -12,9 +12,14 @@
     "typecheck": "tsc --noEmit",
     "pretest": "node scripts/excel-to-feature.mjs && bddgen",
     "test:qc": "npm run pretest && playwright test --project=qc",
-    "excel:template": "node scripts/make-excel-template.mjs"
+    "excel:template": "node scripts/make-excel-template.mjs",
+    "web": "node web/server.mjs",
+    "test:web": "node --test web/*.test.mjs"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.3.0",
+    "@cucumber/cucumber-expressions": "19.0.0",
+    "@cucumber/gherkin": "39.1.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.0.0",
     "dotenv": "^16.4.5",

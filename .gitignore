@@ -6,3 +6,4 @@ playwright-report/
 blob-report/
 features/_excel/
 .features-gen/
+runs/

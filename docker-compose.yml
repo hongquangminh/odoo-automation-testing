@@ -1,0 +1,16 @@
+# Chạy: docker compose up -d --build   →  mở http://<máy chủ>:8080
+services:
+  qc-web:
+    build: .
+    restart: unless-stopped
+    env_file: .env # WEB_PASSWORD, ADMIN_PASSWORD (+ giá trị mặc định ODOO_*, ANTHROPIC_API_KEY; sửa được trên trang Cấu hình)
+    ports:
+      - "8080:8080"
+    volumes:
+      - testcases:/app/testcases # file Excel QC upload, giữ lại khi cập nhật image
+      - features:/app/features # kịch bản Gherkin QC soạn trên web
+      - runs:/app/runs # lịch sử chạy, báo cáo, cấu hình đã lưu
+volumes:
+  testcases:
+  features:
+  runs:

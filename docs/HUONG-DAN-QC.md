@@ -84,6 +84,20 @@ kiểm tra thấy chữ "..."
 
 ## 4. Chạy test và xem báo cáo
 
+### Trên trang web (không cần cài gì)
+
+Mở địa chỉ trang web nhóm dev gửi, đăng nhập bằng tài khoản QC.
+
+1. **Tải file Excel mẫu** → điền kịch bản → **Upload file Excel / Gherkin**. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay kèm dòng lỗi.
+2. Hoặc bấm **Soạn kịch bản Gherkin mới**: gõ vài chữ ở ô *Thêm bước* rồi Enter, hoặc bấm vào bước có sẵn bên phải để chèn; điền chữ trên màn hình Odoo vào giữa dấu `""`. Bấm **Kiểm tra cú pháp** trước khi lưu.
+3. Nếu admin đã bật AI, sau khi upload/lưu sẽ có **🤖 AI nhận xét**: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm *Dùng bản đề xuất* trong trang soạn). AI chỉ góp ý, vẫn chạy được bình thường.
+4. Tick các kịch bản cần chạy → **▶ Chạy các file đã chọn**. Trang tự cập nhật; mỗi lần chỉ chạy 1 lượt, trong lúc chạy không upload/sửa được.
+5. Xong thì bấm **Xem báo cáo** ở mục *Lịch sử chạy*.
+
+Tài khoản Odoo dùng để test do admin cài trong trang **⚙ Cấu hình kết nối**, QC không cần biết mật khẩu.
+
+### Trên máy có cài sẵn bộ test (dành cho dev)
+
 ```bash
 npm run test:qc          # chạy toàn bộ kịch bản Excel + Gherkin
 npm run test:qc -- --headed   # vừa chạy vừa xem trình duyệt
@@ -99,7 +113,8 @@ Báo cáo HTML liệt kê từng kịch bản và từng bước. Bước lỗi 
 | `hành động "..." không có trong danh sách` | Sai tên hành động trong Excel. Chọn lại từ danh sách thả xuống |
 | `"Nhập" cần 2 giá trị` | Thiếu cột Đối tượng hoặc Giá trị |
 | `Không thấy field có nhãn "..."` | Nhãn gõ sai, hoặc ô đó không có trên màn hình hiện tại (xem ảnh chụp) |
-| `Undefined step` / `Missing step definition` | Câu Gherkin không khớp mẫu câu ở mục 3 |
+| `Undefined step` / `Missing step definition` / `bước "..." không khớp từ khóa nào` | Câu Gherkin không khớp mẫu câu ở mục 3 |
+| `Không đăng nhập được Odoo` (trên web) | Tài khoản test sai hoặc hết hạn, báo admin sửa ở trang Cấu hình |
 | Lỗi tại `getByRole('button'...)` | Không có nút với chữ đó, kiểm tra hoa/thường và ngôn ngữ |
 
 Cần từ khóa mới (vd chọn ngày, thêm dòng ở bảng khác)? Báo nhóm dev: thêm 1 dòng vào `src/bdd/keywords.json` và 1 hàm trong `src/bdd/steps.ts`, rồi chạy `npm run excel:template` để cập nhật dropdown.
