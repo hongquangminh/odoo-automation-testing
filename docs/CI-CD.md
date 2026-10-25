@@ -1,0 +1,57 @@
+# CI/CD: merge vào `main` là tự deploy
+
+Workflow `.github/workflows/deploy.yml`:
+
+| Khi nào | Làm gì |
+|---------|--------|
+| Mở / cập nhật PR | `typecheck` + `test:web`. Không deploy. |
+| Merge vào `main` (hoặc bấm **Run workflow**) | Test → build Docker image, đẩy lên `ghcr.io/minhhq-a1/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml`, `docker compose pull` + `up -d` → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
+
+VPS **không build**, chỉ kéo image. File `.env` và 3 volume dữ liệu (`testcases`, `features`, `runs` gồm cả `settings.json`) trên VPS **không bị đụng tới**.
+
+## Anh cần làm 1 lần
+
+### 1. Trên VPS
+
+```bash
+# Docker đã có sẵn (đang chạy Odoo). Tạo user riêng cho deploy:
+sudo adduser --disabled-password --gecos "" deploy
+sudo usermod -aG docker deploy
+
+# Tạo SSH key chỉ dùng cho GitHub Actions
+sudo -u deploy bash -c 'mkdir -p ~/.ssh && ssh-keygen -t ed25519 -N "" -f ~/.ssh/gh_deploy -C github-actions \
+  && cat ~/.ssh/gh_deploy.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+sudo cat /home/deploy/.ssh/gh_deploy   # copy toàn bộ nội dung (private key) cho bước 2, rồi xoá file này
+
+# Thư mục chạy app + file .env (xem .env.example)
+sudo -u deploy mkdir -p /home/deploy/qc-web
+sudo -u deploy nano /home/deploy/qc-web/.env
+```
+
+Trong `.env` tối thiểu có `WEB_PASSWORD`, `ADMIN_PASSWORD`. Nếu mở ra ngoài bằng Cloudflare Tunnel (xem [TRIEN-KHAI-WEB.md](TRIEN-KHAI-WEB.md)), thêm `QC_PORT=127.0.0.1:8080`.
+
+### 2. Trên GitHub
+
+Repo → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Giá trị |
+|--------|---------|
+| `VPS_HOST` | IP hoặc tên miền SSH của VPS |
+| `VPS_USER` | `deploy` |
+| `VPS_SSH_KEY` | Private key copy ở bước 1 (cả dòng `-----BEGIN…` và `-----END…`) |
+| `VPS_PORT` | *(không bắt buộc)* port SSH nếu không phải 22 |
+| `DEPLOY_PATH` | *(không bắt buộc)* mặc định `qc-web` = `/home/deploy/qc-web` |
+
+Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lần chạy để VPS kéo image, hết hạn ngay sau đó.
+
+### 3. Chạy thử
+
+**Actions → CI/CD → Run workflow** trên `main`. Xanh hết là trang web đã chạy trên VPS.
+
+> Muốn duyệt tay trước khi deploy: **Settings → Environments → production → Required reviewers** → thêm tên anh. Mỗi lần merge, job deploy sẽ chờ anh bấm **Approve**.
+
+## Khi có sự cố
+
+- **Job deploy đỏ ở bước "Kiểm tra trang web"**: log container in ngay trong job. Sửa rồi merge tiếp, hoặc quay về bản cũ (bên dưới).
+- **Quay về bản cũ** trên VPS: `cd ~/qc-web && sed -i 's/:latest/:<mã-commit>/' docker-compose.yml && docker compose up -d` (lần deploy sau sẽ chép đè lại `latest`). Hoặc revert commit trên GitHub là tự deploy lại bản trước.
+- **Không SSH được từ GitHub** (port 22 bị firewall chặn): mở port SSH cho Internet và chỉ cho đăng nhập bằng key, hoặc báo em chuyển sang SSH qua Cloudflare Tunnel (cần thêm Service Token của Cloudflare Access).

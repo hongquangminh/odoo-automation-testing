@@ -33,7 +33,7 @@ Mật khẩu và API key lưu ở `runs/settings.json` trong volume `runs` của
 
 Dữ liệu nằm trong 3 volume Docker, giữ nguyên khi cập nhật: `testcases` (Excel), `features` (Gherkin), `runs` (lịch sử, báo cáo, cấu hình).
 
-Cập nhật phiên bản mới: `git pull && docker compose up -d --build`.
+Cập nhật phiên bản mới: tự động mỗi khi merge vào `main` (xem [CI-CD.md](CI-CD.md)), hoặc thủ công `git pull && docker compose up -d --build`.
 
 > Kịch bản mẫu trong repo chỉ được chép vào volume ở lần chạy đầu. Sau đó QC quản lý kịch bản trên web.
 
@@ -46,7 +46,7 @@ Cập nhật phiên bản mới: `git pull && docker compose up -d --build`.
      cloudflare/cloudflared:latest tunnel --no-autoupdate run --token <TOKEN>
    ```
 3. Tab **Public Hostname**: hostname `qc.congty.vn`, service `http://localhost:8080`.
-4. Đổi port trong `docker-compose.yml` thành `"127.0.0.1:8080:8080"` để chỉ đi qua tunnel, không lộ port 8080 ra Internet.
+4. Thêm `QC_PORT=127.0.0.1:8080` vào `.env` rồi `docker compose up -d` để chỉ đi qua tunnel, không lộ port 8080 ra Internet.
 
 ### Bật Cloudflare Access (khuyến nghị)
 
