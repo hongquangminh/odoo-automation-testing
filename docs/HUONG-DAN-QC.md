@@ -1,0 +1,105 @@
+# Hướng dẫn QC: viết test tự động không cần code
+
+Có 2 cách viết, chạy chung một bộ **từ khóa**. Chọn cách nào cũng được, kết quả ra cùng một báo cáo.
+
+- **Excel**: mỗi dòng là 1 bước. Dễ nhất, dùng file `testcases/BanHang.xlsx` làm mẫu.
+- **Gherkin**: viết câu tiếng Việt trong file `.feature` (thư mục `features/`).
+
+Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo**: tên menu, chữ trên nút, nhãn của ô nhập. Không cần biết tên kỹ thuật.
+
+> ⚠️ Gõ đúng chữ như trên màn hình của tài khoản test. Tài khoản đang dùng tiếng Anh thì ghi `Customer`, `Confirm`; nếu đổi sang tiếng Việt thì ghi `Khách hàng`, `Xác nhận`.
+
+## 1. Danh sách từ khóa
+
+| Hành động | Đối tượng | Giá trị | Ví dụ |
+|-----------|-----------|---------|-------|
+| **Mở menu** | Đường dẫn menu, ngăn cách bằng `>` | | `Sales > Orders > Quotations` |
+| **Bấm nút** | Chữ trên nút | | `New`, `Confirm`, `Cancel` |
+| **Nhập** | Nhãn ô nhập | Nội dung | `Customer` / `Công ty TNHH Demo An Phát` |
+| **Thêm dòng sản phẩm** | Tên sản phẩm | Số lượng | `Dịch vụ tư vấn triển khai` / `3` |
+| **Lưu** | | | |
+| **Kiểm tra trạng thái** | | Trạng thái đang sáng trên thanh trạng thái | `Sales Order` |
+| **Kiểm tra trường** | Nhãn ô | Giá trị mong đợi | `Customer` / `Công ty TNHH Demo An Phát` |
+| **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
+
+Ghi chú:
+- **Nhập** vào ô chọn từ danh sách (Khách hàng, Sản phẩm...): test tự gõ và chọn dòng gợi ý khớp. Giá trị phải là **dữ liệu có sẵn** trong Odoo.
+- Tài khoản QC không có quyền tạo sản phẩm: chỉ dùng sản phẩm đã có.
+
+## 2. Cách 1: Excel
+
+1. Copy `testcases/BanHang.xlsx` thành file mới trong thư mục `testcases/`, vd `testcases/MuaHang.xlsx`.
+2. **Mỗi sheet là 1 kịch bản**, tên sheet là tên kịch bản (hiện trong báo cáo).
+3. Mỗi dòng 1 bước:
+
+| Bước | Hành động | Đối tượng (chữ trên màn hình) | Giá trị | Ghi chú |
+|------|-----------|-------------------------------|---------|---------|
+| 1 | Mở menu | Sales > Orders > Quotations | | |
+| 2 | Bấm nút | New | | |
+| 3 | Nhập | Customer | Công ty TNHH Demo An Phát | |
+| 4 | Thêm dòng sản phẩm | Dịch vụ tư vấn triển khai | 3 | |
+| 5 | Lưu | | | |
+| 6 | Kiểm tra trạng thái | | Quotation | |
+| 7 | Bấm nút | Confirm | | |
+| 8 | Kiểm tra trạng thái | | Sales Order | |
+
+- Cột **Hành động** có danh sách thả xuống, chỉ chọn trong danh sách.
+- Cột **Bước** và **Ghi chú** chỉ để đọc, test không dùng.
+- Muốn thêm sheet mới: chuột phải vào sheet mẫu → *Move or Copy* → *Create a copy*, để giữ danh sách thả xuống.
+- Không xóa/sửa sheet ẩn `_TuKhoa`. Sheet có tên bắt đầu bằng `_` sẽ bị bỏ qua.
+
+## 3. Cách 2: Gherkin
+
+Tạo file `.feature` trong `features/`, vd `features/ban-hang/tao-don-ban-hang.feature`:
+
+```gherkin
+# language: vi
+Tính năng: Bán hàng
+
+  Kịch bản: Tạo đơn bán hàng và xác nhận
+    Biết mở menu "Sales > Orders > Quotations"
+    Khi bấm nút "New"
+    Và nhập "Customer" là "Công ty TNHH Demo An Phát"
+    Và thêm dòng sản phẩm "Dịch vụ tư vấn triển khai" số lượng "3"
+    Và lưu
+    Thì kiểm tra trạng thái là "Quotation"
+    Khi bấm nút "Confirm"
+    Thì kiểm tra trạng thái là "Sales Order"
+```
+
+- Dòng đầu phải là `# language: vi`.
+- Đầu bước dùng `Biết` / `Khi` / `Thì` / `Và` (chỉ để dễ đọc, nghĩa như nhau).
+- Mẫu câu (chữ trong ngoặc kép là phần bạn điền):
+
+```
+mở menu "..."
+bấm nút "..."
+nhập "<nhãn ô>" là "<nội dung>"
+thêm dòng sản phẩm "<tên sản phẩm>" số lượng "<số>"
+lưu
+kiểm tra trạng thái là "..."
+kiểm tra trường "<nhãn ô>" là "<giá trị>"
+kiểm tra thấy chữ "..."
+```
+
+## 4. Chạy test và xem báo cáo
+
+```bash
+npm run test:qc          # chạy toàn bộ kịch bản Excel + Gherkin
+npm run test:qc -- --headed   # vừa chạy vừa xem trình duyệt
+npm run report           # mở báo cáo HTML
+```
+
+Báo cáo HTML liệt kê từng kịch bản và từng bước. Bước lỗi có **ảnh chụp màn hình**, video và trace (xem lại từng thao tác).
+
+## 5. Đọc lỗi thường gặp
+
+| Thông báo | Nguyên nhân / cách sửa |
+|-----------|------------------------|
+| `hành động "..." không có trong danh sách` | Sai tên hành động trong Excel. Chọn lại từ danh sách thả xuống |
+| `"Nhập" cần 2 giá trị` | Thiếu cột Đối tượng hoặc Giá trị |
+| `Không thấy field có nhãn "..."` | Nhãn gõ sai, hoặc ô đó không có trên màn hình hiện tại (xem ảnh chụp) |
+| `Undefined step` / `Missing step definition` | Câu Gherkin không khớp mẫu câu ở mục 3 |
+| Lỗi tại `getByRole('button'...)` | Không có nút với chữ đó, kiểm tra hoa/thường và ngôn ngữ |
+
+Cần từ khóa mới (vd chọn ngày, thêm dòng ở bảng khác)? Báo nhóm dev: thêm 1 dòng vào `src/bdd/keywords.json` và 1 hàm trong `src/bdd/steps.ts`, rồi chạy `npm run excel:template` để cập nhật dropdown.

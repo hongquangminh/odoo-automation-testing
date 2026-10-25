@@ -1,7 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
+import { defineBddConfig } from 'playwright-bdd';
 import { config } from './src/config';
 
 export const STORAGE_STATE = '.auth/user.json';
+
+// Kịch bản cho QC: Gherkin (features/) + Excel (testcases/, được chuyển thành features/_excel/)
+const bddTestDir = defineBddConfig({
+  features: 'features/**/*.feature',
+  steps: 'src/bdd/steps.ts',
+  outputDir: '.features-gen',
+});
 
 export default defineConfig({
   testDir: './tests',
@@ -22,6 +30,12 @@ export default defineConfig({
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
     {
       name: 'chromium',
+      use: { ...devices['Desktop Chrome'], storageState: STORAGE_STATE },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'qc',
+      testDir: bddTestDir,
       use: { ...devices['Desktop Chrome'], storageState: STORAGE_STATE },
       dependencies: ['setup'],
     },

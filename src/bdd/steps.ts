@@ -1,0 +1,74 @@
+import { createBdd, test as bddBase } from 'playwright-bdd';
+import { Locator, Page } from '@playwright/test';
+import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
+import { escapeRegex } from '../pages/FormView';
+import keywords from './keywords.json';
+
+/**
+ * Bộ từ khóa dùng chung cho Gherkin (features/*.feature) và Excel (testcases/*.xlsx).
+ * Mọi thứ tìm theo chữ hiển thị trên màn hình (menu, nút, nhãn field), không cần tên kỹ thuật.
+ * Thêm từ khóa: thêm 1 dòng vào keywords.json và 1 hàm ở đây.
+ */
+export const test = bddBase.extend<OdooFixtures>(fixtures as any);
+const { Step } = createBdd(test);
+
+type Keyword = keyof typeof keywords;
+type Fixtures = Pick<OdooFixtures, 'odoo' | 'form' | 'saleOrder'> & { page: Page };
+
+const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>> = {
+  'Mở menu': async ({ odoo }, path) => {
+    const [app, section, item] = path.split('>').map((s) => s.trim());
+    await odoo.openApp(app);
+    if (section) await odoo.openMenu(section, item);
+  },
+
+  'Bấm nút': async ({ page }, text) => {
+    await page.getByRole('button', { name: text, exact: true }).filter({ visible: true }).first().click();
+  },
+
+  'Nhập': async ({ page, form }, label, value) => {
+    const input = await fieldInput(page, label);
+    // many2one: chọn gợi ý khớp trong danh sách thả xuống
+    if (await input.evaluate((el) => !!el.closest('.o_field_many2one'))) return form.pickAutocomplete(input, value);
+    await input.fill(value);
+    await input.press('Tab');
+  },
+
+  'Thêm dòng sản phẩm': async ({ saleOrder }, product, qty) => {
+    await saleOrder.addProduct(product, qty ? Number(qty) : undefined);
+  },
+
+  'Lưu': async ({ form }) => form.save(),
+
+  'Kiểm tra trạng thái': async ({ form }, status) => form.expectStatus(status),
+
+  'Kiểm tra trường': async ({ page }, label, value) => {
+    const input = await fieldInput(page, label);
+    if (await input.evaluate((el) => el.matches('input, textarea, select'))) await expect(input).toHaveValue(new RegExp(escapeRegex(value)));
+    else await expect(input).toContainText(value);
+  },
+
+  'Kiểm tra thấy chữ': async ({ page }, text) => {
+    await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+  },
+};
+
+/** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */
+async function fieldInput(page: Page, label: string): Promise<Locator> {
+  const labelEl = page.locator('.o_form_view label.o_form_label')
+    .filter({ hasText: new RegExp(`^\\s*${escapeRegex(label)}\\s*\\??\\s*$`, 'i') }).first();
+  await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible();
+  const id = await labelEl.getAttribute('for');
+  // field chỉ đọc không có input: lấy cả ô widget
+  const target = page.locator(`[id="${id}"]`);
+  return (await target.count()) ? target : page.locator(`.o_field_widget[name="${id?.replace(/_\d+$/, '')}"]`).first();
+}
+
+// playwright-bdd kiểm tra destructuring ở tham số đầu và số tham số khớp với số {string}
+for (const [name, pattern] of Object.entries(keywords) as [Keyword, string][]) {
+  const run = actions[name];
+  const slots = pattern.split('{string}').length - 1;
+  if (slots === 0) Step(pattern, async ({ page, odoo, form, saleOrder }) => run({ page, odoo, form, saleOrder }));
+  else if (slots === 1) Step(pattern, async ({ page, odoo, form, saleOrder }, a: string) => run({ page, odoo, form, saleOrder }, a));
+  else Step(pattern, async ({ page, odoo, form, saleOrder }, a: string, b: string) => run({ page, odoo, form, saleOrder }, a, b));
+}
