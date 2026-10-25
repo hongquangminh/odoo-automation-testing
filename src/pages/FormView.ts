@@ -32,6 +32,32 @@ export class FormView {
     await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
   }
 
+  /** Thêm dòng sản phẩm vào bảng dòng đầu tiên trên form: đơn bán, đơn mua, phiếu kho... */
+  async addProduct(name: string, qty?: number) {
+    await this.root.locator('.o_field_x2many_list_row_add a').filter({ visible: true }).first().click();
+    const row = this.root.locator('.o_data_row.o_selected_row');
+    // Đơn bán Odoo 17+ hiển thị product_template_id trên dòng; đơn mua, phiếu kho dùng product_id
+    const productField = row.locator('.o_field_widget[name="product_template_id"], .o_field_widget[name="product_id"]').first();
+    await this.selectMany2one((await productField.getAttribute('name'))!, name, row);
+    if (qty !== undefined) {
+      // product_uom_qty: đơn bán / nhu cầu phiếu kho, product_qty: đơn mua
+      const qtyInput = row.locator('.o_field_widget[name="product_uom_qty"] input, .o_field_widget[name="product_qty"] input').first();
+      await qtyInput.fill(String(qty));
+      await qtyInput.press('Tab');
+    }
+  }
+
+  /** Ô trong bảng dòng: dòng chứa chữ `rowText`, cột có tiêu đề `column` (vd "Quantity"). */
+  async lineCell(rowText: string, column: string): Promise<Locator> {
+    const list = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true })
+      .filter({ has: this.page.locator('.o_data_row', { hasText: rowText }) }).first();
+    await expect(list, `Không thấy dòng có chữ "${rowText}"`).toBeVisible();
+    const headers = await list.locator('thead th').allInnerTexts();
+    const col = headers.findIndex((h) => h.trim().toLowerCase() === column.trim().toLowerCase());
+    if (col < 0) throw new Error(`Không thấy cột "${column}". Các cột: ${headers.map((h) => h.trim()).filter(Boolean).join(', ')}`);
+    return list.locator('.o_data_row', { hasText: rowText }).first().locator('td').nth(col);
+  }
+
   async clickButton(name: string) {
     await this.page.locator(`.o_form_view button[name="${name}"]:visible`).first().click();
   }

@@ -41,7 +41,7 @@ QC mở trình duyệt để tải mẫu Excel, upload hoặc soạn Gherkin, b�
 |------|----------|
 | `npm test` | Chạy toàn bộ test: code + Excel + Gherkin (chạy ngầm, không mở trình duyệt) |
 | `npm run test:qc` | Chỉ chạy kịch bản Excel + Gherkin của QC |
-| `npm run excel:template` | Tạo lại file Excel mẫu `testcases/BanHang.xlsx` (sau khi thêm từ khóa) |
+| `npm run excel:template` | Tạo lại các file Excel mẫu `testcases/*.xlsx` (sau khi thêm từ khóa) |
 | `npm run test:headed` | Chạy và xem trình duyệt thao tác |
 | `npm run test:ui` | Giao diện Playwright UI: chọn test, chạy từng bước, xem lại |
 | `npx playwright test tests/sales` | Chỉ chạy 1 thư mục |
