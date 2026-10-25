@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chạy test Odoo</title>
+<style>
+  :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 16px; color: #222; background: #fff; }
+  h1 { color: var(--brand); font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  button, .btn { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.link { background: none; color: var(--bad); padding: 0; }
+  button.ai-btn { color: var(--brand); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .run { color: #b7791f; font-weight: 600; }
+  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
+  #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .ai { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
+  .ai.bad { border-color: var(--bad); color: var(--bad); }
+  .ai pre { white-space: pre-wrap; background: #fff; padding: 8px; border: 1px solid var(--line); font-size: 13px; }
+  .ai ul { margin: 6px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<h1>Chạy test tự động Odoo</h1>
+<p id="admin" hidden><a href="settings">⚙ Cấu hình kết nối</a></p>
+<div id="msg" role="status"></div>
+<div id="ai"></div>
+
+<h2>1. Kịch bản</h2>
+<p class="row">
+  <a class="btn" href="mau.xlsx">Tải file Excel mẫu</a>
+  <label class="btn" for="up">Upload file Excel / Gherkin…</label>
+  <input id="up" type="file" accept=".xlsx,.feature" multiple hidden>
+  <a class="btn" href="editor">Soạn kịch bản Gherkin mới</a>
+  <span class="muted">Upload file trùng tên sẽ thay file cũ.</span>
+</p>
+<table>
+  <thead><tr><th><input type="checkbox" id="all" checked aria-label="Chọn tất cả"></th><th>File</th><th>Sửa lần cuối</th><th></th></tr></thead>
+  <tbody id="cases"></tbody>
+</table>
+<p><button id="run">▶ Chạy các file đã chọn</button></p>
+
+<h2>2. Lịch sử chạy</h2>
+<table>
+  <thead><tr><th>Thời gian</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
+  <tbody id="runs"></tbody>
+</table>
+
+<script src="ai.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
+const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
+const checked = new Set();
+let known = null;
+let aiEnabled = false;
+const aiCheck = (path) => askAi($('#ai'), `api/ai?path=${encodeURIComponent(path)}`, '');
+
+async function api(path, opts) {
+  const r = await fetch(path, { method: 'POST', ...opts });
+  const d = await r.json();
+  if (!r.ok) throw new Error((d.errors || [r.statusText]).join('\n'));
+  return d;
+}
+
+function result(m) {
+  if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
+  const s = m.stats || {};
+  const detail = s.passed !== undefined ? ` — đạt ${s.passed}, lỗi ${s.failed}${s.skipped ? `, bỏ qua ${s.skipped}` : ''}` : '';
+  const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản trong cấu hình server' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "log" để xem lỗi';
+  return m.status === 'passed' ? `<span class="ok">✔ Đạt${detail}</span>` : `<span class="bad">✘ Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
+}
+
+async function refresh() {
+  const st = await (await fetch('api/state')).json();
+  if (!known) st.cases.forEach((c) => checked.add(c.path));
+  else st.cases.forEach((c) => { if (!known.has(c.path)) checked.add(c.path); });
+  known = new Set(st.cases.map((c) => c.path));
+  $('#cases').innerHTML = st.cases.map((c) => `<tr>
+    <td><input type="checkbox" data-name="${esc(c.path)}" ${checked.has(c.path) ? 'checked' : ''} aria-label="Chọn ${esc(c.path)}"></td>
+    <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}">${esc(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span></td>
+    <td class="muted">${time(c.mtime)}</td>
+    <td>${st.aiEnabled ? `<button class="link ai-btn" data-ai="${esc(c.path)}">AI kiểm tra</button> · ` : ''}${c.path.endsWith('.feature') ? `<a href="editor?path=${encodeURIComponent(c.path)}">Sửa</a> · ` : ''}<button class="link" data-del="${esc(c.path)}" ${st.running ? 'disabled' : ''}>Xóa</button></td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa có kịch bản. Tải file Excel mẫu rồi upload, hoặc soạn Gherkin mới.</td></tr>';
+  $('#runs').innerHTML = st.runs.map((m) => `<tr>
+    <td>${time(m.startedAt)}</td><td>${m.files.map(esc).join('<br>')}</td><td>${result(m)}</td>
+    <td>${m.status === 'running' ? `<a href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
+      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a> <a href="runs/${m.id}/log.txt" target="_blank" class="muted">log</a>`}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa chạy lần nào.</td></tr>';
+  $('#admin').hidden = st.role !== 'admin';
+  aiEnabled = st.aiEnabled;
+  $('#run').disabled = !!st.running;
+  $('#run').textContent = st.running ? '⏳ Đang chạy… (trang tự cập nhật)' : '▶ Chạy các file đã chọn';
+  $('#up').disabled = !!st.running;
+}
+
+$('#cases').addEventListener('change', (e) => { const n = e.target.dataset.name; if (n) e.target.checked ? checked.add(n) : checked.delete(n); });
+$('#all').addEventListener('change', (e) => { checked.clear(); if (e.target.checked) known.forEach((n) => checked.add(n)); refresh(); });
+$('#cases').addEventListener('click', async (e) => {
+  if (e.target.dataset.ai) return aiCheck(e.target.dataset.ai);
+  const n = e.target.dataset.del;
+  if (!n || !confirm(`Xóa file ${n}?`)) return;
+  try { await api(`api/delete?path=${encodeURIComponent(n)}`); checked.delete(n); msg(''); } catch (err) { msg(err.message); }
+  refresh();
+});
+$('#up').addEventListener('change', async (e) => {
+  const errors = [];
+  for (const f of e.target.files) {
+    try {
+      const { path } = await api(`api/upload?name=${encodeURIComponent(f.name)}`, { body: f });
+      checked.add(path);
+      if (aiEnabled) aiCheck(path); // tự cho AI đọc file vừa upload
+    }
+    catch (err) { errors.push(`${f.name}: ${err.message}`); }
+  }
+  e.target.value = '';
+  errors.length ? msg('Không nhận file. ' + errors.join(' | ')) : msg('Đã upload.', 'info');
+  refresh();
+});
+$('#run').addEventListener('click', async () => {
+  const files = [...checked].filter((n) => known.has(n));
+  try { await api('api/run?' + new URLSearchParams(files.map((n) => ['file', n]))); msg('Đã bắt đầu chạy. Kết quả hiện ở mục Lịch sử.', 'info'); }
+  catch (err) { msg(err.message); }
+  refresh();
+});
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+// "AI kiểm tra": gửi kịch bản (dạng Gherkin) cho Claude để góp ý trước khi chạy. Chỉ để tham khảo, QC vẫn chạy được.
+// Nhà cung cấp, API key và model lấy từ trang Cấu hình (mặc định ANTHROPIC_API_KEY / AI_MODEL trong .env); không có key thì tính năng tự tắt.
+import Anthropic from '@anthropic-ai/sdk';
+import { readFileSync } from 'node:fs';
+
+export const DEFAULT_MODEL = 'claude-opus-5-5';
+const keywords = readFileSync(new URL('../src/bdd/keywords.json', import.meta.url), 'utf8');
+
+const SYSTEM = `Bạn là QC lead kiểm tra kịch bản test tự động Odoo 19 do QC (không biết code) viết bằng Gherkin tiếng Việt.
+Bộ máy chỉ hiểu đúng các bước sau (tên hành động → mẫu câu, {string} là chữ trong dấu ""):
+${keywords}
+Cách bộ máy chạy:
+- "mở menu" nhận đường dẫn "App > Mục > Menu" theo chữ hiển thị trên thanh menu Odoo.
+- "bấm nút", "nhập", "kiểm tra trường" tìm theo chữ hiển thị trên màn hình. Tài khoản QC dùng giao diện tiếng Anh, nên nhãn phải là tiếng Anh như trên Odoo (vd "Customer", "Confirm", "Sales Order"), không phải tên kỹ thuật như partner_id.
+- "nhập" với field liên kết (many2one) sẽ chọn gợi ý khớp; dữ liệu phải có sẵn trong Odoo.
+- "kiểm tra trạng thái" đọc thanh trạng thái (statusbar) của form, vd "Quotation", "Sales Order".
+- Mỗi Kịch bản chạy độc lập từ đầu (đã đăng nhập), nên phải tự mở menu trước khi thao tác.
+Hãy kiểm tra: bước bộ máy không hiểu; nhãn/menu/nút có vẻ sai hoặc không có trên Odoo 19; thứ tự sai logic nghiệp vụ (vd xác nhận trước khi thêm dòng, quên lưu); thiếu bước kiểm tra kết quả ở cuối; dữ liệu cứng dễ trùng lặp.
+Trả lời bằng tiếng Việt ngắn gọn, dễ hiểu với người không biết code. Chỉ nêu vấn đề có thật; kịch bản tốt thì để danh sách trống.
+"suggestion" là toàn bộ kịch bản đã sửa (Gherkin, chỉ dùng các bước ở trên), hoặc chuỗi rỗng nếu không cần sửa.`;
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string', description: 'Nhận xét chung 1-2 câu' },
+    issues: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          line: { type: 'integer', description: 'Số dòng trong kịch bản, 0 nếu nói chung' },
+          level: { type: 'string', enum: ['lỗi', 'cảnh báo', 'gợi ý'] },
+          message: { type: 'string' },
+        },
+        required: ['line', 'level', 'message'],
+        additionalProperties: false,
+      },
+    },
+    suggestion: { type: 'string' },
+  },
+  required: ['summary', 'issues', 'suggestion'],
+  additionalProperties: false,
+};
+
+/** Nhà cung cấp AI. Gemini và "OpenAI-compatible" (OpenRouter, Ollama, gateway nội bộ...) dùng chung chuẩn API của OpenAI. */
+export const PROVIDERS = {
+  anthropic: { name: 'Anthropic (Claude)' },
+  openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+  gemini: { name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+  custom: { name: 'OpenAI-compatible (nhập địa chỉ)' },
+};
+export const aiReady = (ai) => !!(ai.apiKey || (ai.provider === 'custom' && ai.baseUrl));
+const baseOf = ({ provider, baseUrl }) => (PROVIDERS[provider]?.baseUrl || baseUrl || '').replace(/\/$/, '');
+
+async function openaiFetch(ai, path, body) {
+  const r = await fetch(baseOf(ai) + path, {
+    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(180_000),
+    headers: { 'content-type': 'application/json', ...(ai.apiKey && { authorization: `Bearer ${ai.apiKey}` }) },
+    body: body && JSON.stringify(body),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error?.message || d[0]?.error?.message || `HTTP ${r.status}`), { status: r.status });
+  return d;
+}
+
+/** Kiểm tra kết nối bằng cách lấy danh sách model */
+export async function listModels(ai) {
+  if (ai.provider === 'anthropic') {
+    const ids = [];
+    for await (const m of new Anthropic({ apiKey: ai.apiKey }).models.list()) ids.push(m.id);
+    return ids;
+  }
+  if (!baseOf(ai)) throw new Error('Chưa nhập địa chỉ API');
+  const d = await openaiFetch(ai, '/models');
+  return (d.data || d.models || []).map((m) => String(m.id || m.name).replace(/^models\//, '')).sort();
+}
+
+/** @returns {Promise<{summary: string, issues: {line: number, level: string, message: string}[], suggestion: string}>} */
+export async function aiReview(featureText, name, ai) {
+  if (!ai.model && ai.provider !== 'anthropic') throw new Error('Admin chưa chọn model trong trang Cấu hình');
+  const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
+  const user = `File: ${name}\n\n${numbered}`;
+  if (ai.provider !== 'anthropic') {
+    const req = { model: ai.model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };
+    let d;
+    try {
+      d = await openaiFetch(ai, '/chat/completions', { ...req, response_format: { type: 'json_schema', json_schema: { name: 'review', schema: SCHEMA, strict: true } } });
+    } catch (e) {
+      // shortcut: một số server tương thích không hỗ trợ json_schema; gửi lại, chỉ dựa vào yêu cầu trong prompt
+      if (e.status !== 400) throw e;
+      d = await openaiFetch(ai, '/chat/completions', { ...req, messages: [...req.messages, { role: 'user', content: `Chỉ trả về JSON đúng schema: ${JSON.stringify(SCHEMA)}` }] });
+    }
+    return parseJson(d.choices?.[0]?.message?.content);
+  }
+  const model = ai.model || DEFAULT_MODEL;
+  // fallbacks/effort chỉ có ở các model Claude đời mới
+  const modern = /^claude-(opus-5|fable-5-1|sonnet-5-5)/.test(model);
+  const response = await new Anthropic({ apiKey: ai.apiKey }).beta.messages.create({
+    model,
+    max_tokens: 16000,
+    ...(modern && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+    system: SYSTEM,
+    output_config: { ...(modern && { effort: 'medium' }), format: { type: 'json_schema', schema: SCHEMA } },
+    messages: [{ role: 'user', content: user }],
+  });
+  if (response.stop_reason === 'refusal') throw new Error('AI từ chối kiểm tra kịch bản này');
+  if (response.stop_reason === 'max_tokens') throw new Error('Kịch bản quá dài để AI kiểm tra một lần, hãy tách thành nhiều file');
+  return parseJson(response.content.find((b) => b.type === 'text')?.text);
+}
+
+function parseJson(text) {
+  const m = /\{[\s\S]*\}/.exec(text || '');
+  const r = m && JSON.parse(m[0]);
+  if (!r || typeof r.summary !== 'string' || !Array.isArray(r.issues)) throw new Error('AI trả lời không đúng định dạng, thử lại hoặc đổi model');
+  return { summary: r.summary, issues: r.issues, suggestion: r.suggestion || '' };
+}

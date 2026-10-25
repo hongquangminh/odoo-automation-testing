@@ -1,0 +1,277 @@
+// Web cho QC: tải file mẫu, upload Excel/Gherkin, soạn Gherkin, bấm Chạy, xem báo cáo và lịch sử. Không cần git/npm.
+// Chạy: WEB_PASSWORD=... node web/server.mjs  (hoặc docker compose up). Mật khẩu Odoo lấy từ .env, QC không phải nhập.
+import 'dotenv/config';
+import { createServer } from 'node:http';
+import { spawn, execFileSync } from 'node:child_process';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { checkFeature } from '../scripts/check-feature.mjs';
+import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const RUNS = join(ROOT, 'runs');
+const PORT = Number(process.env.PORT || 8080);
+const { WEB_USER = 'qc', WEB_PASSWORD, ADMIN_USER = 'admin', ADMIN_PASSWORD } = process.env;
+if (!WEB_PASSWORD) throw new Error('Thiếu biến môi trường WEB_PASSWORD (mật khẩu đăng nhập trang web)');
+mkdirSync(RUNS, { recursive: true });
+
+// 2 tài khoản: QC (soạn, chạy) và admin (thêm trang Cấu hình). Không đặt ADMIN_PASSWORD thì không ai vào được Cấu hình.
+const sha = (s) => createHash('sha256').update(s).digest();
+const ACCOUNTS = [['qc', sha(`${WEB_USER}:${WEB_PASSWORD}`)], ...(ADMIN_PASSWORD ? [['admin', sha(`${ADMIN_USER}:${ADMIN_PASSWORD}`)]] : [])];
+const roleOf = (req) => {
+  const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return null;
+  const got = sha(Buffer.from(m[1], 'base64').toString());
+  return ACCOUNTS.find(([, h]) => timingSafeEqual(got, h))?.[0] ?? null;
+};
+
+// Cấu hình kết nối: lưu ở runs/settings.json (ổ dữ liệu của server), mặc định lấy từ .env. Mật khẩu/API key không bao giờ gửi về trình duyệt.
+const SETTINGS = join(RUNS, 'settings.json');
+const SECRETS = ['odooPassword', 'aiApiKey'];
+function settings() {
+  let saved = {};
+  try { saved = JSON.parse(readFileSync(SETTINGS, 'utf8')); } catch {}
+  const env = process.env;
+  const defaults = {
+    odooUrl: env.ODOO_URL || env.ODOO19E_URL || '', odooDb: env.ODOO_DB || env.ODOO19E_DB || '',
+    odooUser: env.ODOO_USER || '', odooPassword: env.ODOO_PASSWORD || '',
+    aiProvider: env.AI_PROVIDER || 'anthropic', aiBaseUrl: env.AI_BASE_URL || '', aiApiKey: env.AI_API_KEY || env.ANTHROPIC_API_KEY || '', aiModel: env.AI_MODEL || '',
+  };
+  return Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, saved[k] || v]));
+}
+const publicSettings = (s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => !SECRETS.includes(k))), hasOdooPassword: !!s.odooPassword, hasApiKey: !!s.aiApiKey, providers: PROVIDERS, defaultModel: DEFAULT_MODEL });
+const aiOf = (s) => ({ provider: s.aiProvider, baseUrl: s.aiBaseUrl, apiKey: s.aiApiKey, model: s.aiModel });
+/** Gộp giá trị trên form vào cấu hình hiện tại; ô mật khẩu để trống = giữ nguyên */
+const merge = (cur, body) => Object.fromEntries(Object.keys(cur).map((k) => [k, typeof body[k] === 'string' && (body[k].trim() || !SECRETS.includes(k)) ? body[k].trim() : cur[k]]));
+const withScheme = (url) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/$/, '');
+
+async function testOdoo(s) {
+  if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
+  try {
+    const r = await fetch(`${withScheme(s.odooUrl)}/web/session/authenticate`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: s.odooDb, login: s.odooUser, password: s.odooPassword } }),
+    });
+    const d = await r.json().catch(() => null);
+    if (d?.result?.uid) return { ok: true, message: `Kết nối được, đăng nhập là "${d.result.name || s.odooUser}"${d.result.db ? `, database ${d.result.db}` : ''}` };
+    const err = d?.error?.data?.message || d?.error?.message || `HTTP ${r.status}`;
+    return { ok: false, message: /access denied|wrong login/i.test(err) ? 'Sai tài khoản hoặc mật khẩu' : /database/i.test(err) ? `Database không đúng: ${err}` : err };
+  } catch (e) {
+    return { ok: false, message: `Không kết nối được tới ${s.odooUrl}: ${e.cause?.code || e.message}` };
+  }
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.feature': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const send = (res, code, body, type = 'text/plain; charset=utf-8') => res.writeHead(code, { 'content-type': type }).end(body);
+const json = (res, data, code = 200) => send(res, code, JSON.stringify(data), 'application/json');
+const sendFile = (res, file, download) => {
+  const headers = { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'content-length': statSync(file).size };
+  if (download) headers['content-disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(download)}`;
+  res.writeHead(200, headers);
+  createReadStream(file).pipe(res);
+};
+const readBody = async (req) => {
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) { if ((size += c.length) > 10e6) throw new Error('File quá lớn (tối đa 10MB)'); chunks.push(c); }
+  return Buffer.concat(chunks);
+};
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Đường dẫn kịch bản QC được phép (tính từ thư mục gốc): testcases/<tên>.xlsx hoặc features/**.feature. Chặn ../ và file sinh tự động. */
+function qcPath(rel) {
+  const p = normalize(String(rel || '')).replaceAll('\\', '/');
+  const parts = p.split('/');
+  if (parts.some((s) => !s || s.startsWith('.') || s.startsWith('~$'))) return null;
+  if (parts.length === 2 && parts[0] === 'testcases' && p.endsWith('.xlsx')) return p;
+  if (parts.length >= 2 && parts[0] === 'features' && parts[1] !== '_excel' && p.endsWith('.feature')) return p;
+  return null;
+}
+const walk = (dir) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`) : []);
+const listCases = () => [...walk('testcases'), ...walk('features')].filter(qcPath).sort()
+  .map((path) => ({ path, mtime: statSync(join(ROOT, path)).mtime }));
+
+/** Nội dung Gherkin của kịch bản (Excel thì chuyển đổi) để gửi AI */
+const asGherkin = (path) => path.endsWith('.xlsx')
+  ? execFileSync('node', ['scripts/excel-to-feature.mjs', join(ROOT, path)], { cwd: ROOT, encoding: 'utf8' })
+  : readFileSync(join(ROOT, path), 'utf8');
+
+/** Kiểm tra trước khi nhận file; trả về danh sách lỗi (rỗng = hợp lệ) */
+function check(path, buf) {
+  if (path.endsWith('.feature')) return checkFeature(buf.toString('utf8'), basename(path));
+  const tmp = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);
+  writeFileSync(tmp, buf);
+  try {
+    execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe' });
+    return [];
+  } catch (e) {
+    const msg = /^\w*Error: (.+ \/ sheet .+)$/m.exec(String(e.stderr))?.[1] || 'File không phải Excel .xlsx hoặc bị hỏng';
+    return [msg.replaceAll(basename(tmp), basename(path))];
+  } finally {
+    unlinkSync(tmp);
+  }
+}
+function save(path, buf) {
+  const errors = check(path, buf);
+  if (errors.length) return errors;
+  mkdirSync(dirname(join(ROOT, path)), { recursive: true });
+  writeFileSync(join(ROOT, path) + '.tmp', buf);
+  renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
+  return [];
+}
+
+let running = null; // id lần chạy hiện tại; chạy lần lượt vì dùng chung 1 tài khoản Odoo
+
+function readMeta(id) {
+  try { return JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8')); } catch { return null; }
+}
+function writeMeta(id, meta) { writeFileSync(join(RUNS, id, 'meta.json'), JSON.stringify(meta)); }
+const listRuns = () => readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, 'meta.json'))).sort().reverse().slice(0, 50).map(readMeta).filter(Boolean);
+
+function startRun(files) {
+  const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const dir = join(RUNS, id);
+  mkdirSync(dir);
+  const meta = { id, files, status: 'running', startedAt: new Date().toISOString() };
+  writeMeta(id, meta);
+  running = id;
+  // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
+  const filters = files.map((f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${basename(f, '.xlsx')}.feature` : f) + '\\.spec');
+  const log = createWriteStream(join(dir, 'log.txt'));
+  const s = settings();
+  const child = spawn('sh', ['-c', 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json "$@"', 'sh', ...filters], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword,
+      CI: '1', FORCE_COLOR: '0',
+      PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',
+      PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'),
+    },
+  });
+  child.stdout.pipe(log, { end: false });
+  child.stderr.pipe(log, { end: false });
+  child.on('close', (code) => {
+    log.end();
+    // Đếm theo kịch bản QC, không tính bước đăng nhập (project setup)
+    let stats = null;
+    try {
+      const tests = [];
+      const walkSuite = (s) => { s.specs?.forEach((sp) => tests.push(...sp.tests)); s.suites?.forEach(walkSuite); };
+      JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')).suites.forEach(walkSuite);
+      const qc = tests.filter((t) => t.projectName !== 'setup');
+      const n = (...st) => qc.filter((t) => st.includes(t.status)).length;
+      stats = { passed: n('expected', 'flaky'), failed: n('unexpected'), skipped: n('skipped'), loginFailed: tests.some((t) => t.projectName === 'setup' && t.status === 'unexpected') };
+    } catch {}
+    writeMeta(id, { ...meta, status: code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString(), stats });
+    running = null;
+  });
+  return id;
+}
+
+const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);
+
+const server = createServer(async (req, res) => {
+  const role = roleOf(req);
+  if (!role) return res.writeHead(401, { 'www-authenticate': 'Basic realm="QC Odoo", charset="UTF-8"' }).end('Cần đăng nhập');
+  const url = new URL(req.url, 'http://x');
+  const p = decodeURIComponent(url.pathname);
+  const q = (k) => url.searchParams.get(k);
+  try {
+    const pages = { '/': 'index.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js' };
+    if (req.method === 'GET' && pages[p]) return sendFile(res, join(ROOT, 'web', pages[p]));
+    if (req.method === 'GET' && p === '/api/state') return json(res, { role, aiEnabled: aiReady(aiOf(settings())), running, cases: listCases(), runs: listRuns() });
+    if (p.startsWith('/api/settings')) {
+      if (role !== 'admin') return json(res, { errors: ['Chỉ tài khoản admin được xem và sửa cấu hình'] }, 403);
+      if (req.method === 'GET' && p === '/api/settings') return json(res, publicSettings(settings()));
+      const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+      if (req.method === 'POST' && p === '/api/settings/test') return json(res, await testOdoo(merge(settings(), body)));
+      if (req.method === 'POST' && p === '/api/settings/ai-models') {
+        try {
+          const models = await listModels(aiOf(merge(settings(), body)));
+          return json(res, { ok: true, models, message: `Kết nối được, có ${models.length} model` });
+        } catch (e) {
+          return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || e.message}` });
+        }
+      }
+      if (req.method === 'POST' && p === '/api/settings') {
+        const next = merge(settings(), body);
+        writeFileSync(SETTINGS, JSON.stringify(next), { mode: 0o600 });
+        return json(res, publicSettings(next));
+      }
+    }
+    if (req.method === 'POST' && p === '/api/ai') {
+      const ai = aiOf(settings());
+      if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI kiểm tra: admin cần nhập API key trong trang Cấu hình'] }, 400);
+      // kịch bản đang soạn (gửi kèm nội dung) hoặc file đã lưu (?path=)
+      const path = qcPath(q('path'));
+      const body = (await readBody(req)).toString('utf8');
+      if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
+      try {
+        const file = basename(path || q('path') || 'kịch bản');
+        return json(res, { ...(await aiReview(body || asGherkin(path), file, ai)), file });
+      } catch (e) {
+        console.error(e);
+        return json(res, { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI kiểm tra lỗi: ${e.message}`] }, 502);
+      }
+    }
+    if (req.method === 'GET' && p === '/api/keywords') return sendFile(res, join(ROOT, 'src/bdd/keywords.json'));
+    if (req.method === 'GET' && p === '/mau.xlsx') {
+      // Sinh lại mỗi lần để luôn khớp danh sách hành động trong src/bdd/keywords.json
+      const out = join(RUNS, '.mau.xlsx');
+      execFileSync('node', ['scripts/make-excel-template.mjs', out], { cwd: ROOT });
+      return sendFile(res, out, 'Mau-kich-ban.xlsx');
+    }
+    if (req.method === 'GET' && p === '/api/file') {
+      const f = qcPath(q('path'));
+      return f && existsSync(join(ROOT, f)) ? sendFile(res, join(ROOT, f), q('download') ? basename(f) : undefined) : send(res, 404, 'Không có file');
+    }
+    if (req.method === 'GET' && p.startsWith('/runs/')) {
+      let f = resolve(RUNS, '.' + p.slice('/runs'.length));
+      if (!f.startsWith(RUNS + sep)) return send(res, 403, 'Không được phép');
+      if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
+      return existsSync(f) ? sendFile(res, f) : send(res, 404, 'Không có file');
+    }
+    if (req.method === 'POST' && p === '/api/check') {
+      return json(res, { errors: checkFeature((await readBody(req)).toString('utf8'), basename(q('path') || 'kịch bản')) });
+    }
+    // shortcut: không cho sửa file khi đang chạy vì bước chuyển đổi đọc cả thư mục; muốn sửa song song thì chép kịch bản ra thư mục riêng cho mỗi lần chạy
+    if (req.method === 'POST' && p === '/api/upload') {
+      // upload: chỉ lấy tên file, Excel vào testcases/, Gherkin vào features/
+      const name = basename(String(q('name') || ''));
+      const path = qcPath(name.endsWith('.xlsx') ? `testcases/${name}` : `features/${name}`);
+      if (!path) return json(res, { errors: ['Chỉ nhận file .xlsx hoặc .feature'] }, 400);
+      if (running) return busy(res);
+      const errors = save(path, await readBody(req));
+      return json(res, { errors, path }, errors.length ? 400 : 200);
+    }
+    if (req.method === 'POST' && p === '/api/save') {
+      const path = qcPath(q('path'));
+      if (!path?.endsWith('.feature')) return json(res, { errors: ['Tên file không hợp lệ'] }, 400);
+      if (running) return busy(res);
+      const errors = save(path, await readBody(req));
+      return json(res, { errors, path }, errors.length ? 400 : 200);
+    }
+    if (req.method === 'POST' && p === '/api/delete') {
+      const path = qcPath(q('path'));
+      if (running) return busy(res);
+      if (path && existsSync(join(ROOT, path))) unlinkSync(join(ROOT, path));
+      return json(res, { errors: [] });
+    }
+    if (req.method === 'POST' && p === '/api/run') {
+      if (running) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
+      const files = url.searchParams.getAll('file').map(qcPath).filter((f) => f && existsSync(join(ROOT, f)));
+      if (!files.length) return json(res, { errors: ['Chọn ít nhất 1 kịch bản'] }, 400);
+      return json(res, { id: startRun(files) });
+    }
+    send(res, 404, 'Không tìm thấy');
+  } catch (e) {
+    console.error(e);
+    json(res, { errors: [String(e.message || e)] }, 500);
+  }
+});
+
+// Lần chạy bị ngắt giữa chừng (server tắt) thì đánh dấu lỗi
+for (const m of listRuns()) if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: 'Server khởi động lại khi đang chạy' });
+server.listen(PORT, () => console.log(`Web QC: http://localhost:${PORT}`));

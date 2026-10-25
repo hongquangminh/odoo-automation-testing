@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cấu hình kết nối</title>
+<style>
+  :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 640px; padding: 16px; color: #222; background: #fff; }
+  h1 { color: var(--brand); font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  label { font-weight: 600; display: block; margin: 12px 0 4px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 7px; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; }
+  button { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; }
+  button.alt { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  .muted { color: var(--muted); font-size: 13px; font-weight: normal; }
+  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
+  #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+</style>
+</head>
+<body>
+<p><a href="./">← Về trang chính</a></p>
+<h1>Cấu hình kết nối</h1>
+<form id="f">
+  <h2>Odoo cần test</h2>
+  <label for="odooUrl">Địa chỉ Odoo</label>
+  <input id="odooUrl" name="odooUrl" placeholder="https://odoo.congty.vn" required>
+  <label for="odooDb">Database <span class="muted">(bỏ trống nếu server chỉ có 1 database)</span></label>
+  <input id="odooDb" name="odooDb">
+  <label for="odooUser">Tài khoản test <span class="muted">(nên dùng user riêng cho QC)</span></label>
+  <input id="odooUser" name="odooUser" autocomplete="off" required>
+  <label for="odooPassword">Mật khẩu <span class="muted" id="pwHint"></span></label>
+  <input id="odooPassword" name="odooPassword" type="password" autocomplete="new-password">
+
+  <h2>AI kiểm tra kịch bản</h2>
+  <label for="aiProvider">Nhà cung cấp</label>
+  <select id="aiProvider" name="aiProvider"></select>
+  <div id="baseBox">
+    <label for="aiBaseUrl">Địa chỉ API <span class="muted">(chuẩn OpenAI, vd https://openrouter.ai/api/v1 hoặc http://ollama:11434/v1)</span></label>
+    <input id="aiBaseUrl" name="aiBaseUrl">
+  </div>
+  <label for="aiApiKey">API key <span class="muted" id="keyHint"></span></label>
+  <input id="aiApiKey" name="aiApiKey" type="password" autocomplete="off">
+  <div class="row"><button type="button" id="testAi" class="alt">Kiểm tra kết nối AI và lấy danh sách model</button></div>
+  <label for="aiModel">Model <span class="muted">(chọn trong danh sách sau khi bấm Kiểm tra, hoặc gõ tên)</span></label>
+  <input id="aiModel" name="aiModel" list="models">
+  <datalist id="models"></datalist>
+
+  <div id="msg" role="status"></div>
+  <div class="row">
+    <button type="button" id="test" class="alt">Kiểm tra kết nối Odoo</button>
+    <button type="submit">Lưu</button>
+  </div>
+</form>
+<script>
+const $ = (s) => document.querySelector(s);
+const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; };
+const form = () => Object.fromEntries(new FormData($('#f')));
+const post = (url) => fetch(url, { method: 'POST', body: JSON.stringify(form()) }).then((r) => r.json());
+
+function show(s) {
+  if (s.errors) { $('#f').hidden = true; return msg(s.errors.join('\n')); }
+  $('#aiProvider').innerHTML = Object.entries(s.providers).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+  for (const k of ['odooUrl', 'odooDb', 'odooUser', 'aiProvider', 'aiBaseUrl', 'aiModel']) $('#' + k).value = s[k] || '';
+  toggleBase();
+  $('#odooPassword').value = $('#aiApiKey').value = '';
+  $('#pwHint').textContent = s.hasOdooPassword ? '(đã lưu, để trống nếu không đổi)' : '(chưa có)';
+  $('#keyHint').textContent = s.hasApiKey ? '(đã lưu, để trống nếu không đổi)' : '(chưa có, AI kiểm tra đang tắt)';
+}
+function toggleBase() {
+  const custom = $('#aiProvider').value === 'custom';
+  $('#baseBox').hidden = !custom;
+  $('#aiModel').placeholder = $('#aiProvider').value === 'anthropic' ? 'mặc định claude-opus-5-5' : 'bấm Kiểm tra để lấy danh sách';
+}
+$('#aiProvider').onchange = () => { toggleBase(); $('#aiModel').value = ''; $('#models').innerHTML = ''; };
+$('#testAi').onclick = async () => {
+  msg('Đang kiểm tra…', 'info');
+  const r = await post('api/settings/ai-models');
+  $('#models').innerHTML = (r.models || []).map((m) => `<option value="${m.replace(/"/g, '&quot;')}">`).join('');
+  msg((r.ok ? '✔ ' + r.message + '. Bấm vào ô Model để chọn rồi Lưu.' : '✘ ' + r.message), r.ok ? 'info' : 'err');
+  if (r.ok) $('#aiModel').focus();
+};
+fetch('api/settings').then((r) => r.json()).then(show);
+$('#test').onclick = async () => {
+  msg('Đang kiểm tra…', 'info');
+  const r = await post('api/settings/test');
+  msg((r.ok ? '✔ ' : '✘ ') + r.message, r.ok ? 'info' : 'err');
+};
+$('#f').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await post('api/settings');
+  if (r.errors) return msg(r.errors.join('\n'));
+  show(r);
+  msg('Đã lưu. Lần chạy tiếp theo sẽ dùng cấu hình này.', 'info');
+};
+</script>
+</body>
+</html>
