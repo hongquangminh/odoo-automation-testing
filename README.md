@@ -16,7 +16,7 @@ Mở `.env` và điền thông tin:
 
 | Biến | Ý nghĩa |
 |------|---------|
-| `ODOO_URL` | Địa chỉ Odoo, vd `https://o19e.m4x.id.vn` |
+| `ODOO_URL` | Địa chỉ Odoo, vd `https://o19e.m4x.id.vn` (thiếu `https://` sẽ tự thêm; nếu trống thì dùng `ODOO19E_URL`/`ODOO19E_DB`) |
 | `ODOO_DB` | Tên database. Bỏ trống nếu server chỉ có 1 database |
 | `ODOO_USER` | Tài khoản test (nên dùng user riêng cho QC, có quyền Sales) |
 | `ODOO_PASSWORD` | Mật khẩu |

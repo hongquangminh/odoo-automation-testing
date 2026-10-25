@@ -6,9 +6,13 @@ test.describe('Bán hàng: Báo giá → Đơn bán hàng', () => {
 
   test.beforeEach(async ({ rpc }) => {
     customer = uniq('QC Customer');
-    product = uniq('QC Product');
     await rpc.create('res.partner', { name: customer });
-    await rpc.create('product.template', { name: product, list_price: 100, sale_ok: true });
+    // Dùng sản phẩm có sẵn: user QC thường không có quyền tạo sản phẩm (nhóm Products/Create)
+    const [tmpl] = await rpc.call<{ name: string }[]>('product.template', 'search_read', [[
+      ['sale_ok', '=', true], ['list_price', '>', 0], ['attribute_line_ids', '=', false], ['type', 'in', ['consu', 'service']],
+    ]], { fields: ['name'], limit: 1, order: 'id' });
+    expect(tmpl, 'Cần ít nhất 1 sản phẩm bán được, có giá, không biến thể').toBeTruthy();
+    product = tmpl.name;
   });
 
   test('tạo báo giá, thêm sản phẩm và xác nhận', async ({ odoo, saleOrder, list, rpc }) => {
@@ -24,9 +28,11 @@ test.describe('Bán hàng: Báo giá → Đơn bán hàng', () => {
 
     await saleOrder.confirm();
 
-    const order = await rpc.read('sale.order', orderId, ['state', 'amount_untaxed']);
+    const order = await rpc.read('sale.order', orderId, ['state', 'amount_untaxed', 'order_line']);
     expect(order.state).toBe('sale');
-    expect(order.amount_untaxed).toBe(300);
+    const line = await rpc.read('sale.order.line', order.order_line[0], ['product_uom_qty', 'price_subtotal']);
+    expect(line.product_uom_qty).toBe(3);
+    expect(order.amount_untaxed).toBe(line.price_subtotal);
   });
 
   test('báo giá mới xuất hiện trong danh sách', async ({ odoo, saleOrder, list }) => {
