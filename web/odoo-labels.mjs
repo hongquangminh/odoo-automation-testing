@@ -1,0 +1,219 @@
+// Đọc nhãn thật từ Odoo (menu, nút, nhãn field, trạng thái, tên bản ghi) để gợi ý khi QC gõ trong dấu "" và cảnh báo nhãn không có trên Odoo.
+// Đăng nhập bằng tài khoản Odoo trong trang Cấu hình, nên nhãn theo đúng ngôn ngữ giao diện của tài khoản đó.
+import { readFileSync } from 'node:fs';
+
+export const withScheme = (url) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/$/, '');
+const keywords = JSON.parse(readFileSync(new URL('../src/bdd/keywords.json', import.meta.url), 'utf8'));
+// Loại nhãn của từng ô "" theo hành động; hành động không có ở đây thì không gợi ý / không kiểm tra
+const SLOTS = { 'Mở menu': ['menu'], 'Bấm nút': ['button'], 'Nhập': ['field', 'value'], 'Kiểm tra trường': ['field', 'value'], 'Kiểm tra trạng thái': ['state'] };
+// shortcut: nút của thanh điều khiển web client không nằm trong form view, ghi cứng nhãn tiếng Anh; tài khoản QC đổi sang tiếng Việt thì thêm nhãn Việt ở đây
+const CLIENT_BUTTONS = ['New', 'Save', 'Discard'];
+const TTL = 10 * 60e3;
+
+const cache = new Map();
+async function cached(key, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.value;
+  const value = await fn();
+  cache.set(key, { at: Date.now(), value });
+  return value;
+}
+const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+const unescape = (s) => s.replace(/&(quot|amp|lt|gt|apos|#\d+);/g, (_, e) => ({ quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" })[e] ?? String.fromCharCode(e.slice(1)));
+
+/** Odoo client theo cấu hình hiện tại; đăng nhập lại khi phiên hết hạn */
+function client(s) {
+  if (!s.odooUrl || !s.odooUser || !s.odooPassword) throw new Error('Admin chưa cấu hình kết nối Odoo');
+  const base = withScheme(s.odooUrl);
+  const key = `${base}|${s.odooDb}|${s.odooUser}|${s.odooPassword}`;
+  const login = () => cached(`session|${key}`, async () => {
+    const r = await fetch(`${base}/web/session/authenticate`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: s.odooDb, login: s.odooUser, password: s.odooPassword } }),
+    });
+    const d = await r.json();
+    if (!d.result?.uid) throw new Error('Không đăng nhập được Odoo, admin kiểm tra trang Cấu hình');
+    return { cookie: r.headers.get('set-cookie').split(';')[0], context: d.result.user_context };
+  });
+  async function req(path, params, retry = true) {
+    const { cookie } = await login();
+    const r = await fetch(base + path, params
+      ? { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params }), signal: AbortSignal.timeout(20_000) }
+      : { headers: { cookie }, signal: AbortSignal.timeout(20_000) });
+    const d = await r.json().catch(() => null);
+    const expired = !d || d.error?.code === 100;
+    if (expired && retry) { cache.delete(`session|${key}`); return req(path, params, false); }
+    if (d?.error) throw new Error(d.error.data?.message || d.error.message);
+    return params ? d.result : d;
+  }
+  const kw = async (model, method, kwargs) => req(`/web/dataset/call_kw/${model}/${method}`, { model, method, args: [], kwargs: { ...kwargs, context: (await login()).context } });
+  return { key, req, kw };
+}
+
+/** Đường dẫn menu như QC viết: "App > Mục > Menu" → id action */
+function menus(odoo) {
+  return cached(`menus|${odoo.key}`, async () => {
+    const all = await odoo.req('/web/webclient/load_menus');
+    const out = new Map();
+    const walk = (id, names) => {
+      const m = all[id];
+      const n = [...names, m.name];
+      // menu cấp 4 hiện trong dropdown dưới tiêu đề cấp 3; bước "mở menu" chỉ cần App > Mục > Menu
+      const path = (n.length > 3 ? [n[0], n[1], n.at(-1)] : n).join(' > ');
+      if (m.actionID && !out.has(path)) out.set(path, m.actionID);
+      m.children.forEach((c) => walk(c, n));
+    };
+    all.root.children.forEach((c) => walk(c, []));
+    return out;
+  });
+}
+
+/** Nhãn trên form mở từ menu: field có nhãn, nút, trạng thái (statusbar) */
+function form(odoo, actionId) {
+  return cached(`form|${odoo.key}|${actionId}`, async () => {
+    const action = await odoo.req('/web/action/load', { action_id: actionId });
+    if (!action.res_model) return null;
+    const viewId = action.views?.find((v) => v[1] === 'form')?.[0] || false;
+    const { views, models } = await odoo.kw(action.res_model, 'get_views', { views: [[viewId, 'form']] });
+    const fields = models[action.res_model].fields;
+    const info = { model: action.res_model, fields: new Map(), buttons: new Set(CLIENT_BUTTONS), states: [] };
+    // Duyệt thẻ XML: bỏ qua phần ẩn cố định (invisible="1") và view con của one2many (list/kanban/form lồng)
+    const stack = [];
+    for (const [, close, tag, rawAttrs, selfClose] of views.form.arch.matchAll(/<(\/?)([\w.-]+)((?:\s+[\w.:-]+="[^"]*")*)\s*(\/?)>/g)) {
+      if (close) { stack.pop(); continue; }
+      const a = Object.fromEntries([...rawAttrs.matchAll(/([\w.:-]+)="([^"]*)"/g)].map(([, k, v]) => [k, unescape(v)]));
+      const parent = stack.at(-1);
+      const skip = !!parent?.skip || (stack.length > 0 && ['list', 'tree', 'kanban', 'form'].includes(tag)) || /^(1|True)$/.test(a.invisible || '');
+      if (!selfClose) stack.push({ tag, skip });
+      if (skip) continue;
+      const add = (name, label) => label && fields[name] && !info.fields.has(label) && info.fields.set(label, fields[name]);
+      if (tag === 'field' && parent?.tag === 'group' && a.nolabel !== '1') add(a.name, a.string || fields[a.name]?.string);
+      if (tag === 'label' && a.for) add(a.for, a.string || fields[a.for]?.string);
+      if (tag === 'button' && a.string) info.buttons.add(a.string);
+      if (tag === 'field' && a.widget === 'statusbar') {
+        const f = fields[a.name];
+        info.states = f.type === 'selection' ? f.selection.map((x) => x[1]) : (await odoo.kw(f.relation, 'name_search', { name: '', limit: 50 })).map((x) => x[1]);
+      }
+    }
+    return info;
+  });
+}
+
+/** Giá trị gợi ý cho 1 field: tên bản ghi có sẵn (many2one) hoặc lựa chọn (selection) */
+async function values(odoo, field, typed) {
+  if (field?.relation && /2one|2many/.test(field.type)) return (await odoo.kw(field.relation, 'name_search', { name: typed, limit: 20 })).map((x) => x[1]);
+  if (field?.type === 'selection') return field.selection.map((x) => x[1]);
+  return [];
+}
+
+/** Bước Gherkin → { name, args } nếu là hành động có trong SLOTS. Đủ dấu "" mới khớp. */
+function parseStep(line) {
+  const body = line.replace(/^\s*(Biết|Khi|Thì|Và|Nhưng|\*)\s+/, '');
+  for (const [name, pattern] of Object.entries(keywords)) {
+    if (!SLOTS[name]) continue;
+    const re = new RegExp(`^${pattern.split('{string}').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('"([^"]*)"')}$`, 'i');
+    const m = re.exec(body.trim());
+    if (m) return { name, args: m.slice(1) };
+  }
+  return null;
+}
+// shortcut: menu đang mở = bước "mở menu" gần nhất phía trên, kể cả ở kịch bản trước; kịch bản quên mở menu thì AI kiểm tra sẽ nhắc
+const menuAbove = (lines, i) => { for (let j = i - 1; j >= 0; j--) { const st = parseStep(lines[j]); if (st?.name === 'Mở menu') return st.args[0]; } return null; };
+const findMenu = async (odoo, path) => { const all = await menus(odoo); const p = fold(path); for (const [k, id] of all) if (fold(k) === p) return id; return null; };
+const has = (list, x) => list.some((y) => fold(y) === fold(x));
+const findLabel = (map, label) => { const l = fold(label); for (const [k, v] of map) if (fold(k) === l) return v; return undefined; };
+
+/**
+ * Gợi ý cho ô "" chứa con trỏ (pos = vị trí trong text).
+ * @returns {Promise<{kind?: string, items: string[], start?: number, end?: number, closed?: boolean, error?: string}>} start..end là phần chữ giữa 2 dấu " cần thay
+ */
+export async function suggest(s, text, pos) {
+  const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+  const lineEnd = text.indexOf('\n', pos) === -1 ? text.length : text.indexOf('\n', pos);
+  const line = text.slice(lineStart, lineEnd);
+  const col = pos - lineStart;
+  const quotes = [...line.matchAll(/"/g)].map((m) => m.index);
+  const open = quotes.findIndex((q, i) => i % 2 === 0 && q < col && (quotes[i + 1] === undefined || col <= quotes[i + 1]));
+  if (open === -1) return { items: [] };
+  const slot = open / 2;
+  const head = fold(line.slice(0, quotes[0]).replace(/^\s*(Biết|Khi|Thì|Và|Nhưng|\*)\s+/, ''));
+  const name = Object.keys(SLOTS).find((n) => fold(keywords[n]?.split('{string}')[0] || '\0') === head);
+  const kind = SLOTS[name]?.[slot];
+  if (!kind) return { items: [] };
+  const typed = line.slice(quotes[open] + 1, col);
+  const closed = quotes[open + 1] !== undefined;
+  const range = { kind, start: lineStart + quotes[open] + 1, end: lineStart + (closed ? quotes[open + 1] : line.length), closed };
+  try {
+    const odoo = client(s);
+    let items = [];
+    if (kind === 'menu') items = [...(await menus(odoo)).keys()];
+    else {
+      const menu = menuAbove(text.split('\n'), text.slice(0, lineStart).split('\n').length - 1);
+      const id = menu && await findMenu(odoo, menu);
+      if (!id) return { ...range, items: [], error: menu ? `Không thấy menu "${menu}" trên Odoo` : 'Thêm bước "mở menu" phía trên để có gợi ý' };
+      const f = await form(odoo, id);
+      if (!f) return { ...range, items: [] };
+      if (kind === 'button') items = [...f.buttons];
+      if (kind === 'field') items = [...f.fields.keys()];
+      if (kind === 'state') items = f.states;
+      if (kind === 'value') {
+        const field = findLabel(f.fields, line.slice(quotes[0] + 1, quotes[1]));
+        return { ...range, items: (await values(odoo, field, typed)).slice(0, 30) };
+      }
+    }
+    const t = fold(typed);
+    return { ...range, items: items.filter((x) => fold(x).includes(t)).slice(0, 30) };
+  } catch (e) {
+    return { ...range, items: [], error: `Không lấy được gợi ý từ Odoo: ${e.cause?.code || e.message}` };
+  }
+}
+
+/** Cảnh báo nhãn trong kịch bản không thấy trên Odoo (không chặn lưu/chạy, vì nút trong cửa sổ bật lên không có trên form) */
+export async function labelWarnings(s, text, name = 'kịch bản') {
+  try {
+    const odoo = client(s);
+    const lines = text.split('\n');
+    const out = [];
+    for (const [i, line] of lines.entries()) {
+      const st = parseStep(line);
+      if (!st) continue;
+      // Excel được chuyển sang Gherkin nên số dòng không khớp file gốc; ghi kèm nội dung bước
+      const at = name.endsWith('.xlsx') ? `${name}, bước "${line.replace(/^\s*\*\s*/, '')}"` : `${name} (${i + 1})`;
+      if (st.name === 'Mở menu') {
+        if (!(await findMenu(odoo, st.args[0]))) out.push(`${at}: không thấy menu "${st.args[0]}" trên Odoo. Viết đúng chữ trên thanh menu, dạng "App > Mục > Menu"`);
+        continue;
+      }
+      const id = await findMenu(odoo, menuAbove(lines, i) || '');
+      const f = id && await form(odoo, id);
+      if (!f) continue;
+      const [a, b] = st.args;
+      if (st.name === 'Bấm nút' && !has([...f.buttons], a)) out.push(`${at}: form ${f.model} không có nút "${a}". Nếu nút nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`);
+      if (st.name === 'Kiểm tra trạng thái' && f.states.length && !has(f.states, a)) out.push(`${at}: trạng thái "${a}" không có, các trạng thái: ${f.states.join(', ')}`);
+      if (st.name === 'Nhập' || st.name === 'Kiểm tra trường') {
+        const field = findLabel(f.fields, a);
+        if (!field) out.push(`${at}: form ${f.model} không có ô "${a}". Nếu ô nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`);
+        else if (st.name === 'Nhập' && field.type === 'many2one' && !(await values(odoo, field, b)).some((x) => fold(x).includes(fold(b)))) out.push(`${at}: Odoo chưa có "${b}" để chọn cho ô "${a}"`);
+      }
+    }
+    return out;
+  } catch (e) {
+    return [`Không kiểm tra được nhãn với Odoo: ${e.cause?.code || e.message}`];
+  }
+}
+
+/** Nhãn thật cho các menu dùng trong kịch bản, gửi kèm cho AI kiểm tra */
+export async function labelHint(s, text) {
+  try {
+    const odoo = client(s);
+    const used = [...new Set(text.split('\n').map(parseStep).filter((st) => st?.name === 'Mở menu').map((st) => st.args[0]))];
+    const parts = [];
+    for (const m of used) {
+      const id = await findMenu(odoo, m);
+      const f = id && await form(odoo, id);
+      parts.push(f ? `Menu "${m}" (form ${f.model}):\n- Ô: ${[...f.fields.keys()].join(' | ')}\n- Nút: ${[...f.buttons].join(' | ')}\n- Trạng thái: ${f.states.join(' | ')}` : `Menu "${m}": không có trên Odoo`);
+    }
+    return parts.length ? `Nhãn thật đọc từ Odoo (ô/nút trong cửa sổ bật lên không có trong danh sách):\n${parts.join('\n')}` : '';
+  } catch {
+    return '';
+  }
+}

@@ -20,6 +20,7 @@
   .muted { color: var(--muted); font-size: 13px; }
   #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
   label { font-weight: 600; display: block; margin: 8px 0 4px; }
   .ai { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
   .ai.bad { border-color: var(--bad); color: var(--bad); }
@@ -49,6 +50,11 @@
     </div>
   </div>
   <div>
+    <div id="sugg" hidden>
+      <label>Gợi ý từ Odoo <span id="suggKind" class="muted"></span></label>
+      <div class="steps" id="suggList"></div>
+      <p id="suggMsg" class="muted" role="status"></p>
+    </div>
     <label>Các bước có sẵn</label>
     <p class="muted">Bấm để chèn vào vị trí con trỏ, rồi điền chữ trên màn hình Odoo vào giữa dấu "". Đầu bước dùng Biết / Khi / Thì / Và.</p>
     <div class="steps" id="steps"></div>
@@ -57,6 +63,7 @@
 <script src="ai.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; };
 const path = new URLSearchParams(location.search).get('path');
 const NEW = `# language: vi
@@ -98,7 +105,41 @@ function insert(step) {
   const pos = at + (q === -1 ? line.length : q + 1);
   ta.focus();
   ta.setSelectionRange(pos, pos);
+  suggest();
 }
+
+// Con trỏ nằm trong dấu "" → gợi ý menu / nút / ô / giá trị / trạng thái thật đọc từ Odoo
+const KIND = { menu: 'menu', button: 'nút', field: 'ô', value: 'giá trị', state: 'trạng thái' };
+let sugg = null;
+let timer;
+function suggest() {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const ta = $('#text');
+    const pos = ta.selectionStart;
+    const text = ta.value;
+    const r = await post('api/suggest?pos=' + pos, text).catch(() => ({ items: [] }));
+    if (ta.selectionStart !== pos || ta.value !== text) return; // đã gõ tiếp, lần gọi sau sẽ cập nhật
+    sugg = { ...r, text };
+    $('#sugg').hidden = !r.kind;
+    if (!r.kind) return;
+    $('#suggKind').textContent = `(${KIND[r.kind]})`;
+    $('#suggList').innerHTML = r.items.map((t, i) => `<button type="button" data-i="${i}">${esc(t)}</button>`).join('');
+    $('#suggMsg').textContent = r.error || (r.items.length ? 'Bấm để điền vào giữa dấu ""' : 'Không có gợi ý khớp chữ đang gõ');
+  }, 250);
+}
+['input', 'click', 'keyup'].forEach((ev) => $('#text').addEventListener(ev, suggest));
+$('#suggList').onclick = (e) => {
+  const i = e.target.dataset.i;
+  const ta = $('#text');
+  if (i === undefined || !sugg || sugg.text !== ta.value) return suggest(); // gợi ý cũ, nội dung đã đổi
+  const t = sugg.items[i] + (sugg.closed ? '' : '"');
+  ta.value = ta.value.slice(0, sugg.start) + t + ta.value.slice(sugg.end);
+  const pos = sugg.start + t.length + (sugg.closed ? 1 : 0);
+  ta.focus();
+  ta.setSelectionRange(pos, pos);
+  suggest();
+};
 $('#add').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || !e.target.value.trim()) return;
   e.preventDefault();
@@ -107,8 +148,9 @@ $('#add').addEventListener('keydown', (e) => {
 });
 
 async function check() {
-  const { errors } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
-  errors.length ? msg('Có lỗi:\n' + errors.join('\n')) : msg('Cú pháp đúng, mọi bước đều hợp lệ.', 'info');
+  const { errors, warnings } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
+  if (errors.length) msg('Có lỗi:\n' + errors.join('\n'));
+  else msg(warnings.length ? 'Cú pháp đúng, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Cú pháp đúng, mọi bước đều hợp lệ và khớp nhãn trên Odoo.', warnings.length ? 'warn' : 'info');
   return !errors.length;
 }
 async function save() {
@@ -117,7 +159,7 @@ async function save() {
   const r = await post('api/save?path=' + encodeURIComponent(p), $('#text').value);
   if (r.errors.length) { msg('Chưa lưu được:\n' + r.errors.join('\n')); return null; }
   history.replaceState(null, '', '?path=' + encodeURIComponent(r.path));
-  msg('Đã lưu ' + r.path, 'info');
+  msg('Đã lưu ' + r.path + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length ? 'warn' : 'info');
   return r.path;
 }
 let aiEnabled = false;

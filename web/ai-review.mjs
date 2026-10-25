@@ -14,6 +14,7 @@ Cách bộ máy chạy:
 - "bấm nút", "nhập", "kiểm tra trường" tìm theo chữ hiển thị trên màn hình. Tài khoản QC dùng giao diện tiếng Anh, nên nhãn phải là tiếng Anh như trên Odoo (vd "Customer", "Confirm", "Sales Order"), không phải tên kỹ thuật như partner_id.
 - "nhập" với field liên kết (many2one) sẽ chọn gợi ý khớp; dữ liệu phải có sẵn trong Odoo.
 - "kiểm tra trạng thái" đọc thanh trạng thái (statusbar) của form, vd "Quotation", "Sales Order".
+- Nếu có danh sách "Nhãn thật đọc từ Odoo" kèm theo, dùng nó để kiểm tra menu/ô/nút/trạng thái; nhãn ngoài danh sách có thể vẫn đúng nếu nằm trong cửa sổ bật lên.
 - Mỗi Kịch bản chạy độc lập từ đầu (đã đăng nhập), nên phải tự mở menu trước khi thao tác.
 Hãy kiểm tra: bước bộ máy không hiểu; nhãn/menu/nút có vẻ sai hoặc không có trên Odoo 19; thứ tự sai logic nghiệp vụ (vd xác nhận trước khi thêm dòng, quên lưu); thiếu bước kiểm tra kết quả ở cuối; dữ liệu cứng dễ trùng lặp.
 Trả lời bằng tiếng Việt ngắn gọn, dễ hiểu với người không biết code. Chỉ nêu vấn đề có thật; kịch bản tốt thì để danh sách trống.
@@ -76,10 +77,10 @@ export async function listModels(ai) {
 }
 
 /** @returns {Promise<{summary: string, issues: {line: number, level: string, message: string}[], suggestion: string}>} */
-export async function aiReview(featureText, name, ai) {
+export async function aiReview(featureText, name, ai, hint = '') {
   if (!ai.model && ai.provider !== 'anthropic') throw new Error('Admin chưa chọn model trong trang Cấu hình');
   const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
-  const user = `File: ${name}\n\n${numbered}`;
+  const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}`;
   if (ai.provider !== 'anthropic') {
     const req = { model: ai.model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };
     let d;

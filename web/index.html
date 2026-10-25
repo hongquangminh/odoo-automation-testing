@@ -19,6 +19,7 @@
   .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .run { color: #b7791f; font-weight: 600; }
   #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
   .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .ai { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
   .ai.bad { border-color: var(--bad); color: var(--bad); }
@@ -112,16 +113,19 @@ $('#cases').addEventListener('click', async (e) => {
 });
 $('#up').addEventListener('change', async (e) => {
   const errors = [];
+  const warnings = [];
   for (const f of e.target.files) {
     try {
-      const { path } = await api(`api/upload?name=${encodeURIComponent(f.name)}`, { body: f });
+      const { path, warnings: w } = await api(`api/upload?name=${encodeURIComponent(f.name)}`, { body: f });
       checked.add(path);
+      warnings.push(...w);
       if (aiEnabled) aiCheck(path); // tự cho AI đọc file vừa upload
     }
     catch (err) { errors.push(`${f.name}: ${err.message}`); }
   }
   e.target.value = '';
-  errors.length ? msg('Không nhận file. ' + errors.join(' | ')) : msg('Đã upload.', 'info');
+  if (errors.length) msg('Không nhận file. ' + errors.join(' | '));
+  else msg(warnings.length ? 'Đã upload, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Đã upload.', warnings.length ? 'warn' : 'info');
   refresh();
 });
 $('#run').addEventListener('click', async () => {

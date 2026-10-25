@@ -8,6 +8,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSyn
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { checkFeature } from '../scripts/check-feature.mjs';
 import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
+import { labelHint, labelWarnings, suggest, withScheme } from './odoo-labels.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -44,7 +45,6 @@ const publicSettings = (s) => ({ ...Object.fromEntries(Object.entries(s).filter(
 const aiOf = (s) => ({ provider: s.aiProvider, baseUrl: s.aiBaseUrl, apiKey: s.aiApiKey, model: s.aiModel });
 /** Gộp giá trị trên form vào cấu hình hiện tại; ô mật khẩu để trống = giữ nguyên */
 const merge = (cur, body) => Object.fromEntries(Object.keys(cur).map((k) => [k, typeof body[k] === 'string' && (body[k].trim() || !SECRETS.includes(k)) ? body[k].trim() : cur[k]]));
-const withScheme = (url) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/$/, '');
 
 async function testOdoo(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
@@ -112,13 +112,14 @@ function check(path, buf) {
     unlinkSync(tmp);
   }
 }
-function save(path, buf) {
+/** Lưu nếu hợp lệ; cảnh báo nhãn không thấy trên Odoo không chặn lưu */
+async function save(path, buf) {
   const errors = check(path, buf);
-  if (errors.length) return errors;
+  if (errors.length) return { errors, warnings: [] };
   mkdirSync(dirname(join(ROOT, path)), { recursive: true });
   writeFileSync(join(ROOT, path) + '.tmp', buf);
   renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
-  return [];
+  return { errors, warnings: await labelWarnings(settings(), asGherkin(path), basename(path)) };
 }
 
 let running = null; // id lần chạy hiện tại; chạy lần lượt vì dùng chung 1 tài khoản Odoo
@@ -210,7 +211,8 @@ const server = createServer(async (req, res) => {
       if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
       try {
         const file = basename(path || q('path') || 'kịch bản');
-        return json(res, { ...(await aiReview(body || asGherkin(path), file, ai)), file });
+        const text = body || asGherkin(path);
+        return json(res, { ...(await aiReview(text, file, ai, await labelHint(settings(), text))), file });
       } catch (e) {
         console.error(e);
         return json(res, { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI kiểm tra lỗi: ${e.message}`] }, 502);
@@ -234,7 +236,13 @@ const server = createServer(async (req, res) => {
       return existsSync(f) ? sendFile(res, f) : send(res, 404, 'Không có file');
     }
     if (req.method === 'POST' && p === '/api/check') {
-      return json(res, { errors: checkFeature((await readBody(req)).toString('utf8'), basename(q('path') || 'kịch bản')) });
+      const text = (await readBody(req)).toString('utf8');
+      const name = basename(q('path') || 'kịch bản');
+      const errors = checkFeature(text, name);
+      return json(res, { errors, warnings: errors.length ? [] : await labelWarnings(settings(), text, name) });
+    }
+    if (req.method === 'POST' && p === '/api/suggest') {
+      return json(res, await suggest(settings(), (await readBody(req)).toString('utf8'), Number(q('pos'))));
     }
     // shortcut: không cho sửa file khi đang chạy vì bước chuyển đổi đọc cả thư mục; muốn sửa song song thì chép kịch bản ra thư mục riêng cho mỗi lần chạy
     if (req.method === 'POST' && p === '/api/upload') {
@@ -243,15 +251,15 @@ const server = createServer(async (req, res) => {
       const path = qcPath(name.endsWith('.xlsx') ? `testcases/${name}` : `features/${name}`);
       if (!path) return json(res, { errors: ['Chỉ nhận file .xlsx hoặc .feature'] }, 400);
       if (running) return busy(res);
-      const errors = save(path, await readBody(req));
-      return json(res, { errors, path }, errors.length ? 400 : 200);
+      const r = await save(path, await readBody(req));
+      return json(res, { ...r, path }, r.errors.length ? 400 : 200);
     }
     if (req.method === 'POST' && p === '/api/save') {
       const path = qcPath(q('path'));
       if (!path?.endsWith('.feature')) return json(res, { errors: ['Tên file không hợp lệ'] }, 400);
       if (running) return busy(res);
-      const errors = save(path, await readBody(req));
-      return json(res, { errors, path }, errors.length ? 400 : 200);
+      const r = await save(path, await readBody(req));
+      return json(res, { ...r, path }, r.errors.length ? 400 : 200);
     }
     if (req.method === 'POST' && p === '/api/delete') {
       const path = qcPath(q('path'));
