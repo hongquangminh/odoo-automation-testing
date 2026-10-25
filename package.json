@@ -5,16 +5,21 @@
   "description": "Playwright + TypeScript E2E tests cho Odoo 19",
   "scripts": {
     "test": "playwright test",
-    "test:headed": "playwright test --headed",
-    "test:ui": "playwright test --ui",
+    "test:headed": "npm run pretest && playwright test --headed",
+    "test:ui": "npm run pretest && playwright test --ui",
     "report": "playwright show-report",
     "codegen": "playwright codegen",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/excel-to-feature.mjs && bddgen",
+    "test:qc": "npm run pretest && playwright test --project=qc",
+    "excel:template": "node scripts/make-excel-template.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@types/node": "^22.0.0",
     "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "playwright-bdd": "^9.2.1",
     "typescript": "^5.6.0"
   }
 }

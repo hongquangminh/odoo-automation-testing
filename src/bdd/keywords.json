@@ -1,0 +1,10 @@
+{
+  "Mở menu": "mở menu {string}",
+  "Bấm nút": "bấm nút {string}",
+  "Nhập": "nhập {string} là {string}",
+  "Thêm dòng sản phẩm": "thêm dòng sản phẩm {string} số lượng {string}",
+  "Lưu": "lưu",
+  "Kiểm tra trạng thái": "kiểm tra trạng thái là {string}",
+  "Kiểm tra trường": "kiểm tra trường {string} là {string}",
+  "Kiểm tra thấy chữ": "kiểm tra thấy chữ {string}"
+}
