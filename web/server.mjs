@@ -262,14 +262,21 @@ const server = createServer(async (req, res) => {
       const path = qcPath(q('path'));
       const body = (await readBody(req)).toString('utf8');
       if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
+      // AI có thể mất hơn 100 giây; Cloudflare cắt (524, trang HTML) nếu chưa có phản hồi nào. Gửi header ngay và dấu cách giữ kết nối,
+      // rồi JSON ở cuối (khoảng trắng đầu JSON vẫn hợp lệ). Vì đã gửi 200 nên lỗi nằm trong { errors } như các API khác.
+      res.writeHead(200, { 'content-type': 'application/json' }).flushHeaders();
+      const keepAlive = setInterval(() => res.write(' '), 15_000);
       try {
         const file = basename(path || q('path') || 'kịch bản');
         const text = body || asGherkin(path);
-        return json(res, { ...(await aiReview(text, file, ai, await labelHint(settings(), text))), file });
+        res.end(JSON.stringify({ ...(await aiReview(text, file, ai, await labelHint(settings(), text))), file }));
       } catch (e) {
         console.error(e);
-        return json(res, { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI kiểm tra lỗi: ${e.message}`] }, 502);
+        res.end(JSON.stringify({ errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI kiểm tra lỗi: ${e.message}`] }));
+      } finally {
+        clearInterval(keepAlive);
       }
+      return;
     }
     if (req.method === 'GET' && p === '/api/keywords') return sendFile(res, join(ROOT, 'src/bdd/keywords.json'));
     if (req.method === 'GET' && p === '/mau.xlsx') {

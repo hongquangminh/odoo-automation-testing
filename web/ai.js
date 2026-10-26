@@ -11,6 +11,12 @@ function renderAi(el, r, onApply) {
 }
 async function askAi(el, url, body, onApply) {
   el.innerHTML = '<div class="ai">🤖 AI đang đọc kịch bản…</div>';
-  try { renderAi(el, await (await fetch(url, { method: 'POST', body })).json(), onApply); }
-  catch (e) { renderAi(el, { errors: [e.message] }); }
+  try {
+    const r = await fetch(url, { method: 'POST', body });
+    const text = await r.text();
+    // trang HTML (lỗi từ proxy/Cloudflare, hết phiên...) thì báo bằng lời thay vì lỗi JSON khó hiểu
+    let data;
+    try { data = JSON.parse(text); } catch { data = { errors: [`Máy chủ trả về trang lỗi (HTTP ${r.status}) thay vì kết quả AI. Thử lại; nếu vẫn lỗi, đăng nhập lại hoặc báo admin.`] }; }
+    renderAi(el, data, onApply);
+  } catch (e) { renderAi(el, { errors: ['Không kết nối được máy chủ: ' + e.message] }); }
 }
