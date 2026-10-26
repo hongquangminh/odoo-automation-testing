@@ -3,98 +3,195 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cấu hình kết nối</title>
+<title>Cấu hình dự án</title>
 <style>
   :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 640px; padding: 16px; color: #222; background: #fff; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 720px; padding: 16px; color: #222; background: #fff; }
   h1 { color: var(--brand); font-size: 22px; }
   h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
   label { font-weight: 600; display: block; margin: 12px 0 4px; }
+  label.inline { font-weight: normal; display: inline-block; margin: 4px 16px 4px 0; }
   input, select { width: 100%; box-sizing: border-box; padding: 7px; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; }
+  input[type=checkbox] { width: auto; }
   button { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; }
   button.alt { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+  button.link { background: none; color: var(--brand); padding: 0 6px; }
+  button.link.del { color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
   .muted { color: var(--muted); font-size: 13px; font-weight: normal; }
-  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
+  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; position: sticky; top: 0; }
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  fieldset { border: 1px solid var(--line); border-radius: 4px; margin: 12px 0; }
 </style>
 </head>
 <body>
 <script src="nav.js"></script>
 <p><a href="./">← Về trang chính</a></p>
-<h1>Cấu hình kết nối</h1>
-<form id="f">
-  <h2>Odoo cần test</h2>
-  <label for="odooUrl">Địa chỉ Odoo</label>
-  <input id="odooUrl" name="odooUrl" placeholder="https://odoo.congty.vn" required>
-  <label for="odooDb">Database <span class="muted">(bỏ trống nếu server chỉ có 1 database)</span></label>
-  <input id="odooDb" name="odooDb">
-  <label for="odooUser">Tài khoản test <span class="muted">(nên dùng user riêng cho QC)</span></label>
-  <input id="odooUser" name="odooUser" autocomplete="off" required>
-  <label for="odooPassword">Mật khẩu <span class="muted" id="pwHint"></span></label>
-  <input id="odooPassword" name="odooPassword" type="password" autocomplete="new-password">
+<h1>Cấu hình dự án: <span id="title"></span></h1>
+<p class="muted">Đang sửa dự án chọn ở thanh trên cùng. <button type="button" class="link" id="newProject">+ Tạo dự án mới</button></p>
+<div id="msg" role="status"></div>
+<div id="page" hidden>
 
-  <h2>AI kiểm tra kịch bản</h2>
-  <label for="aiProvider">Nhà cung cấp</label>
-  <select id="aiProvider" name="aiProvider"></select>
-  <div id="baseBox">
-    <label for="aiBaseUrl">Địa chỉ API <span class="muted">(chuẩn OpenAI, vd https://openrouter.ai/api/v1 hoặc http://ollama:11434/v1)</span></label>
-    <input id="aiBaseUrl" name="aiBaseUrl">
-  </div>
-  <label for="aiApiKey">API key <span class="muted" id="keyHint"></span></label>
-  <input id="aiApiKey" name="aiApiKey" type="password" autocomplete="off">
-  <div class="row"><button type="button" id="testAi" class="alt">Kiểm tra kết nối AI và lấy danh sách model</button></div>
-  <label for="aiModel">Model <span class="muted">(chọn trong danh sách sau khi bấm Kiểm tra, hoặc gõ tên)</span></label>
-  <input id="aiModel" name="aiModel" list="models">
-  <datalist id="models"></datalist>
+  <h2>Tên dự án</h2>
+  <form id="fp">
+    <input id="name" aria-label="Tên dự án" required>
 
-  <div id="msg" role="status"></div>
-  <div class="row">
-    <button type="button" id="test" class="alt">Kiểm tra kết nối Odoo</button>
-    <button type="submit">Lưu</button>
-  </div>
-</form>
+    <h2>AI kiểm tra kịch bản <span class="muted">(riêng cho dự án này; để trống thì dùng mặc định trong .env của server)</span></h2>
+    <label for="aiProvider">Nhà cung cấp</label>
+    <select id="aiProvider"></select>
+    <div id="baseBox">
+      <label for="aiBaseUrl">Địa chỉ API <span class="muted">(chuẩn OpenAI, vd https://openrouter.ai/api/v1 hoặc http://ollama:11434/v1)</span></label>
+      <input id="aiBaseUrl">
+    </div>
+    <label for="aiApiKey">API key <span class="muted" id="keyHint"></span></label>
+    <input id="aiApiKey" type="password" autocomplete="off">
+    <div class="row"><button type="button" id="testAi" class="alt">Kiểm tra kết nối AI và lấy danh sách model</button></div>
+    <label for="aiModel">Model <span class="muted">(chọn trong danh sách sau khi bấm Kiểm tra, hoặc gõ tên)</span></label>
+    <input id="aiModel" list="models">
+    <datalist id="models"></datalist>
+    <div class="row"><button type="submit">Lưu tên và AI</button></div>
+  </form>
+
+  <h2>Môi trường Odoo <span class="muted">(Dev, UAT, bản sao Production... QC chọn môi trường ở thanh trên cùng trước khi chạy)</span></h2>
+  <table><tbody id="envs"></tbody></table>
+  <form id="fe">
+    <fieldset>
+      <legend id="envTitle">Thêm môi trường</legend>
+      <label for="eName">Tên môi trường</label>
+      <input id="eName" placeholder="Dev / UAT / Production-copy" required>
+      <label for="eUrl">Địa chỉ Odoo</label>
+      <input id="eUrl" placeholder="https://odoo.congty.vn" required>
+      <label for="eDb">Database <span class="muted">(bỏ trống nếu server chỉ có 1 database)</span></label>
+      <input id="eDb">
+      <label for="eUser">Tài khoản test <span class="muted">(nên dùng user riêng cho QC)</span></label>
+      <input id="eUser" autocomplete="off" required>
+      <label for="ePassword">Mật khẩu <span class="muted" id="pwHint"></span></label>
+      <input id="ePassword" type="password" autocomplete="new-password">
+      <div class="row">
+        <button type="button" id="testEnv" class="alt">Kiểm tra kết nối</button>
+        <button type="submit">Lưu môi trường</button>
+        <button type="button" id="cancelEnv" class="alt" hidden>Thôi, thêm môi trường khác</button>
+      </div>
+    </fieldset>
+  </form>
+
+  <h2>Tài khoản QC được vào dự án này</h2>
+  <div id="members"></div>
+  <div class="row"><button type="button" id="saveMembers">Lưu danh sách</button></div>
+
+  <h2>Tài khoản QC <span class="muted">(dùng chung cho mọi dự án; giao dự án ở mục trên)</span></h2>
+  <table><tbody id="users"></tbody></table>
+  <form id="fu" class="row">
+    <input id="uName" placeholder="Tên đăng nhập" aria-label="Tên đăng nhập" autocomplete="off" required style="flex:1">
+    <input id="uPass" type="password" placeholder="Mật khẩu (tối thiểu 8 ký tự)" aria-label="Mật khẩu" autocomplete="new-password" style="flex:1">
+    <button type="submit">Tạo / đổi mật khẩu</button>
+  </form>
+</div>
 <script>
 const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; };
-const form = () => Object.fromEntries(new FormData($('#f')));
-const post = (url) => fetch(url, { method: 'POST', body: JSON.stringify(form()) }).then((r) => r.json());
+const post = async (url, body = {}) => {
+  const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+  const d = await r.json();
+  return r.ok ? d : { errors: d.errors || [r.statusText] };
+};
+let view = null;
+let editing = null; // id môi trường đang sửa, null = thêm mới
+const aiForm = () => ({ provider: $('#aiProvider').value, baseUrl: $('#aiBaseUrl').value, apiKey: $('#aiApiKey').value, model: $('#aiModel').value });
+const envForm = () => ({ id: editing, name: $('#eName').value, url: $('#eUrl').value, db: $('#eDb').value, user: $('#eUser').value, password: $('#ePassword').value });
 
-function show(s) {
-  if (s.errors) { $('#f').hidden = true; return msg(s.errors.join('\n')); }
-  $('#aiProvider').innerHTML = Object.entries(s.providers).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
-  for (const k of ['odooUrl', 'odooDb', 'odooUser', 'aiProvider', 'aiBaseUrl', 'aiModel']) $('#' + k).value = s[k] || '';
+function resetEnvForm() {
+  editing = null;
+  for (const k of ['eName', 'eUrl', 'eDb', 'eUser', 'ePassword']) $('#' + k).value = '';
+  $('#envTitle').textContent = 'Thêm môi trường';
+  $('#pwHint').textContent = '';
+  $('#cancelEnv').hidden = true;
+}
+function show(v) {
+  if (v.errors) return msg(v.errors.join('\n'));
+  view = v;
+  $('#page').hidden = false;
+  $('#title').textContent = v.name;
+  $('#name').value = v.name;
+  $('#aiProvider').innerHTML = Object.entries(v.providers).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');
+  $('#aiProvider').value = v.ai.provider;
+  $('#aiBaseUrl').value = v.ai.baseUrl || '';
+  $('#aiModel').value = v.ai.model || '';
+  $('#aiApiKey').value = '';
+  $('#keyHint').textContent = v.ai.hasKey ? '(đã lưu, để trống nếu không đổi)' : '(chưa có; trống = dùng key mặc định trong .env nếu có, không thì AI kiểm tra tắt)';
   toggleBase();
-  $('#odooPassword').value = $('#aiApiKey').value = '';
-  $('#pwHint').textContent = s.hasOdooPassword ? '(đã lưu, để trống nếu không đổi)' : '(chưa có)';
-  $('#keyHint').textContent = s.hasApiKey ? '(đã lưu, để trống nếu không đổi)' : '(chưa có, AI kiểm tra đang tắt)';
+  $('#envs').innerHTML = v.envs.map((e) => `<tr><td><b>${esc(e.name)}</b><br><span class="muted">${esc(e.url)}${e.db ? ` · ${esc(e.db)}` : ''} · ${esc(e.user)}${e.hasPassword ? '' : ' · <span style="color:var(--bad)">chưa có mật khẩu</span>'}</span></td>
+    <td style="text-align:right;white-space:nowrap"><button type="button" class="link" data-test="${e.id}">Kiểm tra</button><button type="button" class="link" data-edit="${e.id}">Sửa</button><button type="button" class="link del" data-del="${e.id}">Xoá</button></td></tr>`).join('')
+    || '<tr><td class="muted">Chưa có môi trường nào. Thêm bên dưới để QC chạy được test.</td></tr>';
+  $('#members').innerHTML = v.users.map((u) => `<label class="inline"><input type="checkbox" value="${esc(u.user)}" ${u.assigned ? 'checked' : ''}> ${esc(u.user)}</label>`).join('')
+    || '<span class="muted">Chưa có tài khoản QC nào.</span>';
+  $('#users').innerHTML = v.users.map((u) => `<tr><td>${esc(u.user)} <span class="muted">${u.managed ? '' : '(tài khoản trong .env, đổi mật khẩu bằng cách sửa .env)'}</span></td>
+    <td style="text-align:right">${u.managed ? `<button type="button" class="link del" data-deluser="${esc(u.user)}">Xoá</button>` : ''}</td></tr>`).join('');
 }
 function toggleBase() {
   const custom = $('#aiProvider').value === 'custom';
   $('#baseBox').hidden = !custom;
   $('#aiModel').placeholder = $('#aiProvider').value === 'anthropic' ? 'mặc định claude-opus-5-5' : 'bấm Kiểm tra để lấy danh sách';
 }
+// mỗi thao tác lưu trả về cấu hình mới nhất của dự án
+const apply = (ok) => (r) => { if (r.errors) return msg(r.errors.join('\n')); show(r); msg(ok, 'info'); };
+
 $('#aiProvider').onchange = () => { toggleBase(); $('#aiModel').value = ''; $('#models').innerHTML = ''; };
 $('#testAi').onclick = async () => {
   msg('Đang kiểm tra…', 'info');
-  const r = await post('api/settings/ai-models');
-  $('#models').innerHTML = (r.models || []).map((m) => `<option value="${m.replace(/"/g, '&quot;')}">`).join('');
-  msg((r.ok ? '✔ ' + r.message + '. Bấm vào ô Model để chọn rồi Lưu.' : '✘ ' + r.message), r.ok ? 'info' : 'err');
+  const r = await post('api/admin/ai-models', { ai: aiForm() });
+  $('#models').innerHTML = (r.models || []).map((m) => `<option value="${esc(m)}">`).join('');
+  msg((r.ok ? '✔ ' + r.message + '. Bấm vào ô Model để chọn rồi Lưu.' : '✘ ' + (r.message || r.errors.join('\n'))), r.ok ? 'info' : 'err');
   if (r.ok) $('#aiModel').focus();
 };
-fetch('api/settings').then((r) => r.json()).then(show);
-$('#test').onclick = async () => {
+$('#fp').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu tên và cấu hình AI.')(await post('api/admin/project', { name: $('#name').value, ai: aiForm() })); };
+$('#fe').onsubmit = async (e) => { e.preventDefault(); const r = await post('api/admin/env', envForm()); if (!r.errors) resetEnvForm(); apply('Đã lưu môi trường. Bấm "Kiểm tra" để thử kết nối.')(r); };
+$('#testEnv').onclick = async () => {
   msg('Đang kiểm tra…', 'info');
-  const r = await post('api/settings/test');
-  msg((r.ok ? '✔ ' : '✘ ') + r.message, r.ok ? 'info' : 'err');
+  const r = await post('api/admin/env/test', envForm());
+  msg((r.ok ? '✔ ' : '✘ ') + (r.message || r.errors.join('\n')), r.ok ? 'info' : 'err');
 };
-$('#f').onsubmit = async (e) => {
+$('#cancelEnv').onclick = resetEnvForm;
+$('#envs').onclick = async (e) => {
+  const { test, edit, del } = e.target.dataset;
+  const env = view.envs.find((x) => x.id === (test || edit || del));
+  if (test) {
+    msg(`Đang kiểm tra ${env.name}…`, 'info');
+    const r = await post('api/admin/env/test', { ...env, password: '' });
+    msg(`${env.name}: ${r.ok ? '✔ ' : '✘ '}${r.message || r.errors.join('\n')}`, r.ok ? 'info' : 'err');
+  }
+  if (edit) {
+    editing = env.id;
+    $('#eName').value = env.name; $('#eUrl').value = env.url; $('#eDb').value = env.db; $('#eUser').value = env.user; $('#ePassword').value = '';
+    $('#envTitle').textContent = `Sửa môi trường ${env.name}`;
+    $('#pwHint').textContent = '(đã lưu, để trống nếu không đổi)';
+    $('#cancelEnv').hidden = false;
+    $('#eName').focus();
+  }
+  if (del && confirm(`Xoá môi trường ${env.name}? Lịch sử chạy cũ vẫn giữ tên môi trường.`)) apply(`Đã xoá ${env.name}.`)(await post('api/admin/env/delete', { id: env.id }));
+};
+$('#saveMembers').onclick = async () => apply('Đã lưu danh sách tài khoản được vào dự án.')(await post('api/admin/project-users', { users: [...document.querySelectorAll('#members input:checked')].map((i) => i.value) }));
+$('#fu').onsubmit = async (e) => {
   e.preventDefault();
-  const r = await post('api/settings');
-  if (r.errors) return msg(r.errors.join('\n'));
-  show(r);
-  msg('Đã lưu. Lần chạy tiếp theo sẽ dùng cấu hình này.', 'info');
+  const r = await post('api/admin/users', { user: $('#uName').value, password: $('#uPass').value });
+  if (!r.errors) { $('#uName').value = $('#uPass').value = ''; }
+  apply('Đã lưu tài khoản. Tick tên tài khoản ở mục "được vào dự án này" để giao dự án.')(r);
 };
+$('#users').onclick = async (e) => {
+  const u = e.target.dataset.deluser;
+  if (u && confirm(`Xoá tài khoản ${u}?`)) apply(`Đã xoá ${u}.`)(await post('api/admin/users/delete', { user: u }));
+};
+$('#newProject').onclick = async () => {
+  const name = prompt('Tên dự án mới (vd tên khách hàng):');
+  if (!name?.trim()) return;
+  const r = await post('api/admin/projects', { name });
+  if (r.errors) return msg(r.errors.join('\n'));
+  window.qcSelectProject(r.id);
+};
+fetch('api/admin/project').then((r) => r.json()).then(show);
 </script>
 </body>
 </html>

@@ -16,13 +16,14 @@ test('kết quả theo kịch bản, map Excel về file gốc, bỏ bước đ�
     { specs: [{ file: 'auth.setup.ts', title: 'login', tests: [t('setup', 'expected')] }] },
     { suites: [{ specs: [
       { file: '../.features-gen/features/_excel/BanHang.feature.spec.js', title: 'A', tags: ['smoke'], tests: [t('qc', 'flaky')] },
+      { file: '../.features-gen/features/_excel/khach-a/KhoHang.feature.spec.js', title: 'C', tags: [], tests: [t('qc', 'expected')] },
       { file: '../.features-gen/features/kho/phieu-kho.feature.spec.js', title: 'B', tags: [], tests: [t('qc', 'unexpected', [{ steps: [{ title: 'Khi lưu' }, { title: 'Thì bấm nút "X"', error: { message: 'Error: boom' } }] }])] },
     ] }] },
   ] };
   const { stats, tests } = summarize(report);
-  assert.deepEqual(stats, { passed: 1, failed: 1, skipped: 0, flaky: 1, loginFailed: false });
-  assert.deepEqual(tests.map((x) => [x.file, x.status, x.step]), [['testcases/BanHang.xlsx', 'flaky', undefined], ['features/kho/phieu-kho.feature', 'failed', 'Thì bấm nút "X"']]);
-  assert.equal(tests[1].error, 'boom');
+  assert.deepEqual(stats, { passed: 2, failed: 1, skipped: 0, flaky: 1, loginFailed: false });
+  assert.deepEqual(tests.map((x) => [x.file, x.status, x.step]), [['testcases/BanHang.xlsx', 'flaky', undefined], ['testcases/khach-a/KhoHang.xlsx', 'passed', undefined], ['features/kho/phieu-kho.feature', 'failed', 'Thì bấm nút "X"']]);
+  assert.equal(tests[2].error, 'boom');
 });
 
 test('tag và phân hệ của kịch bản', () => {

@@ -80,10 +80,11 @@ async function post(url, body) {
   const r = await fetch(url, { method: 'POST', body });
   return r.json();
 }
+let project = '';
 const filePath = () => {
   let n = $('#name').value.trim().replace(/^features\//, '');
   if (n && !n.endsWith('.feature')) n += '.feature';
-  return n && 'features/' + n;
+  return n && project && `features/${project}/${n}`;
 };
 
 // Mẫu bước: {string} → "" để QC điền
@@ -164,7 +165,7 @@ async function save() {
   return r.path;
 }
 let aiEnabled = false;
-fetch('api/state').then((r) => r.json()).then((st) => { aiEnabled = st.aiEnabled; $('#aibtn').hidden = !aiEnabled; });
+fetch('api/state').then((r) => r.json()).then((st) => { project = st.project?.id || ''; aiEnabled = st.aiEnabled; $('#aibtn').hidden = !aiEnabled; });
 const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => { $('#text').value = t; msg('Đã thay bằng bản AI đề xuất. Bấm Lưu để giữ.', 'info'); });
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
@@ -178,7 +179,7 @@ $('#run').onclick = async () => {
 };
 
 if (path) {
-  $('#name').value = path.replace(/^features\//, '');
+  $('#name').value = path.replace(/^features\/[^/]+\//, '');
   fetch('api/file?path=' + encodeURIComponent(path)).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => ($('#text').value = t), () => msg('Không mở được file ' + path));
 } else {
   $('#text').value = NEW;

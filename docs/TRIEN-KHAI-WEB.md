@@ -1,6 +1,6 @@
 # Triển khai trang web chạy test cho QC
 
-Trang web (thư mục `web/`) cho QC: tải file Excel mẫu, upload Excel/Gherkin, soạn Gherkin trên trình duyệt, bấm **Chạy**, xem lịch sử và báo cáo (ảnh, video, trace). Admin có thêm trang **Cấu hình** cho kết nối Odoo và AI kiểm tra kịch bản.
+Trang web (thư mục `web/`) cho QC: tải file Excel mẫu, upload Excel/Gherkin, soạn Gherkin trên trình duyệt, bấm **Chạy**, xem lịch sử và báo cáo (ảnh, video, trace). Kịch bản, lịch sử chạy và AI được tổ chức theo **Dự án**; mỗi dự án có nhiều **Môi trường** (kết nối Odoo: Dev, UAT...). Admin có thêm trang **Cấu hình dự án**.
 
 ## Chọn chỗ chạy
 
@@ -22,16 +22,20 @@ Mở `http://<ip-máy-chủ>:8080`:
 
 | Tài khoản | Lấy từ `.env` | Quyền |
 |-----------|---------------|-------|
-| QC | `WEB_USER` / `WEB_PASSWORD` | Soạn, upload, chạy, xem báo cáo |
-| Admin | `ADMIN_USER` / `ADMIN_PASSWORD` | Như QC + trang **⚙ Cấu hình kết nối** |
+| QC | `WEB_USER` / `WEB_PASSWORD` | Soạn, upload, chạy, xem báo cáo của các dự án được giao |
+| Admin | `ADMIN_USER` / `ADMIN_PASSWORD` | Mọi dự án + trang **⚙ Cấu hình dự án** |
 
-Vào **Cấu hình kết nối** bằng tài khoản admin:
-- **Odoo cần test**: địa chỉ, database, tài khoản test, mật khẩu → **Kiểm tra kết nối Odoo** → **Lưu**.
-- **AI kiểm tra kịch bản** (không bắt buộc): chọn nhà cung cấp (Anthropic, OpenAI, Google Gemini, hoặc OpenAI-compatible như OpenRouter/Ollama/gateway nội bộ), nhập API key → **Kiểm tra kết nối AI và lấy danh sách model** → chọn model → **Lưu**. Để trống key thì nút AI tự ẩn.
+Admin tạo thêm tài khoản QC riêng (mỗi người một tên đăng nhập) ở trang cấu hình và giao từng dự án cho từng người; QC chỉ thấy dự án được giao.
 
-Mật khẩu và API key lưu ở `runs/settings.json` trong volume `runs` của server, không bao giờ gửi về trình duyệt.
+Vào **Cấu hình dự án** bằng tài khoản admin (đang sửa dự án chọn ở thanh trên cùng, **+ Tạo dự án mới** để thêm khách hàng):
+- **Môi trường Odoo**: tên (Dev, UAT...), địa chỉ, database, tài khoản test, mật khẩu → **Kiểm tra kết nối** → **Lưu môi trường**. QC chọn môi trường ở thanh trên cùng trước khi chạy; lịch sử ghi lại đã chạy trên môi trường nào.
+- **AI kiểm tra kịch bản** (không bắt buộc, riêng từng dự án; để trống thì dùng `ANTHROPIC_API_KEY`/`AI_*` trong `.env`): chọn nhà cung cấp (Anthropic, OpenAI, Google Gemini, hoặc OpenAI-compatible như OpenRouter/Ollama/gateway nội bộ), nhập API key → **Kiểm tra kết nối AI và lấy danh sách model** → chọn model → **Lưu**. Để trống key thì nút AI tự ẩn.
 
-Dữ liệu nằm trong 3 volume Docker, giữ nguyên khi cập nhật: `testcases` (Excel), `features` (Gherkin), `runs` (lịch sử, báo cáo, cấu hình).
+Cấu hình lưu ở `runs/projects.json` trong volume `runs` của server. Mật khẩu Odoo và API key được mã hoá AES-256-GCM, không bao giờ gửi về trình duyệt. Khoá mã hoá lấy từ `SECRET_KEY` trong `.env`; không đặt thì server tự sinh ở `runs/.secret-key` (nằm cùng volume, nên đặt `SECRET_KEY` nếu muốn khoá tách khỏi dữ liệu). Mất khoá thì phải nhập lại mật khẩu các môi trường.
+
+Kịch bản của mỗi dự án nằm ở `testcases/<mã-dự-án>/` và `features/<mã-dự-án>/`; lần đầu chạy bản này server tự chuyển dữ liệu cũ vào dự án **Dự án mặc định** (kịch bản, lịch sử, cấu hình kết nối cũ thành môi trường *Môi trường chính*) rồi xoá mật khẩu/API key dạng chữ thường trong `runs/settings.json` cũ.
+
+Dữ liệu nằm trong 3 volume Docker, giữ nguyên khi cập nhật: `testcases` (Excel), `features` (Gherkin), `runs` (lịch sử, báo cáo, dự án/môi trường/tài khoản).
 
 Cập nhật phiên bản mới: tự động mỗi khi merge vào `main` (xem [CI-CD.md](CI-CD.md)), hoặc thủ công `git pull && docker compose up -d --build`.
 

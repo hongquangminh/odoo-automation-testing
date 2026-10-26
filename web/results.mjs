@@ -1,6 +1,6 @@
 // Đọc result.json của Playwright thành kết quả theo từng kịch bản (scenario) cho QC: đạt/lỗi, bước lỗi, lỗi tiếng Việt, ảnh chụp.
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 
 const plain = (s) => String(s || '').replace(/\u001b\[\d+m/g, '');
 
@@ -18,10 +18,10 @@ export function viError(msg) {
   return m.split('\n')[0].replace(/^Error: /, '') || 'Lỗi không rõ, xem báo cáo chi tiết';
 }
 
-/** File spec sinh tự động → đường dẫn kịch bản QC (features/_excel/X.feature ← testcases/X.xlsx) */
+/** File spec sinh tự động → đường dẫn kịch bản QC (features/_excel/<dự án>/X.feature ← testcases/<dự án>/X.xlsx) */
 const sourceOf = (spec) => {
   const f = spec.replace(/^.*\.features-gen\//, '').replace(/\.spec\.js$/, '');
-  return f.startsWith('features/_excel/') ? `testcases/${basename(f, '.feature')}.xlsx` : f;
+  return f.startsWith('features/_excel/') ? `testcases/${f.slice('features/_excel/'.length).replace(/\.feature$/, '.xlsx')}` : f;
 };
 
 /** result.json → { stats, tests }; ảnh chụp lỗi được chép vào <dir>/shots để vẫn xem được sau lần chạy sau */

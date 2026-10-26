@@ -7,7 +7,7 @@ Workflow `.github/workflows/deploy.yml`:
 | Mở / cập nhật PR | `typecheck` + `test:web`. Không deploy. |
 | Merge vào `main` (hoặc bấm **Run workflow**) | Test → build Docker image, đẩy lên `ghcr.io/minhhq-a1/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml`, `docker compose pull` + `up -d` → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
 
-VPS **không build**, chỉ kéo image. File `.env` và 3 volume dữ liệu (`testcases`, `features`, `runs` gồm cả `settings.json`) trên VPS **không bị đụng tới**.
+VPS **không build**, chỉ kéo image. File `.env` và 3 volume dữ liệu (`testcases`, `features`, `runs` gồm cả `projects.json`) trên VPS **không bị đụng tới**.
 
 ## Anh cần làm 1 lần
 
