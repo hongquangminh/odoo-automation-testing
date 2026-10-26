@@ -225,12 +225,16 @@ function startRun(files, tag, project, target) {
 
 const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);
 
+/** Chèn giao diện chung (ui.css) sau <style> của trang để đè lên kiểu riêng; ?v= để Cloudflare không giữ bản CSS cũ */
+const withUi = (html) => html.replace('</head>', `<link rel="stylesheet" href="ui.css?v=${BOOT}">\n</head>`);
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   const q = (k) => url.searchParams.get(k);
   try {
-    if (req.method === 'GET' && p === '/login') return sendFile(res, join(ROOT, 'web', 'login.html'));
+    if (req.method === 'GET' && p === '/ui.css') return res.writeHead(200, { 'content-type': MIME['.css'], 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'web', 'ui.css')));
+    if (req.method === 'GET' && p === '/login') return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }).end(withUi(readFileSync(join(ROOT, 'web', 'login.html'), 'utf8')));
     if (req.method === 'POST' && p === '/api/login') {
       const { user = '', password = '' } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       const acc = checkLogin(String(user).trim(), String(password));
@@ -263,7 +267,7 @@ const server = createServer(async (req, res) => {
     const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/editor': 'editor.html', '/templates': 'templates.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) {
       // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
-      const text = readFileSync(join(ROOT, 'web', pages[p]), 'utf8').replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
+      const text = withUi(readFileSync(join(ROOT, 'web', pages[p]), 'utf8')).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
       return res.writeHead(200, { 'content-type': MIME[extname(pages[p])], 'cache-control': 'no-store' }).end(text);
     }
     if (req.method === 'GET' && p === '/api/state') {

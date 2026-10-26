@@ -26,15 +26,16 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
   if (!st) return;
   store('qc_project', st.project?.id ?? ''); store('qc_env', st.env ?? '');
   const opt = (list, cur) => list.map((x) => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}></option>`).join('');
-  const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px;color:#666;margin-bottom:8px';
-  bar.innerHTML = `<span>Dự án <select id="navProject" aria-label="Dự án"></select> Môi trường <select id="navEnv" aria-label="Môi trường"></select></span>
-    <span>Đang đăng nhập: <b></b> (${st.role === 'admin' ? 'admin' : 'QC'})
-    <button type="button" style="background:none;border:1px solid #714b67;color:#714b67;border-radius:4px;padding:4px 10px;cursor:pointer">Đăng xuất / đổi tài khoản</button></span>`;
+  const bar = document.createElement('nav');
+  bar.className = 'qc-nav';
+  const links = [['/', 'Chạy test'], ['/dashboard', 'Dashboard'], ['/templates', 'Bộ test mẫu'], ['/editor', 'Soạn kịch bản'], ...(st.role === 'admin' ? [['/settings', 'Cấu hình']] : [])];
+  bar.innerHTML = `<a class="qc-brand" href="/">Odoo QC</a>
+    <span class="qc-links">${links.map(([href, name]) => `<a href="${href}" ${location.pathname === href ? 'aria-current="page"' : ''}>${name}</a>`).join('')}</span>
+    <span class="qc-ctx"><span>Dự án <select id="navProject" aria-label="Dự án"></select></span> <span>Môi trường <select id="navEnv" aria-label="Môi trường"></select></span>
+    <span><b></b> (${st.role === 'admin' ? 'admin' : 'QC'}) <button type="button">Đăng xuất</button></span></span>`;
   bar.querySelector('b').textContent = st.user;
   const fill = (id, list, cur, empty) => {
     const sel = bar.querySelector(id);
-    sel.style.width = 'auto'; // trang cấu hình đặt select rộng 100%
     sel.innerHTML = list.length ? opt(list, cur) : `<option value="">${empty}</option>`;
     list.forEach((x, i) => { sel.options[i].textContent = x.name; });
     if (list.length < 2) { sel.disabled = true; sel.title = list.length ? 'Chỉ có 1 lựa chọn, nhờ admin thêm nếu cần' : ''; }
