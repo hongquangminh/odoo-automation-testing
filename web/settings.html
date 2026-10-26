@@ -72,6 +72,9 @@
       <input id="name" aria-label="Tên dự án" required>
       <div class="acts"><button type="submit">Lưu tên dự án</button></div>
     </form>
+    <h2 style="margin-top:32px">Xoá dự án</h2>
+    <p class="muted">Xoá toàn bộ kịch bản, lịch sử chạy, báo cáo và môi trường của dự án này. Không khôi phục được. Không xoá được dự án cuối cùng và khi đang có lần chạy test.</p>
+    <div class="acts"><button type="button" class="danger" id="delProject">Xoá dự án này</button></div>
   </section>
 
   <section class="panel wide" id="p-env" role="tabpanel" aria-labelledby="tab-env" hidden>
@@ -238,6 +241,13 @@ $('#newProject').onclick = async () => {
   const r = await post('api/admin/projects', { name });
   if (r.errors) return msg(r.errors.join('\n'));
   window.qcSelectProject(r.id);
+};
+
+$('#delProject').onclick = async () => {
+  if (!await ask({ title: `Xoá dự án "${view.name}"?`, text: 'Toàn bộ kịch bản, lịch sử chạy, báo cáo và môi trường của dự án sẽ bị xoá vĩnh viễn.', ok: 'Xoá dự án', danger: true })) return;
+  const r = await post('api/admin/project/delete', { id: view.id });
+  if (r.errors) return msg(r.errors.join('\n'));
+  window.qcSelectProject(''); // về dự án đầu tiên còn lại
 };
 
 // Tab Môi trường
