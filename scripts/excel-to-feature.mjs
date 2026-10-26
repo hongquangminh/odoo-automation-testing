@@ -27,14 +27,17 @@ async function convert(path) {
   const lines = ['# language: vi', `# Sinh tự động từ ${SRC}/${file}. Đừng sửa file này, sửa file Excel.`, `Tính năng: ${basename(file, '.xlsx')}`];
   wb.eachSheet((ws) => {
     if (ws.name.startsWith('_')) return;
-    lines.push('', `  Kịch bản: ${ws.name}`);
+    const tags = [];
+    const steps = [];
     ws.eachRow((row, n) => {
       if (n === 1) return; // dòng tiêu đề
       const [action, target, value] = [2, 3, 4].map((c) => text(row.getCell(c)));
       if (!action) return;
-      const where = `${file} / sheet "${ws.name}" / dòng ${n}`;
-      lines.push(`    * ${rowToStep(action, [target, value].filter(Boolean), where)}`);
+      // dòng "Tag": gắn nhãn cho kịch bản (vd smoke, hoi-quy) để chạy theo bộ
+      if (action.toLowerCase() === 'tag') return tags.push(...`${target} ${value}`.split(/[\s,]+/).filter(Boolean).map((t) => '@' + t.replace(/^@/, '')));
+      steps.push(`    * ${rowToStep(action, [target, value].filter(Boolean), `${file} / sheet "${ws.name}" / dòng ${n}`)}`);
     });
+    lines.push('', ...(tags.length ? [`  ${tags.join(' ')}`] : []), `  Kịch bản: ${ws.name}`, ...steps);
   });
   return lines.join('\n') + '\n';
 }

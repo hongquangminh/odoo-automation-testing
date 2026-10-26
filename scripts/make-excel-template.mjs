@@ -3,12 +3,13 @@
 import ExcelJS from 'exceljs';
 import { readFileSync } from 'node:fs';
 
-const actions = Object.keys(JSON.parse(readFileSync('src/bdd/keywords.json', 'utf8')));
+const actions = [...Object.keys(JSON.parse(readFileSync('src/bdd/keywords.json', 'utf8'))), 'Tag'];
 
 // file → sheet (kịch bản) → các bước [Hành động, Đối tượng, Giá trị]
 const books = {
   BanHang: {
     'Tạo đơn bán hàng và xác nhận': [
+      ['Tag', 'smoke', ''],
       ['Mở menu', 'Sales > Orders > Quotations', ''],
       ['Bấm nút', 'New', ''],
       ['Nhập', 'Customer', 'Công ty TNHH Demo An Phát'],

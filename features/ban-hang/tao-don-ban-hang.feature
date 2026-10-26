@@ -1,4 +1,5 @@
 # language: vi
+@smoke
 Tính năng: Bán hàng
 
   Kịch bản: Tạo đơn bán hàng và xác nhận

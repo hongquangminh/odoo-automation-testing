@@ -51,6 +51,7 @@ Ghi chú:
 - Cột **Hành động** có danh sách thả xuống, chỉ chọn trong danh sách.
 - Cột **Bước** và **Ghi chú** chỉ để đọc, test không dùng.
 - Muốn thêm sheet mới: chuột phải vào sheet mẫu → *Move or Copy* → *Create a copy*, để giữ danh sách thả xuống.
+- **Tag** (để chạy theo bộ, vd bộ chạy nhanh trước khi giao bản): thêm 1 dòng Hành động `Tag`, cột Đối tượng ghi tên tag, nhiều tag cách nhau bằng dấu cách, vd `smoke hoi-quy`. Tag gắn cho kịch bản của sheet đó.
 - Không xóa/sửa sheet ẩn `_TuKhoa`. Sheet có tên bắt đầu bằng `_` sẽ bị bỏ qua.
 
 ## 3. Cách 2: Gherkin
@@ -108,6 +109,8 @@ kiểm tra dòng "<chữ trên dòng> > <tên cột>" là "<giá trị>"
 kiểm tra thấy chữ "..."
 ```
 
+**Tag trong Gherkin:** ghi `@tên-tag` ở dòng ngay trên `Tính năng:` (áp cho mọi kịch bản trong file) hoặc ngay trên `Kịch bản:`, vd `@smoke @hoi-quy`. Tên tag không có dấu cách.
+
 ## 4. Chạy test và xem báo cáo
 
 ### Trên trang web (không cần cài gì)
@@ -118,8 +121,10 @@ Mở địa chỉ trang web nhóm dev gửi, đăng nhập bằng tài khoản Q
 2. Hoặc bấm **Soạn kịch bản Gherkin mới**: gõ vài chữ ở ô *Thêm bước* rồi Enter, hoặc bấm vào bước có sẵn bên phải để chèn; điền chữ trên màn hình Odoo vào giữa dấu `""`. Khi con trỏ nằm trong dấu `""`, khung **Gợi ý từ Odoo** bên phải hiện menu, nút, ô, trạng thái và tên khách hàng/sản phẩm có thật trên Odoo (ô và nút lấy theo form của bước *mở menu* phía trên), bấm vào để điền. Bấm **Kiểm tra cú pháp** trước khi lưu.
    - Kiểm tra cú pháp, lưu và upload Excel đều báo **⚠ cảnh báo** nếu menu/ô/nút/trạng thái không thấy trên Odoo, hoặc giá trị chưa có để chọn. Cảnh báo không chặn lưu: nút/ô nằm trong cửa sổ bật lên (vd khi bấm *Create Invoice*) không có trên form chính nên có thể bị cảnh báo nhầm.
 3. Nếu admin đã bật AI, sau khi upload/lưu sẽ có **🤖 AI nhận xét**: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm *Dùng bản đề xuất* trong trang soạn). AI chỉ góp ý, vẫn chạy được bình thường.
-4. Tick các kịch bản cần chạy → **▶ Chạy các file đã chọn**. Trang tự cập nhật; mỗi lần chỉ chạy 1 lượt, trong lúc chạy không upload/sửa được.
-5. Xong thì bấm **Xem báo cáo** ở mục *Lịch sử chạy*.
+4. Kịch bản được **nhóm theo phân hệ** (Sales, Purchase, Inventory...) lấy theo bước *mở menu* đầu tiên. Bấm tên nhóm để thu gọn, tick ô của nhóm để chọn cả nhóm.
+5. Tick các kịch bản cần chạy → **▶ Chạy các file đã chọn**, hoặc chọn tag → **▶ Chạy theo tag** để chạy mọi kịch bản có tag đó. Trang tự cập nhật; mỗi lần chỉ chạy 1 lượt, trong lúc chạy không upload/sửa được.
+6. Xong, ở mục *Lịch sử chạy* bấm **Chi tiết N kịch bản**: mỗi kịch bản ✔ Đạt hoặc ✘ Lỗi; kịch bản lỗi có **bước lỗi**, lý do bằng tiếng Việt và ảnh màn hình lúc lỗi (bấm vào ảnh để phóng to). Cần xem video/từng thao tác thì bấm **Xem báo cáo**.
+7. Cột **10 lần chạy gần nhất** cạnh mỗi file: chấm xanh = đạt, đỏ = lỗi, vàng = lần đầu lỗi nhưng chạy lại thì đạt. Rê chuột vào chấm để xem thời gian. **⚠ chập chờn** = lúc đạt lúc lỗi mà không sửa gì: thường do Odoo chậm hoặc kịch bản chưa chắc chắn, báo dev xem trước khi ghi nhận là lỗi Odoo.
 
 Tài khoản Odoo dùng để test do admin cài trong trang **⚙ Cấu hình kết nối**, QC không cần biết mật khẩu.
 
