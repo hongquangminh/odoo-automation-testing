@@ -66,12 +66,17 @@
     {
       "id": "ke-toan",
       "name": "Kế toán (Accounting)",
-      "needs": "Cần app Accounting, tài khoản test có quyền Billing/Accountant. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"; sản phẩm dịch vụ \"Dịch vụ tư vấn triển khai\", \"Dịch vụ bảo trì hằng tháng\". Hóa đơn nhà cung cấp chưa có bộ mẫu vì dòng hóa đơn mua không có cột sản phẩm.",
+      "needs": "Cần app Accounting, tài khoản test có quyền Billing/Accountant. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"; sản phẩm dịch vụ \"Dịch vụ tư vấn triển khai\", \"Dịch vụ bảo trì hằng tháng\". Ngày hóa đơn nhập theo định dạng giao diện tiếng Anh: tháng/ngày/năm (vd 01/15/2026). Nút Create Bill trên đơn mua cần quyền Billing nên chưa có mẫu tạo hóa đơn từ đơn mua.",
       "suites": [
         {
           "file": "hoa-don-khach-hang",
           "name": "Hóa đơn khách hàng",
           "description": "Tạo nháp, xác nhận (ghi sổ)."
+        },
+        {
+          "file": "hoa-don-nha-cung-cap",
+          "name": "Hóa đơn nhà cung cấp",
+          "description": "Tạo nháp, nhập giá, xác nhận (ghi sổ)."
         }
       ]
     }

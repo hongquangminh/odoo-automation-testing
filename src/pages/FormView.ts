@@ -51,6 +51,7 @@ export class FormView {
   /** Thêm dòng sản phẩm vào bảng dòng đầu tiên trên form: đơn bán, đơn mua, phiếu kho... */
   async addProduct(name: string, qty?: number) {
     const list = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true }).first();
+    await this.showProductColumn(list);
     const before = await list.locator('.o_data_row').count();
     await this.root.locator('.o_field_x2many_list_row_add a').filter({ visible: true }).first().click();
     // dòng mới là dòng thứ before+1: dòng trước còn đang đóng lại thì `.o_selected_row` chưa chắc là dòng mới (thêm dòng thứ 2 bị gõ đè vào dòng 1)
@@ -66,6 +67,16 @@ export class FormView {
       await qtyInput.fill(String(qty));
       await qtyInput.press('Tab');
     }
+  }
+
+  /** Dòng hóa đơn mua ẩn cột Product (cột tùy chọn): bật lên để chọn sản phẩm */
+  private async showProductColumn(list: Locator) {
+    if (await list.locator('thead th').filter({ hasText: /^\s*Product\s*$/ }).count()) return;
+    const toggle = list.locator('.o_optional_columns_dropdown_toggle, .o_optional_columns_dropdown button').first();
+    if (!(await toggle.count())) return;
+    await toggle.click();
+    await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: /^\s*Product\s*$/ }).first().click();
+    await this.page.keyboard.press('Escape');
   }
 
   /** Ô trong bảng dòng: dòng chứa chữ `rowText`, cột có tiêu đề `column` (vd "Quantity"). */

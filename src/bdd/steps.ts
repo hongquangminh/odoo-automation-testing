@@ -31,8 +31,10 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     const input = await fieldInput(page, label);
     // many2one (cả biến thể avatar như Customer trên đơn bán): chọn gợi ý khớp trong danh sách thả xuống, không chỉ gõ chữ
     if (await input.evaluate((el) => el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]'))) return form.pickAutocomplete(input, value, true);
-    await input.fill(value);
-    await input.press('Tab');
+    // field ngày (Bill Date...) là ô bao quanh một <input>
+    const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();
+    await field.fill(value);
+    await field.press('Tab');
   },
 
   'Thêm dòng sản phẩm': async ({ form }, product, qty) => {
@@ -48,6 +50,11 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   },
 
   'Lưu': async ({ form }) => form.save(),
+
+  // vd: đang ở phiếu nhận hàng, quay lại đơn mua vừa mở nó ra
+  'Quay lại': async ({ page }) => {
+    await page.locator('.o_breadcrumb .breadcrumb-item:not(.active) a, .o_breadcrumb .o_back_button').filter({ visible: true }).last().click();
+  },
 
   'Kiểm tra trạng thái': async ({ form }, status) => form.expectStatus(status),
 
