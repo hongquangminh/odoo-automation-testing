@@ -125,6 +125,14 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       p.ai = { provider: trim(ai.provider), baseUrl: trim(ai.baseUrl), model: trim(ai.model), apiKey: trim(ai.apiKey) ? seal(trim(ai.apiKey)) : p.ai.apiKey };
       save();
     },
+    /** Xoá dự án khỏi danh sách và khỏi quyền của mọi tài khoản; dữ liệu trên đĩa do nơi gọi xoá. Không xoá dự án cuối cùng */
+    deleteProject(id) {
+      must(id);
+      need(db.projects.length > 1, 'Không xoá được dự án cuối cùng, hãy tạo dự án khác trước');
+      db.projects = db.projects.filter((p) => p.id !== id);
+      for (const rec of Object.values(db.users)) rec.projects = rec.projects.filter((x) => x !== id);
+      save();
+    },
     saveEnv(pid, b) {
       const p = must(pid);
       const e = p.envs.find((x) => x.id === b.id);

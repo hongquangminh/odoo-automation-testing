@@ -4,13 +4,15 @@ import 'dotenv/config';
 import { createServer } from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { checkFeature } from '../scripts/check-feature.mjs';
 import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
 import { labelHint, labelWarnings, suggest, withScheme } from './odoo-labels.mjs';
+import { exportRuns } from './export.mjs';
 import { Invalid, openStore } from './projects.mjs';
 import { caseInfo, summarize } from './results.mjs';
+import { dashboard, histories } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -75,7 +77,7 @@ async function testOdoo(s) {
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.feature': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
-const send = (res, code, body, type = 'text/plain; charset=utf-8') => res.writeHead(code, { 'content-type': type }).end(body);
+const send = (res, code, body, type = 'text/plain; charset=utf-8', download) => res.writeHead(code, { 'content-type': type, ...(download && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(download)}` }) }).end(body);
 const json = (res, data, code = 200) => send(res, code, JSON.stringify(data), 'application/json');
 const sendFile = (res, file, download) => {
   const headers = { 'content-type': MIME[extname(file)] || 'application/octet-stream', 'content-length': statSync(file).size };
@@ -152,17 +154,22 @@ function readMeta(id) {
   try { return JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8')); } catch { return null; }
 }
 function writeMeta(id, meta) { writeFileSync(join(RUNS, id, 'meta.json'), JSON.stringify(meta)); }
-/** Lịch sử chạy của 1 dự án (mới nhất trước, tối đa 50); không truyền id thì lấy của mọi dự án */
-function listRuns(projectId) {
+/** Lịch sử chạy của 1 dự án (mới nhất trước, mặc định tối đa 50); không truyền id thì lấy của mọi dự án */
+function listRuns(projectId, limit = 50) {
   const out = [];
   for (const d of readdirSync(RUNS).sort().reverse()) {
     const m = readMeta(d);
     if (!m || (projectId && m.projectId !== projectId)) continue;
-    out.push(m.status === 'running' || m.tests ? m : withResults(m));
-    if (out.length === 50) break;
+    out.push(withTests(m));
+    if (out.length === limit) break;
   }
   return out;
 }
+const withTests = (m) => (m.status === 'running' || m.tests ? m : withResults(m));
+/** Lần chạy của dự án, lọc theo môi trường (null = tất cả) và khoảng thời gian [from, to) dạng ISO */
+const runsBetween = (projectId, envId, from, to) => listRuns(projectId, Infinity).filter((m) => (!envId || m.envId === envId) && (!from || m.startedAt >= from) && (!to || m.startedAt < to));
+/** Phân hệ Odoo của file kịch bản trong 1 dự án */
+const appOf = (projectId) => { const apps = Object.fromEntries(listCases(projectId).map((c) => [c.path, c.app])); return (file) => apps[file] || 'Khác'; };
 /** Thêm kết quả theo kịch bản từ result.json; lần chạy cũ (trước khi có tính năng này) được bổ sung 1 lần */
 function withResults(meta) {
   const dir = join(RUNS, meta.id);
@@ -252,18 +259,19 @@ const server = createServer(async (req, res) => {
     const conn = store.conn(env);
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
-    const pages = { '/': 'index.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
+    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) {
       // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
       const text = readFileSync(join(ROOT, 'web', pages[p]), 'utf8').replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
       return res.writeHead(200, { 'content-type': MIME[extname(pages[p])], 'cache-control': 'no-store' }).end(text);
     }
     if (req.method === 'GET' && p === '/api/state') {
+      const runs = project ? listRuns(project.id) : [];
       return json(res, {
         role, user: session.user, aiEnabled: aiReady(aiOf(project)), running,
         projects: visible.map(({ id, name }) => ({ id, name })), project: project && { id: project.id, name: project.name },
         envs: project?.envs.map(({ id, name, url }) => ({ id, name, url })) ?? [], env: env?.id ?? null,
-        cases: project ? listCases(project.id) : [], runs: project ? listRuns(project.id) : [],
+        cases: project ? listCases(project.id) : [], runs, hist: histories(runs),
       });
     }
     if (p.startsWith('/api/admin/')) {
@@ -277,6 +285,16 @@ const server = createServer(async (req, res) => {
       const view = () => json(res, adminView(project));
       if (req.method === 'GET' && p === '/api/admin/project') return view();
       if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
+      if (req.method === 'POST' && p === '/api/admin/project/delete') {
+        // body.id phải khớp dự án đang chọn để không xoá nhầm khi trang cũ còn mở dự án khác
+        if (body.id !== project.id) return json(res, { errors: ['Dự án đang chọn đã đổi, tải lại trang rồi thử lại'] }, 409);
+        if (running) return busy(res);
+        store.deleteProject(project.id);
+        const id = project.id;
+        for (const d of readdirSync(RUNS)) if (readMeta(d)?.projectId === id) rmSync(join(RUNS, d), { recursive: true, force: true });
+        for (const d of ['testcases', 'features', 'features/_excel']) rmSync(join(ROOT, d, id), { recursive: true, force: true });
+        return json(res, { ok: true });
+      }
       if (req.method === 'POST' && p === '/api/admin/env') return store.saveEnv(project.id, body), view();
       if (req.method === 'POST' && p === '/api/admin/env/delete') return store.deleteEnv(project.id, body.id), view();
       if (req.method === 'POST' && p === '/api/admin/env/test') {
@@ -319,6 +337,27 @@ const server = createServer(async (req, res) => {
         clearInterval(keepAlive);
       }
       return;
+    }
+    if (req.method === 'GET' && p === '/api/dashboard') {
+      if (!project) return noProject();
+      const envId = q('env') === 'all' ? null : q('env') || env?.id;
+      const days = Math.min(Math.max(Number(q('days')) || 30, 1), 365);
+      return json(res, { ...dashboard(runsBetween(project.id, envId, new Date(Date.now() - days * 864e5).toISOString()), appOf(project.id)), env: envId, period: days });
+    }
+    if (req.method === 'GET' && p === '/api/export') {
+      let runs, name;
+      if (q('run')) {
+        const m = /^\d{8}-\d{6}$/.test(q('run')) && readMeta(q('run'));
+        runs = m && ids.includes(m.projectId) && m.status !== 'running' ? [withTests(m)] : [];
+        name = `ket-qua-${q('run')}.xlsx`;
+      } else if (project) {
+        const [from, to] = [q('from'), q('to')];
+        if (!(Date.parse(from) < Date.parse(to))) return json(res, { errors: ['Chọn khoảng ngày hợp lệ (từ ngày trước đến ngày)'] }, 400);
+        runs = runsBetween(project.id, q('env') === 'all' ? null : q('env') || env?.id, from, to).filter((m) => m.status !== 'running');
+        name = `ket-qua-${project.id}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      }
+      if (!runs?.length) return json(res, { errors: ['Không có lần chạy nào để xuất'] }, 404);
+      return send(res, 200, await exportRuns(runs, appOf(runs[0].projectId)), MIME['.xlsx'], name);
     }
     if (req.method === 'GET' && p === '/api/keywords') return sendFile(res, join(ROOT, 'src/bdd/keywords.json'));
     if (req.method === 'GET' && p === '/mau.xlsx') {
