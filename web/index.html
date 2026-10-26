@@ -160,7 +160,7 @@ async function refresh() {
   $('#admin').hidden = st.role !== 'admin';
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = !st.project ? 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.'
-    : `Dự án ${st.project.name}: kịch bản bên dưới sẽ chạy trên môi trường ${envNow ? `${envNow.name} (${envNow.url})` : '(chưa có, admin thêm trong Cấu hình dự án)'}. Đổi dự án/môi trường ở thanh trên cùng.`;
+    : `Dự án ${st.project.name}: kịch bản bên dưới sẽ chạy trên môi trường ${envNow ? `${envNow.name} (${envNow.url})` : '(chưa có, admin thêm trong Cấu hình dự án)'}. ${st.projects.length > 1 || st.envs.length > 1 ? 'Đổi dự án/môi trường ở thanh trên cùng.' : 'Tài khoản này chỉ có 1 dự án và 1 môi trường; muốn thêm thì nhờ admin.'}`;
   envName = envNow?.name || '';
   aiEnabled = st.aiEnabled;
   $('#run').disabled = !!st.running;

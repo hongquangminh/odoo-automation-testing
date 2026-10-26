@@ -15,6 +15,7 @@ import { caseInfo, summarize } from './results.mjs';
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
 const PORT = Number(process.env.PORT || 8080);
+const BOOT = Date.now();
 const { WEB_USER = 'qc', WEB_PASSWORD, ADMIN_USER = 'admin', ADMIN_PASSWORD } = process.env;
 if (!WEB_PASSWORD) throw new Error('Thiếu biến môi trường WEB_PASSWORD (mật khẩu đăng nhập trang web)');
 mkdirSync(RUNS, { recursive: true });
@@ -252,7 +253,11 @@ const server = createServer(async (req, res) => {
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
     const pages = { '/': 'index.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
-    if (req.method === 'GET' && pages[p]) return sendFile(res, join(ROOT, 'web', pages[p]));
+    if (req.method === 'GET' && pages[p]) {
+      // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
+      const text = readFileSync(join(ROOT, 'web', pages[p]), 'utf8').replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
+      return res.writeHead(200, { 'content-type': MIME[extname(pages[p])], 'cache-control': 'no-store' }).end(text);
+    }
     if (req.method === 'GET' && p === '/api/state') {
       return json(res, {
         role, user: session.user, aiEnabled: aiReady(aiOf(project)), running,
