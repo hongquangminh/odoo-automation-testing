@@ -1,0 +1,79 @@
+{
+  "modules": [
+    {
+      "id": "crm",
+      "name": "Quan hệ khách hàng (CRM)",
+      "needs": "Cần app CRM, tài khoản test có quyền Sales (xem Pipeline của mình). Dữ liệu mẫu dùng: liên hệ \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"... Cơ hội được tạo qua danh sách (nút List View), tên cơ hội tự đặt theo liên hệ.",
+      "suites": [
+        {
+          "file": "co-hoi",
+          "name": "Cơ hội bán hàng",
+          "description": "Tạo, chuyển giai đoạn, chốt thắng, tạo báo giá."
+        }
+      ]
+    },
+    {
+      "id": "ban-hang",
+      "name": "Bán hàng (Sales)",
+      "needs": "Cần app Sales và tài khoản test có quyền Sales. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"...; sản phẩm \"Dịch vụ tư vấn triển khai\", \"Máy in laser A4\", \"Mực in (hộp)\"... Bấm Sửa sau khi chép để đổi sang dữ liệu của bạn.",
+      "suites": [
+        {
+          "file": "bao-gia",
+          "name": "Báo giá",
+          "description": "Tạo, nhiều dòng, sửa số lượng."
+        },
+        {
+          "file": "don-ban-hang",
+          "name": "Đơn bán hàng",
+          "description": "Xác nhận, hủy, tạo phiếu giao, tạo hóa đơn nháp."
+        }
+      ]
+    },
+    {
+      "id": "mua-hang",
+      "name": "Mua hàng (Purchase)",
+      "needs": "Cần app Purchase (và Inventory để nhận hàng), tài khoản test có quyền Purchase và Inventory mức User. Dữ liệu mẫu dùng: nhà cung cấp \"Nhà cung cấp Demo HN\"...; sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\".",
+      "suites": [
+        {
+          "file": "yeu-cau-bao-gia",
+          "name": "Yêu cầu báo giá (RFQ)",
+          "description": "Tạo, nhiều dòng, hủy."
+        },
+        {
+          "file": "don-mua-hang",
+          "name": "Đơn mua hàng và nhận hàng",
+          "description": "Xác nhận, nhận đủ, nhận một phần."
+        }
+      ]
+    },
+    {
+      "id": "kho",
+      "name": "Kho (Inventory)",
+      "needs": "Cần app Inventory, tài khoản test có quyền Inventory mức User. Phiếu kho chỉ nhận sản phẩm hàng hóa (không nhận dịch vụ). Dữ liệu mẫu dùng: \"Nhà cung cấp Demo HN\", \"Công ty TNHH Demo An Phát\"; sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\".",
+      "suites": [
+        {
+          "file": "nhap-kho",
+          "name": "Nhập kho",
+          "description": "Nhập đủ, nhập một phần (có/không tạo phiếu còn lại), hủy."
+        },
+        {
+          "file": "xuat-kho",
+          "name": "Xuất kho giao hàng",
+          "description": "Giao một hoặc nhiều sản phẩm, hủy."
+        }
+      ]
+    },
+    {
+      "id": "ke-toan",
+      "name": "Kế toán (Accounting)",
+      "needs": "Cần app Accounting, tài khoản test có quyền Billing/Accountant. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"; sản phẩm dịch vụ \"Dịch vụ tư vấn triển khai\", \"Dịch vụ bảo trì hằng tháng\". Hóa đơn nhà cung cấp chưa có bộ mẫu vì dòng hóa đơn mua không có cột sản phẩm.",
+      "suites": [
+        {
+          "file": "hoa-don-khach-hang",
+          "name": "Hóa đơn khách hàng",
+          "description": "Tạo nháp, xác nhận (ghi sổ)."
+        }
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ Viết kịch bản bằng **Excel** (`testcases/*.xlsx`, mỗi dòng 1 bước,
 
 ## Trang web cho QC (không cần git/npm)
 
-QC mở trình duyệt để tải mẫu Excel, upload hoặc soạn Gherkin, bấm Chạy, xem báo cáo; admin cấu hình kết nối Odoo và AI kiểm tra kịch bản trên web. Chạy bằng `docker compose up -d --build`.
+QC mở trình duyệt để chọn bộ test mẫu theo phân hệ (`templates/`), tải mẫu Excel, upload hoặc soạn Gherkin, bấm Chạy, xem báo cáo; admin cấu hình kết nối Odoo và AI kiểm tra kịch bản trên web. Chạy bằng `docker compose up -d --build`.
 
 👉 Triển khai: **[docs/TRIEN-KHAI-WEB.md](docs/TRIEN-KHAI-WEB.md)**.
 
@@ -57,6 +57,7 @@ Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụ
 ├── playwright.config.ts  # Cấu hình Playwright (timeout, report, trình duyệt)
 ├── testcases/            # Kịch bản Excel của QC (mỗi sheet 1 kịch bản)
 ├── features/             # Kịch bản Gherkin tiếng Việt của QC
+├── templates/            # Bộ test mẫu theo phân hệ (manifest.json + <phân hệ>/*.feature), QC chọn trên web để chép vào dự án
 ├── scripts/              # Chuyển Excel → .feature, kiểm tra Gherkin, tạo file Excel mẫu
 ├── web/                  # Trang web cho QC (server.mjs, giao diện, AI kiểm tra)
 ├── Dockerfile, docker-compose.yml  # Đóng gói trang web

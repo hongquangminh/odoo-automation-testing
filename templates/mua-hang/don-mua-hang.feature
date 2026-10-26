@@ -1,0 +1,40 @@
+# language: vi
+Tính năng: Đơn mua hàng và nhận hàng
+
+  @smoke
+  Kịch bản: Xác nhận RFQ thành đơn mua hàng
+    Biết mở menu "Purchase > Orders > Requests for Quotation"
+    Khi bấm nút "New"
+    Và nhập "Vendor" là "Nhà cung cấp Demo HN"
+    Và thêm dòng sản phẩm "Mực in (hộp)" số lượng "5"
+    Và lưu
+    Khi bấm nút "Confirm Order"
+    Thì kiểm tra trạng thái là "Purchase Order"
+
+  Kịch bản: Mua hàng, nhận đủ hàng
+    Biết mở menu "Purchase > Orders > Requests for Quotation"
+    Khi bấm nút "New"
+    Và nhập "Vendor" là "Nhà cung cấp Demo HN"
+    Và thêm dòng sản phẩm "Mực in (hộp)" số lượng "5"
+    Và lưu
+    Khi bấm nút "Confirm Order"
+    Và bấm nút "Receive"
+    Thì kiểm tra trạng thái là "Ready"
+    Khi bấm nút "Validate"
+    Thì kiểm tra trạng thái là "Done"
+    Và kiểm tra dòng "Mực in (hộp) > Quantity" là "5"
+
+  Kịch bản: Mua hàng, nhận một phần và không đợi phần còn lại
+    Biết mở menu "Purchase > Orders > Requests for Quotation"
+    Khi bấm nút "New"
+    Và nhập "Vendor" là "Công ty CP Thiết bị Demo Sao Mai"
+    Và thêm dòng sản phẩm "Màn hình 24 inch" số lượng "10"
+    Và lưu
+    Khi bấm nút "Confirm Order"
+    Và bấm nút "Receive"
+    Thì kiểm tra trạng thái là "Ready"
+    Khi sửa dòng "Màn hình 24 inch > Quantity" là "4"
+    Và bấm nút "Validate"
+    Và bấm nút "No Backorder"
+    Thì kiểm tra trạng thái là "Done"
+    Và kiểm tra dòng "Màn hình 24 inch > Quantity" là "4"

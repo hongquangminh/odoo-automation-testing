@@ -50,14 +50,19 @@ export class FormView {
 
   /** Thêm dòng sản phẩm vào bảng dòng đầu tiên trên form: đơn bán, đơn mua, phiếu kho... */
   async addProduct(name: string, qty?: number) {
+    const list = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true }).first();
+    const before = await list.locator('.o_data_row').count();
     await this.root.locator('.o_field_x2many_list_row_add a').filter({ visible: true }).first().click();
-    const row = this.root.locator('.o_data_row.o_selected_row');
-    // Đơn bán Odoo 17+ hiển thị product_template_id trên dòng; đơn mua, phiếu kho dùng product_id
+    // dòng mới là dòng thứ before+1: dòng trước còn đang đóng lại thì `.o_selected_row` chưa chắc là dòng mới (thêm dòng thứ 2 bị gõ đè vào dòng 1)
+    const row = list.locator('.o_data_row').nth(before);
+    await expect(row).toHaveClass(/o_selected_row/);
     const productField = row.locator('.o_field_widget[name="product_template_id"], .o_field_widget[name="product_id"]').first();
     await this.selectMany2one((await productField.getAttribute('name'))!, name, row);
     if (qty !== undefined) {
       // product_uom_qty: đơn bán / nhu cầu phiếu kho, product_qty: đơn mua
-      const qtyInput = row.locator('.o_field_widget[name="product_uom_qty"] input, .o_field_widget[name="product_qty"] input').first();
+      // quantity: dòng hóa đơn (chỉ dùng khi không có cột nhu cầu, vì phiếu kho cũng có cột quantity là số đã làm)
+      const demand = row.locator('.o_field_widget[name="product_uom_qty"] input, .o_field_widget[name="product_qty"] input');
+      const qtyInput = ((await demand.count()) ? demand : row.locator('.o_field_widget[name="quantity"] input')).first();
       await qtyInput.fill(String(qty));
       await qtyInput.press('Tab');
     }
@@ -65,13 +70,15 @@ export class FormView {
 
   /** Ô trong bảng dòng: dòng chứa chữ `rowText`, cột có tiêu đề `column` (vd "Quantity"). */
   async lineCell(rowText: string, column: string): Promise<Locator> {
-    const list = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true })
-      .filter({ has: this.page.locator('.o_data_row', { hasText: rowText }) }).first();
-    await expect(list, `Không thấy dòng có chữ "${rowText}"`).toBeVisible();
+    const lists = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true });
+    await expect(lists.filter({ has: this.page.locator('.o_data_row', { hasText: rowText }) }).first(), `Không thấy dòng có chữ "${rowText}"`).toBeVisible();
+    // chọn bảng và dòng theo số thứ tự: khi dòng chuyển sang chế độ sửa (đơn bán), ô sản phẩm thành ô nhập nên không còn khớp theo chữ
+    const has = (t: string) => t.toLowerCase().includes(rowText.toLowerCase());
+    const list = lists.nth((await lists.allInnerTexts()).findIndex(has));
     const headers = await list.locator('thead th').allInnerTexts();
     const col = headers.findIndex((h) => h.trim().toLowerCase() === column.trim().toLowerCase());
     if (col < 0) throw new Error(`Không thấy cột "${column}". Các cột: ${headers.map((h) => h.trim()).filter(Boolean).join(', ')}`);
-    return list.locator('.o_data_row', { hasText: rowText }).first().locator('td').nth(col);
+    return list.locator('.o_data_row').nth((await list.locator('.o_data_row').allInnerTexts()).findIndex(has)).locator('td').nth(col);
   }
 
   async clickButton(name: string) {
