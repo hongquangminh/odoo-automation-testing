@@ -9,6 +9,7 @@ import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:
 import { checkFeature } from '../scripts/check-feature.mjs';
 import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
 import { labelHint, labelWarnings, suggest, withScheme } from './odoo-labels.mjs';
+import { caseInfo, summarize } from './results.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -89,8 +90,20 @@ function qcPath(rel) {
   return null;
 }
 const walk = (dir) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`) : []);
-const listCases = () => [...walk('testcases'), ...walk('features')].filter(qcPath).sort()
-  .map((path) => ({ path, mtime: statSync(join(ROOT, path)).mtime }));
+const infoCache = new Map(); // path → { mtime, tags, app }; Excel phải chuyển đổi mới đọc được nên chỉ đọc lại khi file đổi
+function info(path, mtime) {
+  const hit = infoCache.get(path);
+  if (hit?.mtime === +mtime) return hit;
+  let i = { tags: [], app: 'Khác' };
+  try { i = caseInfo(asGherkin(path)); } catch {}
+  infoCache.set(path, { ...i, mtime: +mtime });
+  return i;
+}
+const listCases = () => [...walk('testcases'), ...walk('features')].filter(qcPath).sort().map((path) => {
+  const mtime = statSync(join(ROOT, path)).mtime;
+  const { tags, app } = info(path, mtime);
+  return { path, mtime, tags, app };
+});
 
 /** Nội dung Gherkin của kịch bản (Excel thì chuyển đổi) để gửi AI */
 const asGherkin = (path) => path.endsWith('.xlsx')
@@ -128,17 +141,30 @@ function readMeta(id) {
   try { return JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8')); } catch { return null; }
 }
 function writeMeta(id, meta) { writeFileSync(join(RUNS, id, 'meta.json'), JSON.stringify(meta)); }
-const listRuns = () => readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, 'meta.json'))).sort().reverse().slice(0, 50).map(readMeta).filter(Boolean);
+const listRuns = () => readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, 'meta.json'))).sort().reverse().slice(0, 50).map(readMeta).filter(Boolean)
+  .map((m) => (m.status === 'running' || m.tests ? m : withResults(m)));
+/** Thêm kết quả theo kịch bản từ result.json; lần chạy cũ (trước khi có tính năng này) được bổ sung 1 lần */
+function withResults(meta) {
+  const dir = join(RUNS, meta.id);
+  try {
+    const next = { ...meta, ...summarize(JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')), dir) };
+    writeMeta(meta.id, next);
+    return next;
+  } catch {
+    return meta; // không có result.json: lỗi trước khi chạy (vd kịch bản không chuyển được)
+  }
+}
 
-function startRun(files) {
+function startRun(files, tag) {
   const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const dir = join(RUNS, id);
   mkdirSync(dir);
-  const meta = { id, files, status: 'running', startedAt: new Date().toISOString() };
+  const meta = { id, files, tag, status: 'running', startedAt: new Date().toISOString() };
   writeMeta(id, meta);
   running = id;
   // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
   const filters = files.map((f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${basename(f, '.xlsx')}.feature` : f) + '\\.spec');
+  if (tag) filters.push('--grep', `@${escapeRegex(tag)}(?![^\\s])`); // chỉ chạy kịch bản có đúng tag này
   const log = createWriteStream(join(dir, 'log.txt'));
   const s = settings();
   const child = spawn('sh', ['-c', 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json "$@"', 'sh', ...filters], {
@@ -155,17 +181,7 @@ function startRun(files) {
   child.stderr.pipe(log, { end: false });
   child.on('close', (code) => {
     log.end();
-    // Đếm theo kịch bản QC, không tính bước đăng nhập (project setup)
-    let stats = null;
-    try {
-      const tests = [];
-      const walkSuite = (s) => { s.specs?.forEach((sp) => tests.push(...sp.tests)); s.suites?.forEach(walkSuite); };
-      JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')).suites.forEach(walkSuite);
-      const qc = tests.filter((t) => t.projectName !== 'setup');
-      const n = (...st) => qc.filter((t) => st.includes(t.status)).length;
-      stats = { passed: n('expected', 'flaky'), failed: n('unexpected'), skipped: n('skipped'), loginFailed: tests.some((t) => t.projectName === 'setup' && t.status === 'unexpected') };
-    } catch {}
-    writeMeta(id, { ...meta, status: code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString(), stats });
+    writeMeta(id, withResults({ ...meta, status: code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() }));
     running = null;
   });
   return id;
@@ -269,9 +285,11 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && p === '/api/run') {
       if (running) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
-      const files = url.searchParams.getAll('file').map(qcPath).filter((f) => f && existsSync(join(ROOT, f)));
-      if (!files.length) return json(res, { errors: ['Chọn ít nhất 1 kịch bản'] }, 400);
-      return json(res, { id: startRun(files) });
+      const tag = q('tag');
+      const files = tag ? listCases().filter((c) => c.tags.includes(tag)).map((c) => c.path)
+        : url.searchParams.getAll('file').map(qcPath).filter((f) => f && existsSync(join(ROOT, f)));
+      if (!files.length) return json(res, { errors: [tag ? `Không có kịch bản nào gắn tag @${tag}` : 'Chọn ít nhất 1 kịch bản'] }, 400);
+      return json(res, { id: startRun(files, tag || undefined) });
     }
     send(res, 404, 'Không tìm thấy');
   } catch (e) {
