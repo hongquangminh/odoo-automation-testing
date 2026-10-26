@@ -109,9 +109,21 @@ export async function aiReview(featureText, name, ai, hint = '') {
   return parseJson(response.content.find((b) => b.type === 'text')?.text);
 }
 
-function parseJson(text) {
-  const m = /\{[\s\S]*\}/.exec(text || '');
-  const r = m && JSON.parse(m[0]);
-  if (!r || typeof r.summary !== 'string' || !Array.isArray(r.issues)) throw new Error('AI trả lời không đúng định dạng, thử lại hoặc đổi model');
-  return { summary: r.summary, issues: r.issues, suggestion: r.suggestion || '' };
+/** Chấp nhận trả lời có rào ```json, chữ dẫn trước/sau, content dạng mảng, thiếu "issues"; thử từng object JSON cho đến khi có cái dùng được */
+function parseJson(raw) {
+  const text = (Array.isArray(raw) ? raw.map((p) => p?.text ?? '').join('') : String(raw ?? '')).replace(/```(?:json)?/gi, '');
+  for (let i = text.indexOf('{'); i !== -1; i = text.indexOf('{', i + 1)) {
+    for (let j = text.lastIndexOf('}'); j > i; j = text.lastIndexOf('}', j - 1)) {
+      let r;
+      try { r = JSON.parse(text.slice(i, j + 1)); } catch { continue; }
+      if (r && (typeof r.summary === 'string' || Array.isArray(r.issues))) {
+        const issues = (Array.isArray(r.issues) ? r.issues : []).map((x) => ({ line: Number(x?.line) || 0, level: x?.level || 'gợi ý', message: String(x?.message ?? x) }));
+        return { summary: r.summary || '', issues, suggestion: typeof r.suggestion === 'string' ? r.suggestion : '' };
+      }
+    }
+  }
+  console.error('AI trả lời không đọc được JSON, nội dung gốc:', JSON.stringify(raw));
+  // shortcut: không có JSON thì hiện nguyên văn AI trả lời làm nhận xét chung; nâng cấp khi cần tách ý
+  if (text.trim()) return { summary: text.trim().slice(0, 2000), issues: [], suggestion: '' };
+  throw new Error('AI không trả về nội dung nào, thử lại hoặc đổi model (model dạng "reasoning" có thể cần nhiều token hơn)');
 }
