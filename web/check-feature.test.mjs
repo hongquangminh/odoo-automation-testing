@@ -22,3 +22,10 @@ test('báo lỗi cú pháp dễ hiểu, chỉ lỗi đầu tiên', () => {
 test('thiếu kịch bản', () => {
   assert.match(checkFeature('Tính năng: A\n')[0], /chưa có "Kịch bản/);
 });
+
+test('"kiểm tra dòng" thiếu "> tên cột" bị báo trước khi chạy', () => {
+  const f = (step) => checkFeature(`Tính năng: A\n  Kịch bản: B\n    Khi ${step}\n`, 'a.feature');
+  assert.match(f('kiểm tra dòng "Mực in" là "3"')[0], /a\.feature \(3\): .*chữ trên dòng > tên cột/);
+  assert.deepEqual(f('kiểm tra dòng "Mực in > Quantity" là "3"'), []);
+  assert.match(f('sửa dòng "Mực in" là "3"')[0], /chữ trên dòng/);
+});
