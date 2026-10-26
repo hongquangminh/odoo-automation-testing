@@ -31,6 +31,8 @@ Vào **Cấu hình dự án** bằng tài khoản admin (đang sửa dự án ch
 - **Môi trường Odoo**: tên (Dev, UAT...), địa chỉ, database, tài khoản test, mật khẩu → **Kiểm tra kết nối** → **Lưu môi trường**. QC chọn môi trường ở thanh trên cùng trước khi chạy; lịch sử ghi lại đã chạy trên môi trường nào.
 - **AI kiểm tra kịch bản** (không bắt buộc, riêng từng dự án; để trống thì dùng `ANTHROPIC_API_KEY`/`AI_*` trong `.env`): chọn nhà cung cấp (Anthropic, OpenAI, Google Gemini, hoặc OpenAI-compatible như OpenRouter/Ollama/gateway nội bộ), nhập API key → **Kiểm tra kết nối AI và lấy danh sách model** → chọn model → **Lưu**. Để trống key thì nút AI tự ẩn.
 
+- **Xoá dự án** (cuối trang): xoá vĩnh viễn kịch bản (`testcases/<mã>/`, `features/<mã>/`), mọi lần chạy và báo cáo của dự án, môi trường, và gỡ dự án khỏi quyền các tài khoản QC. Có hộp thoại xác nhận; không xoá được dự án cuối cùng và khi đang có lần chạy. Cần giữ dữ liệu thì tải kết quả ra Excel trước.
+
 Cấu hình lưu ở `runs/projects.json` trong volume `runs` của server. Mật khẩu Odoo và API key được mã hoá AES-256-GCM, không bao giờ gửi về trình duyệt. Khoá mã hoá lấy từ `SECRET_KEY` trong `.env`; không đặt thì server tự sinh ở `runs/.secret-key` (nằm cùng volume, nên đặt `SECRET_KEY` nếu muốn khoá tách khỏi dữ liệu). Mất khoá thì phải nhập lại mật khẩu các môi trường.
 
 Kịch bản của mỗi dự án nằm ở `testcases/<mã-dự-án>/` và `features/<mã-dự-án>/`; lần đầu chạy bản này server tự chuyển dữ liệu cũ vào dự án **Dự án mặc định** (kịch bản, lịch sử, cấu hình kết nối cũ thành môi trường *Môi trường chính*) rồi xoá mật khẩu/API key dạng chữ thường trong `runs/settings.json` cũ.

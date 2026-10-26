@@ -10,6 +10,16 @@ window.fetch = async (url, opts = {}) => {
   if (r.status === 401) toLogin();
   return r;
 };
+/** Tải file từ API (có header dự án/môi trường); lỗi thì trả thông báo để trang hiển thị, thành công trả '' */
+window.qcDownload = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) return (await r.json().catch(() => ({}))).errors?.join('\n') || r.statusText;
+  const name = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get('content-disposition') || '')?.[1];
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await r.blob()), download: name ? decodeURIComponent(name) : 'ket-qua.xlsx' });
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return '';
+};
 /** Đổi dự án (từ trang cấu hình khi vừa tạo dự án mới) */
 window.qcSelectProject = (id) => { store('qc_project', id); store('qc_env', ''); location.reload(); };
 rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? toLogin() : r.json())).then((st) => {

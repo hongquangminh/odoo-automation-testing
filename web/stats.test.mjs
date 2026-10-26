@@ -1,0 +1,51 @@
+// npm run test:web
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import { exportRuns } from './export.mjs';
+import { dashboard, histories, isFlaky } from './stats.mjs';
+
+const t = (file, title, status, extra = {}) => ({ file, title, status, tags: [], ...extra });
+/** newest first */
+const runs = [
+  { id: 'r3', startedAt: '2026-10-26T03:00:00Z', envName: 'UAT', status: 'failed', files: ['a'], tests: [t('f1', 'A', 'failed', { step: 'Khi X', error: 'boom' }), t('f1', 'B', 'passed'), t('f2', 'C', 'skipped')] },
+  { id: 'r2', startedAt: '2026-10-25T03:00:00Z', envName: 'UAT', status: 'passed', files: ['a'], tests: [t('f1', 'A', 'passed'), t('f1', 'B', 'flaky')] },
+  { id: 'r1', startedAt: '2026-10-24T03:00:00Z', envName: 'UAT', status: 'failed', files: ['a'], tests: [t('f1', 'A', 'failed'), t('f1', 'B', 'passed')] },
+];
+
+test('chập chờn: đổi qua lại hoặc đạt khi chạy lại; lỗi rồi sửa xong thì không', () => {
+  const h = (...s) => s.map((status) => ({ status }));
+  assert.ok(isFlaky(h('passed', 'failed', 'passed')));
+  assert.ok(isFlaky(h('passed', 'flaky')));
+  assert.ok(!isFlaky(h('failed', 'failed', 'passed', 'passed')));
+  assert.ok(!isFlaky(h('passed', 'passed')));
+});
+
+test('lịch sử theo file và theo kịch bản (cũ → mới), bỏ qua kịch bản bị skip', () => {
+  const h = histories(runs, 2);
+  assert.deepEqual(h.f1.scenarios.A.h.map((x) => x.status), ['passed', 'failed']); // chỉ 2 lần mới nhất, cũ → mới
+  assert.deepEqual(h.f1.h.map((x) => x.id), ['r2', 'r3']);
+  assert.equal(h.f1.h[0].status, 'flaky'); // r2: B chỉ đạt khi chạy lại
+  assert.ok(histories(runs).f1.scenarios.B.flaky && histories(runs).f1.scenarios.A.flaky); // A: đạt ở r2 rồi lỗi ở r1, r3 → 2 lần đổi
+  assert.equal(h.f2, undefined);
+});
+
+test('dashboard: tỷ lệ đạt, kịch bản lỗi mới nhất, chập chờn, theo phân hệ', () => {
+  const d = dashboard(runs, (f) => (f === 'f1' ? 'Sales' : 'Khác'));
+  assert.deepEqual([d.runs, d.passed, d.failed, d.passRate, d.scenarios], [3, 4, 2, 67, 2]);
+  assert.deepEqual(d.failing.map((x) => [x.title, x.error, x.runId]), [['A', 'boom', 'r3']]);
+  assert.deepEqual(d.flakyList.map((x) => x.title), ['A', 'B']); // A: lỗi-đạt-lỗi, B: có lần đạt khi chạy lại
+  assert.deepEqual(d.modules, [{ app: 'Sales', passed: 4, failed: 2, rate: 67, failing: 1 }]);
+  assert.deepEqual(d.days.map((x) => [x.day, x.passed, x.failed]), [['2026-10-24', 1, 1], ['2026-10-25', 2, 0], ['2026-10-26', 1, 1]]);
+  assert.equal(dashboard([], () => 'x').passRate, null);
+});
+
+test('xuất Excel: 2 sheet, lỗi tiếng Việt, phân hệ', async () => {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await exportRuns(runs, () => 'Sales'));
+  assert.deepEqual(wb.worksheets.map((s) => s.name), ['Các lần chạy', 'Kịch bản']);
+  const rows = wb.getWorksheet('Kịch bản').getSheetValues().slice(1).map((r) => r.slice(1));
+  assert.equal(rows.length, 1 + 3 + 2 + 2);
+  assert.deepEqual([rows[1][0], rows[1][3], rows[1][5], rows[1][7], rows[1][8], rows[1][9]], ['r3', 'Sales', 'A', 'Lỗi', 'Khi X', 'boom']);
+  assert.equal(wb.getWorksheet('Các lần chạy').getRow(2).getCell(7).value, 'Lỗi');
+});

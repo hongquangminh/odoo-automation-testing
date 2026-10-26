@@ -88,3 +88,14 @@ test('tài khoản QC do admin tạo', () => {
   store.deleteUser('an');
   assert.ok(!store.verify('an', USERPW));
 });
+
+test('xoá dự án: gỡ quyền, không xoá dự án cuối cùng', () => {
+  const store = open(legacyRoot());
+  const id = store.createProject('Khách B');
+  store.setProjectUsers(id, ['qc']);
+  store.deleteProject(id);
+  assert.deepEqual(store.visible('admin', 'admin').map((x) => x.id), ['default']);
+  assert.deepEqual(store.db.users.qc.projects, ['default']);
+  assert.throws(() => store.deleteProject(id), /Không có dự án/);
+  assert.throws(() => store.deleteProject('default'), /cuối cùng/);
+});

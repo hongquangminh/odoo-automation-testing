@@ -88,6 +88,10 @@
     <input id="uPass" type="password" placeholder="Mật khẩu (tối thiểu 8 ký tự)" aria-label="Mật khẩu" autocomplete="new-password" style="flex:1">
     <button type="submit">Tạo / đổi mật khẩu</button>
   </form>
+
+  <h2>Xoá dự án</h2>
+  <p class="muted">Xoá toàn bộ kịch bản, lịch sử chạy, báo cáo và môi trường của dự án này. Không khôi phục được. Không xoá được dự án cuối cùng và khi đang có lần chạy test.</p>
+  <div class="row"><button type="button" id="delProject" class="alt" style="color:var(--bad);border-color:var(--bad)">Xoá dự án này</button></div>
 </div>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -183,6 +187,12 @@ $('#fu').onsubmit = async (e) => {
 $('#users').onclick = async (e) => {
   const u = e.target.dataset.deluser;
   if (u && confirm(`Xoá tài khoản ${u}?`)) apply(`Đã xoá ${u}.`)(await post('api/admin/users/delete', { user: u }));
+};
+$('#delProject').onclick = async () => {
+  if (!confirm(`Xoá dự án "${view.name}"?\n\nToàn bộ kịch bản, lịch sử chạy, báo cáo và môi trường của dự án sẽ bị xoá vĩnh viễn.`)) return;
+  const r = await post('api/admin/project/delete', { id: view.id });
+  if (r.errors) return msg(r.errors.join('\n'));
+  window.qcSelectProject(''); // về dự án đầu tiên còn lại
 };
 $('#newProject').onclick = async () => {
   const name = prompt('Tên dự án mới (vd tên khách hàng):');
