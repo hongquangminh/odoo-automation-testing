@@ -11,7 +11,7 @@ import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-re
 import { labelHint, labelWarnings, suggest, withScheme } from './odoo-labels.mjs';
 import { exportRuns } from './export.mjs';
 import { Invalid, openStore } from './projects.mjs';
-import { loadTemplates, pickTemplate } from './templates.mjs';
+import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
 import { dashboard, histories } from './stats.mjs';
 
@@ -57,7 +57,7 @@ const aiOf = (p) => ({
 const adminView = (p) => ({
   id: p.id, name: p.name, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
-  envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, hasPassword: !!store.unseal(e.password) })),
+  envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password) })),
   users: Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, assigned: u.projects.includes(p.id) })),
 });
 
@@ -400,14 +400,14 @@ const server = createServer(async (req, res) => {
       const r = await save(path, await readBody(req), conn);
       return json(res, { ...r, path }, r.errors.length ? 400 : 200);
     }
-    if (req.method === 'GET' && p === '/api/templates') return json(res, { modules: loadTemplates(ROOT) });
+    if (req.method === 'GET' && p === '/api/templates') return json(res, { modules: loadTemplates(ROOT), data: loadData(ROOT) });
     if (req.method === 'POST' && p === '/api/template/use') {
       if (!project) return noProject();
-      const t = pickTemplate(ROOT, q('id'), project.id, (f) => existsSync(join(ROOT, f)));
+      const t = pickTemplate(ROOT, q('id'), project.id, (f) => existsSync(join(ROOT, f)), env?.data);
       if (!t) return json(res, { errors: ['Không có bộ mẫu này'] }, 404);
       if (running) return busy(res);
       const r = await save(t.path, t.text, conn);
-      return json(res, { ...r, path: t.path }, r.errors.length ? 400 : 200);
+      return json(res, { ...r, path: t.path, replaced: t.replaced }, r.errors.length ? 400 : 200);
     }
     if (req.method === 'POST' && p === '/api/save') {
       const path = qc(q('path'));

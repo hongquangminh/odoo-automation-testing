@@ -139,7 +139,10 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       need(trim(b.name) && trim(b.url) && trim(b.user), 'Điền đủ tên, địa chỉ và tài khoản test');
       need(e || trim(b.password), 'Nhập mật khẩu cho môi trường mới');
       need(!p.envs.some((x) => x !== e && x.name.toLowerCase() === trim(b.name).toLowerCase()), 'Đã có môi trường trùng tên này');
-      const next = { id: e?.id ?? newId('e'), name: trim(b.name), url: trim(b.url), db: trim(b.db), user: trim(b.user), password: trim(b.password) ? seal(trim(b.password)) : e.password };
+      // dữ liệu riêng cho bộ test mẫu (demo → thật): bỏ ô trống; dấu " làm hỏng cú pháp Gherkin
+      const data = Object.fromEntries(Object.entries(b.data ?? {}).map(([k, v]) => [k, trim(v)]).filter(([, v]) => v));
+      need(!Object.values(data).some((v) => /["\n]/.test(v)), 'Dữ liệu mẫu không được chứa dấu " hoặc xuống dòng');
+      const next = { id: e?.id ?? newId('e'), name: trim(b.name), url: trim(b.url), db: trim(b.db), user: trim(b.user), data, password: trim(b.password) ? seal(trim(b.password)) : e.password };
       e ? Object.assign(e, next) : p.envs.push(next);
       save();
     },
