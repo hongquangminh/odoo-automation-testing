@@ -28,7 +28,12 @@ export function checkFeature(text, name = 'file') {
   const steps = doc.feature.children.flatMap((c) => [...(c.background?.steps ?? []), ...(c.scenario?.steps ?? []), ...(c.rule?.children ?? []).flatMap((r) => [...(r.background?.steps ?? []), ...(r.scenario?.steps ?? [])])]);
   if (!doc.feature.children.some((c) => c.scenario || c.rule)) errors.push(`${name}: chưa có "Kịch bản: ..." nào`);
   for (const s of steps) {
-    if (!expressions.some((e) => e.match(s.text))) errors.push(`${name} (${s.location.line}): bước "${s.text}" không khớp từ khóa nào. Các bước hợp lệ: ${patterns.join(' | ')}`);
+    const hit = expressions.map((e, i) => [e.match(s.text), patterns[i]]).find(([m]) => m);
+    // "sửa dòng"/"kiểm tra dòng" phải ghi "chữ trên dòng > tên cột", nếu không lúc chạy mới báo lỗi
+    if (hit && /^(sửa|kiểm tra) dòng /.test(hit[1]) && !hit[0][0].getValue(null).includes('>')) {
+      errors.push(`${name} (${s.location.line}): bước "${s.text}" phải ghi dạng "chữ trên dòng > tên cột", vd kiểm tra dòng "Mực in (hộp) > Quantity" là "3"`);
+    }
+    if (!hit) errors.push(`${name} (${s.location.line}): bước "${s.text}" không khớp từ khóa nào. Các bước hợp lệ: ${patterns.join(' | ')}`);
   }
   return errors;
 }

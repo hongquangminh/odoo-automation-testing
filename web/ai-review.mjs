@@ -2,13 +2,27 @@
 // Nhà cung cấp, API key và model lấy từ trang Cấu hình (mặc định ANTHROPIC_API_KEY / AI_MODEL trong .env); không có key thì tính năng tự tắt.
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
+import { checkFeature } from '../scripts/check-feature.mjs';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 const keywords = readFileSync(new URL('../src/bdd/keywords.json', import.meta.url), 'utf8');
 
 const SYSTEM = `Bạn là QC lead kiểm tra kịch bản test tự động Odoo 19 do QC (không biết code) viết bằng Gherkin tiếng Việt.
+Mỗi dòng bước bắt đầu bằng một từ nối Gherkin: Biết / Khi / Thì / Và (hoặc *). Từ nối chỉ là tiền tố, KHÔNG thuộc về bước, nên "Biết mở menu ..." và "Và mở menu ..." đều hợp lệ; tuyệt đối không coi tiền tố là lỗi.
+Hệ thống đã tự kiểm tra cú pháp từng dòng bằng máy trước khi gửi cho bạn (kết quả ở cuối tin nhắn). Đừng nhắc lại lỗi cú pháp, chỉ đánh giá ý nghĩa nghiệp vụ, nhãn Odoo, thứ tự và độ đầy đủ.
 Bộ máy chỉ hiểu đúng các bước sau (tên hành động → mẫu câu, {string} là chữ trong dấu ""):
 ${keywords}
+Ví dụ đúng cho từng bước (bỏ tiền tố Biết/Khi/Thì/Và):
+- mở menu "Sales > Orders > Quotations"
+- bấm nút "New"
+- nhập "Customer" là "Azure Interior"
+- thêm dòng sản phẩm "Office Chair" số lượng "3"
+- sửa dòng "Office Chair > Quantity" là "5"   (đích luôn dạng "chữ trên dòng > tên cột")
+- lưu
+- kiểm tra trạng thái là "Quotation"
+- kiểm tra trường "Customer" là "Azure Interior"
+- kiểm tra dòng "Office Chair > Quantity" là "3"   (KHÔNG được bỏ phần "> tên cột")
+- kiểm tra thấy chữ "Sales Order"
 Cách bộ máy chạy:
 - "mở menu" nhận đường dẫn "App > Mục > Menu" theo chữ hiển thị trên thanh menu Odoo.
 - "bấm nút", "nhập", "kiểm tra trường" tìm theo chữ hiển thị trên màn hình. Tài khoản QC dùng giao diện tiếng Anh, nên nhãn phải là tiếng Anh như trên Odoo (vd "Customer", "Confirm", "Sales Order"), không phải tên kỹ thuật như partner_id.
@@ -88,9 +102,18 @@ export async function listModels(ai) {
 
 /** @returns {Promise<{summary: string, issues: {line: number, level: string, message: string}[], suggestion: string}>} */
 export async function aiReview(featureText, name, ai, hint = '') {
+  const r = await askModel(featureText, name, ai, hint);
+  // bản đề xuất sai cú pháp thì bỏ, tránh QC bấm "Dùng bản đề xuất" rồi không chạy được
+  const bad = r.suggestion && checkFeature(r.suggestion, name);
+  if (bad?.length) return { ...r, suggestion: '', issues: [...r.issues, { line: 0, level: 'gợi ý', message: 'AI có đề xuất bản sửa nhưng bản đó sai cú pháp nên hệ thống đã bỏ. Bấm AI kiểm tra lần nữa hoặc tự sửa theo góp ý.' }] };
+  return r;
+}
+
+async function askModel(featureText, name, ai, hint) {
   if (!ai.model && ai.provider !== 'anthropic') throw new Error('Admin chưa chọn model trong trang Cấu hình');
   const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
-  const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}`;
+  const local = checkFeature(featureText, name);
+  const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}\n\nKết quả kiểm tra cú pháp bằng máy: ${local.length ? '\n' + local.join('\n') : 'tất cả các dòng đều hợp lệ'}`;
   if (ai.provider !== 'anthropic') {
     // gateway/model không ép được json_schema thường trả văn xuôi, nên luôn nhắc định dạng ngay trong prompt
     const req = { model: ai.model, messages: [{ role: 'system', content: `${SYSTEM}\n\nChỉ trả về một object JSON đúng schema này, không thêm chữ nào khác: ${JSON.stringify(SCHEMA)}` }, { role: 'user', content: user }] };
