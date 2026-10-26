@@ -126,7 +126,7 @@ Mở địa chỉ trang web nhóm dev gửi, đăng nhập bằng tài khoản Q
 6. Xong, ở mục *Lịch sử chạy* bấm **Chi tiết N kịch bản**: mỗi kịch bản ✔ Đạt hoặc ✘ Lỗi; kịch bản lỗi có **bước lỗi**, lý do bằng tiếng Việt và ảnh màn hình lúc lỗi (bấm vào ảnh để phóng to). Cần xem video/từng thao tác thì bấm **Xem báo cáo**.
 7. Cột **10 lần chạy gần nhất** cạnh mỗi file: chấm xanh = đạt, đỏ = lỗi, vàng = lần đầu lỗi nhưng chạy lại thì đạt. Rê chuột vào chấm để xem thời gian. **⚠ chập chờn** = lúc đạt lúc lỗi mà không sửa gì: thường do Odoo chậm hoặc kịch bản chưa chắc chắn, báo dev xem trước khi ghi nhận là lỗi Odoo.
 
-Tài khoản Odoo dùng để test do admin cài trong trang **⚙ Cấu hình kết nối**, QC không cần biết mật khẩu.
+Trên web, chọn **Dự án** và **Môi trường** (Dev, UAT...) ở thanh trên cùng trước khi bấm chạy: cùng một kịch bản chạy được trên môi trường nào cũng được, lịch sử ghi rõ đã chạy trên môi trường nào. Tài khoản Odoo dùng để test do admin cài trong **⚙ Cấu hình dự án**, QC không cần biết mật khẩu. Chưa thấy dự án nào trong danh sách thì nhờ admin giao dự án cho tài khoản của bạn.
 
 ### Trên máy có cài sẵn bộ test (dành cho dev)
 
@@ -146,7 +146,7 @@ Báo cáo HTML liệt kê từng kịch bản và từng bước. Bước lỗi 
 | `"Nhập" cần 2 giá trị` | Thiếu cột Đối tượng hoặc Giá trị |
 | `Không thấy field có nhãn "..."` | Nhãn gõ sai, hoặc ô đó không có trên màn hình hiện tại (xem ảnh chụp) |
 | `Undefined step` / `Missing step definition` / `bước "..." không khớp từ khóa nào` | Câu Gherkin không khớp mẫu câu ở mục 3 |
-| `Không đăng nhập được Odoo` (trên web) | Tài khoản test sai hoặc hết hạn, báo admin sửa ở trang Cấu hình |
+| `Không đăng nhập được Odoo` (trên web) | Tài khoản test sai hoặc hết hạn, báo admin sửa môi trường đó ở trang Cấu hình dự án |
 | Lỗi tại `getByRole('button'...)` | Không có nút với chữ đó, kiểm tra hoa/thường và ngôn ngữ |
 
 Cần từ khóa mới (vd chọn ngày)? Báo nhóm dev: thêm 1 dòng vào `src/bdd/keywords.json` và 1 hàm trong `src/bdd/steps.ts`, rồi chạy `npm run excel:template` để cập nhật dropdown.

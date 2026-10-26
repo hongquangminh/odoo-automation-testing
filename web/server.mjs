@@ -1,4 +1,4 @@
-// Web cho QC: tải file mẫu, upload Excel/Gherkin, soạn Gherkin, bấm Chạy, xem báo cáo và lịch sử. Không cần git/npm.
+// Web cho QC: chọn dự án + môi trường, tải file mẫu, upload Excel/Gherkin, soạn Gherkin, bấm Chạy, xem báo cáo và lịch sử. Không cần git/npm.
 // Chạy: WEB_PASSWORD=... node web/server.mjs  (hoặc docker compose up). Mật khẩu Odoo lấy từ .env, QC không phải nhập.
 import 'dotenv/config';
 import { createServer } from 'node:http';
@@ -9,6 +9,7 @@ import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:
 import { checkFeature } from '../scripts/check-feature.mjs';
 import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
 import { labelHint, labelWarnings, suggest, withScheme } from './odoo-labels.mjs';
+import { Invalid, openStore } from './projects.mjs';
 import { caseInfo, summarize } from './results.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -24,7 +25,8 @@ const sha = (s) => createHash('sha256').update(s).digest();
 const ACCOUNTS = [['qc', WEB_USER, sha(`${WEB_USER}:${WEB_PASSWORD}`)], ...(ADMIN_PASSWORD ? [['admin', ADMIN_USER, sha(`${ADMIN_USER}:${ADMIN_PASSWORD}`)]] : [])];
 const checkLogin = (user, password) => {
   const got = sha(`${user}:${password}`);
-  return ACCOUNTS.find(([, , h]) => timingSafeEqual(got, h)) ?? null;
+  // thêm tài khoản QC do admin tạo (lưu băm scrypt trong runs/projects.json)
+  return ACCOUNTS.find(([, , h]) => timingSafeEqual(got, h)) ?? (store.verify(user, password) ? ['qc', user] : null);
 };
 // shortcut: phiên lưu trong bộ nhớ, server khởi động lại thì phải đăng nhập lại; cần giữ phiên qua deploy thì lưu ra file
 const SESSIONS = new Map(); // token → { role, user, expires }
@@ -37,24 +39,23 @@ const sessionOf = (req) => {
 };
 const cookie = (req, token, maxAge) => `qc_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
 
-// Cấu hình kết nối: lưu ở runs/settings.json (ổ dữ liệu của server), mặc định lấy từ .env. Mật khẩu/API key không bao giờ gửi về trình duyệt.
-const SETTINGS = join(RUNS, 'settings.json');
-const SECRETS = ['odooPassword', 'aiApiKey'];
-function settings() {
-  let saved = {};
-  try { saved = JSON.parse(readFileSync(SETTINGS, 'utf8')); } catch {}
-  const env = process.env;
-  const defaults = {
-    odooUrl: env.ODOO_URL || env.ODOO19E_URL || '', odooDb: env.ODOO_DB || env.ODOO19E_DB || '',
-    odooUser: env.ODOO_USER || '', odooPassword: env.ODOO_PASSWORD || '',
-    aiProvider: env.AI_PROVIDER || 'anthropic', aiBaseUrl: env.AI_BASE_URL || '', aiApiKey: env.AI_API_KEY || env.ANTHROPIC_API_KEY || '', aiModel: env.AI_MODEL || '',
-  };
-  return Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, saved[k] || v]));
-}
-const publicSettings = (s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => !SECRETS.includes(k))), hasOdooPassword: !!s.odooPassword, hasApiKey: !!s.aiApiKey, providers: PROVIDERS, defaultModel: DEFAULT_MODEL });
-const aiOf = (s) => ({ provider: s.aiProvider, baseUrl: s.aiBaseUrl, apiKey: s.aiApiKey, model: s.aiModel });
-/** Gộp giá trị trên form vào cấu hình hiện tại; ô mật khẩu để trống = giữ nguyên */
-const merge = (cur, body) => Object.fromEntries(Object.keys(cur).map((k) => [k, typeof body[k] === 'string' && (body[k].trim() || !SECRETS.includes(k)) ? body[k].trim() : cur[k]]));
+// Dự án → Môi trường (kết nối Odoo) + AI của dự án: runs/projects.json, mật khẩu/API key mã hoá, không bao giờ gửi về trình duyệt (xem projects.mjs).
+const PE = process.env;
+const store = openStore({
+  root: ROOT, secret: PE.SECRET_KEY, qcUser: WEB_USER, reserved: [WEB_USER, ADMIN_USER],
+  legacy: { odooUrl: PE.ODOO_URL || PE.ODOO19E_URL || '', odooDb: PE.ODOO_DB || PE.ODOO19E_DB || '', odooUser: PE.ODOO_USER || '', odooPassword: PE.ODOO_PASSWORD || '' },
+});
+/** AI của dự án; ô nào để trống thì dùng mặc định trong .env */
+const aiOf = (p) => ({
+  provider: p?.ai.provider || PE.AI_PROVIDER || 'anthropic', baseUrl: p?.ai.baseUrl || PE.AI_BASE_URL || '',
+  apiKey: store.unseal(p?.ai.apiKey) || PE.AI_API_KEY || PE.ANTHROPIC_API_KEY || '', model: p?.ai.model || PE.AI_MODEL || '',
+});
+const adminView = (p) => ({
+  id: p.id, name: p.name, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
+  ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
+  envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, hasPassword: !!store.unseal(e.password) })),
+  users: Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, assigned: u.projects.includes(p.id) })),
+});
 
 async function testOdoo(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
@@ -89,13 +90,13 @@ const readBody = async (req) => {
 };
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Đường dẫn kịch bản QC được phép (tính từ thư mục gốc): testcases/<tên>.xlsx hoặc features/**.feature. Chặn ../ và file sinh tự động. */
-function qcPath(rel) {
+/** Đường dẫn kịch bản QC được phép (tính từ thư mục gốc): testcases/<dự án>/<tên>.xlsx hoặc features/<dự án>/**.feature, <dự án> phải nằm trong `ids`. Chặn ../ và file sinh tự động. */
+function qcPath(rel, ids) {
   const p = normalize(String(rel || '')).replaceAll('\\', '/');
   const parts = p.split('/');
-  if (parts.some((s) => !s || s.startsWith('.') || s.startsWith('~$'))) return null;
-  if (parts.length === 2 && parts[0] === 'testcases' && p.endsWith('.xlsx')) return p;
-  if (parts.length >= 2 && parts[0] === 'features' && parts[1] !== '_excel' && p.endsWith('.feature')) return p;
+  if (parts.some((s) => !s || s.startsWith('.') || s.startsWith('~$')) || !ids.includes(parts[1])) return null;
+  if (parts.length === 3 && parts[0] === 'testcases' && p.endsWith('.xlsx')) return p;
+  if (parts.length >= 3 && parts[0] === 'features' && p.endsWith('.feature')) return p;
   return null;
 }
 const walk = (dir) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`) : []);
@@ -108,7 +109,7 @@ function info(path, mtime) {
   infoCache.set(path, { ...i, mtime: +mtime });
   return i;
 }
-const listCases = () => [...walk('testcases'), ...walk('features')].filter(qcPath).sort().map((path) => {
+const listCases = (id) => [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter((f) => qcPath(f, [id])).sort().map((path) => {
   const mtime = statSync(join(ROOT, path)).mtime;
   const { tags, app } = info(path, mtime);
   return { path, mtime, tags, app };
@@ -135,13 +136,13 @@ function check(path, buf) {
   }
 }
 /** Lưu nếu hợp lệ; cảnh báo nhãn không thấy trên Odoo không chặn lưu */
-async function save(path, buf) {
+async function save(path, buf, conn) {
   const errors = check(path, buf);
   if (errors.length) return { errors, warnings: [] };
   mkdirSync(dirname(join(ROOT, path)), { recursive: true });
   writeFileSync(join(ROOT, path) + '.tmp', buf);
   renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
-  return { errors, warnings: await labelWarnings(settings(), asGherkin(path), basename(path)) };
+  return { errors, warnings: await labelWarnings(conn, asGherkin(path), basename(path)) };
 }
 
 let running = null; // id lần chạy hiện tại; chạy lần lượt vì dùng chung 1 tài khoản Odoo
@@ -150,8 +151,17 @@ function readMeta(id) {
   try { return JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8')); } catch { return null; }
 }
 function writeMeta(id, meta) { writeFileSync(join(RUNS, id, 'meta.json'), JSON.stringify(meta)); }
-const listRuns = () => readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, 'meta.json'))).sort().reverse().slice(0, 50).map(readMeta).filter(Boolean)
-  .map((m) => (m.status === 'running' || m.tests ? m : withResults(m)));
+/** Lịch sử chạy của 1 dự án (mới nhất trước, tối đa 50); không truyền id thì lấy của mọi dự án */
+function listRuns(projectId) {
+  const out = [];
+  for (const d of readdirSync(RUNS).sort().reverse()) {
+    const m = readMeta(d);
+    if (!m || (projectId && m.projectId !== projectId)) continue;
+    out.push(m.status === 'running' || m.tests ? m : withResults(m));
+    if (out.length === 50) break;
+  }
+  return out;
+}
 /** Thêm kết quả theo kịch bản từ result.json; lần chạy cũ (trước khi có tính năng này) được bổ sung 1 lần */
 function withResults(meta) {
   const dir = join(RUNS, meta.id);
@@ -171,23 +181,23 @@ function logReason(log) {
   return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
 }
 
-function startRun(files, tag) {
+function startRun(files, tag, project, target) {
   const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const dir = join(RUNS, id);
   mkdirSync(dir);
-  const meta = { id, files, tag, status: 'running', startedAt: new Date().toISOString() };
+  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString() };
   writeMeta(id, meta);
   running = id;
   // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
-  const filters = files.map((f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${basename(f, '.xlsx')}.feature` : f) + '\\.spec');
+  const filters = files.map((f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${f.slice('testcases/'.length, -'.xlsx'.length)}.feature` : f) + '\\.spec');
   if (tag) filters.push('--grep', `@${escapeRegex(tag)}(?![^\\s])`); // chỉ chạy kịch bản có đúng tag này
   const log = createWriteStream(join(dir, 'log.txt'));
-  const s = settings();
+  const s = store.conn(target);
   const child = spawn('sh', ['-c', 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json "$@"', 'sh', ...filters], {
     cwd: ROOT,
     env: {
       ...process.env,
-      ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword,
+      ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
       CI: '1', FORCE_COLOR: '0',
       PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',
       PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'),
@@ -233,33 +243,60 @@ const server = createServer(async (req, res) => {
       return json(res, { errors: ['Phiên đăng nhập đã hết, hãy đăng nhập lại'] }, 401);
     }
     const { role } = session;
+    // Dự án + môi trường đang chọn (trình duyệt gửi x-project, x-env); không hợp lệ thì lấy cái đầu tiên được phép
+    const visible = store.visible(role, session.user);
+    const ids = visible.map((x) => x.id);
+    const project = visible.find((x) => x.id === req.headers['x-project']) ?? visible[0] ?? null;
+    const env = project?.envs.find((x) => x.id === req.headers['x-env']) ?? project?.envs[0] ?? null;
+    const conn = store.conn(env);
+    const qc = (rel) => qcPath(rel, project ? [project.id] : []);
+    const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
     const pages = { '/': 'index.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) return sendFile(res, join(ROOT, 'web', pages[p]));
-    if (req.method === 'GET' && p === '/api/state') return json(res, { role, user: session.user, aiEnabled: aiReady(aiOf(settings())), running, cases: listCases(), runs: listRuns() });
-    if (p.startsWith('/api/settings')) {
+    if (req.method === 'GET' && p === '/api/state') {
+      return json(res, {
+        role, user: session.user, aiEnabled: aiReady(aiOf(project)), running,
+        projects: visible.map(({ id, name }) => ({ id, name })), project: project && { id: project.id, name: project.name },
+        envs: project?.envs.map(({ id, name, url }) => ({ id, name, url })) ?? [], env: env?.id ?? null,
+        cases: project ? listCases(project.id) : [], runs: project ? listRuns(project.id) : [],
+      });
+    }
+    if (p.startsWith('/api/admin/')) {
       if (role !== 'admin') return json(res, { errors: ['Chỉ tài khoản admin được xem và sửa cấu hình'] }, 403);
-      if (req.method === 'GET' && p === '/api/settings') return json(res, publicSettings(settings()));
-      const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
-      if (req.method === 'POST' && p === '/api/settings/test') return json(res, await testOdoo(merge(settings(), body)));
-      if (req.method === 'POST' && p === '/api/settings/ai-models') {
+      if (req.method === 'POST' && p === '/api/admin/projects') {
+        const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+        return json(res, { id: store.createProject(body.name) });
+      }
+      if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);
+      const body = req.method === 'POST' ? JSON.parse((await readBody(req)).toString('utf8') || '{}') : {};
+      const view = () => json(res, adminView(project));
+      if (req.method === 'GET' && p === '/api/admin/project') return view();
+      if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
+      if (req.method === 'POST' && p === '/api/admin/env') return store.saveEnv(project.id, body), view();
+      if (req.method === 'POST' && p === '/api/admin/env/delete') return store.deleteEnv(project.id, body.id), view();
+      if (req.method === 'POST' && p === '/api/admin/env/test') {
+        // ô mật khẩu để trống + có id = thử bằng mật khẩu đã lưu
+        const saved = project.envs.find((x) => x.id === body.id);
+        const pick = (v, dflt) => v?.trim() || dflt || '';
+        return json(res, await testOdoo({ odooUrl: pick(body.url, saved?.url), odooDb: body.db?.trim() ?? saved?.db ?? '', odooUser: pick(body.user, saved?.user), odooPassword: pick(body.password, store.unseal(saved?.password)) }));
+      }
+      if (req.method === 'POST' && p === '/api/admin/ai-models') {
         try {
-          const models = await listModels(aiOf(merge(settings(), body)));
+          const models = await listModels(aiOf({ ai: { ...project.ai, ...body.ai, apiKey: body.ai?.apiKey?.trim() ? store.seal(body.ai.apiKey.trim()) : project.ai.apiKey } }));
           return json(res, { ok: true, models, message: `Kết nối được, có ${models.length} model` });
         } catch (e) {
           return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || e.message}` });
         }
       }
-      if (req.method === 'POST' && p === '/api/settings') {
-        const next = merge(settings(), body);
-        writeFileSync(SETTINGS, JSON.stringify(next), { mode: 0o600 });
-        return json(res, publicSettings(next));
-      }
+      if (req.method === 'POST' && p === '/api/admin/project-users') return store.setProjectUsers(project.id, body.users ?? []), view();
+      if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password), view();
+      if (req.method === 'POST' && p === '/api/admin/users/delete') return store.deleteUser(body.user), view();
     }
     if (req.method === 'POST' && p === '/api/ai') {
-      const ai = aiOf(settings());
-      if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI kiểm tra: admin cần nhập API key trong trang Cấu hình'] }, 400);
+      const ai = aiOf(project);
+      if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI kiểm tra: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
       // kịch bản đang soạn (gửi kèm nội dung) hoặc file đã lưu (?path=)
-      const path = qcPath(q('path'));
+      const path = qc(q('path'));
       const body = (await readBody(req)).toString('utf8');
       if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
       // AI có thể mất hơn 100 giây; Cloudflare cắt (524, trang HTML) nếu chưa có phản hồi nào. Gửi header ngay và dấu cách giữ kết nối,
@@ -269,7 +306,7 @@ const server = createServer(async (req, res) => {
       try {
         const file = basename(path || q('path') || 'kịch bản');
         const text = body || asGherkin(path);
-        res.end(JSON.stringify({ ...(await aiReview(text, file, ai, await labelHint(settings(), text))), file }));
+        res.end(JSON.stringify({ ...(await aiReview(text, file, ai, await labelHint(conn, text))), file }));
       } catch (e) {
         console.error(e);
         res.end(JSON.stringify({ errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI kiểm tra lỗi: ${e.message}`] }));
@@ -286,12 +323,15 @@ const server = createServer(async (req, res) => {
       return sendFile(res, out, 'Mau-kich-ban.xlsx');
     }
     if (req.method === 'GET' && p === '/api/file') {
-      const f = qcPath(q('path'));
+      const f = qc(q('path'));
       return f && existsSync(join(ROOT, f)) ? sendFile(res, join(ROOT, f), q('download') ? basename(f) : undefined) : send(res, 404, 'Không có file');
     }
     if (req.method === 'GET' && p.startsWith('/runs/')) {
+      // chỉ phục vụ thư mục của lần chạy thuộc dự án được phép (runs/ còn chứa cấu hình đã mã hoá, khoá, file tạm)
+      const id = p.split('/')[2];
+      if (!/^\d{8}-\d{6}$/.test(id) || !ids.includes(readMeta(id)?.projectId)) return send(res, 404, 'Không có file');
       let f = resolve(RUNS, '.' + p.slice('/runs'.length));
-      if (!f.startsWith(RUNS + sep)) return send(res, 403, 'Không được phép');
+      if (!f.startsWith(join(RUNS, id) + sep)) return send(res, 403, 'Không được phép');
       if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
       return existsSync(f) ? sendFile(res, f) : send(res, 404, 'Không có file');
     }
@@ -299,46 +339,48 @@ const server = createServer(async (req, res) => {
       const text = (await readBody(req)).toString('utf8');
       const name = basename(q('path') || 'kịch bản');
       const errors = checkFeature(text, name);
-      return json(res, { errors, warnings: errors.length ? [] : await labelWarnings(settings(), text, name) });
+      return json(res, { errors, warnings: errors.length ? [] : await labelWarnings(conn, text, name) });
     }
     if (req.method === 'POST' && p === '/api/suggest') {
-      return json(res, await suggest(settings(), (await readBody(req)).toString('utf8'), Number(q('pos'))));
+      return json(res, await suggest(conn, (await readBody(req)).toString('utf8'), Number(q('pos'))));
     }
     // shortcut: không cho sửa file khi đang chạy vì bước chuyển đổi đọc cả thư mục; muốn sửa song song thì chép kịch bản ra thư mục riêng cho mỗi lần chạy
     if (req.method === 'POST' && p === '/api/upload') {
       // upload: chỉ lấy tên file, Excel vào testcases/, Gherkin vào features/
       const name = basename(String(q('name') || ''));
-      const path = qcPath(name.endsWith('.xlsx') ? `testcases/${name}` : `features/${name}`);
+      if (!project) return noProject();
+      const path = qc(name.endsWith('.xlsx') ? `testcases/${project.id}/${name}` : `features/${project.id}/${name}`);
       if (!path) return json(res, { errors: ['Chỉ nhận file .xlsx hoặc .feature'] }, 400);
       if (running) return busy(res);
-      const r = await save(path, await readBody(req));
+      const r = await save(path, await readBody(req), conn);
       return json(res, { ...r, path }, r.errors.length ? 400 : 200);
     }
     if (req.method === 'POST' && p === '/api/save') {
-      const path = qcPath(q('path'));
+      const path = qc(q('path'));
       if (!path?.endsWith('.feature')) return json(res, { errors: ['Tên file không hợp lệ'] }, 400);
       if (running) return busy(res);
-      const r = await save(path, await readBody(req));
+      const r = await save(path, await readBody(req), conn);
       return json(res, { ...r, path }, r.errors.length ? 400 : 200);
     }
     if (req.method === 'POST' && p === '/api/delete') {
-      const path = qcPath(q('path'));
+      const path = qc(q('path'));
       if (running) return busy(res);
       if (path && existsSync(join(ROOT, path))) unlinkSync(join(ROOT, path));
       return json(res, { errors: [] });
     }
     if (req.method === 'POST' && p === '/api/run') {
       if (running) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
-      const s = settings();
-      if (!s.odooUrl || !s.odooUser || !s.odooPassword) return json(res, { errors: ['Chưa có kết nối Odoo: admin vào trang ⚙ Cấu hình kết nối, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu'] }, 400);
+      if (!project) return noProject();
+      if (!conn.odooUrl || !conn.odooUser || !conn.odooPassword) return json(res, { errors: [env ? `Môi trường "${env.name}" chưa đủ thông tin: admin vào ⚙ Cấu hình dự án, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu` : 'Dự án chưa có môi trường Odoo nào: admin vào ⚙ Cấu hình dự án để thêm'] }, 400);
       const tag = q('tag');
-      const files = tag ? listCases().filter((c) => c.tags.includes(tag)).map((c) => c.path)
-        : url.searchParams.getAll('file').map(qcPath).filter((f) => f && existsSync(join(ROOT, f)));
+      const files = tag ? listCases(project.id).filter((c) => c.tags.includes(tag)).map((c) => c.path)
+        : url.searchParams.getAll('file').map(qc).filter((f) => f && existsSync(join(ROOT, f)));
       if (!files.length) return json(res, { errors: [tag ? `Không có kịch bản nào gắn tag @${tag}` : 'Chọn ít nhất 1 kịch bản'] }, 400);
-      return json(res, { id: startRun(files, tag || undefined) });
+      return json(res, { id: startRun(files, tag || undefined, project, env) });
     }
     send(res, 404, 'Không tìm thấy');
   } catch (e) {
+    if (e instanceof Invalid) return json(res, { errors: [e.message] }, 400);
     console.error(e);
     json(res, { errors: [String(e.message || e)] }, 500);
   }

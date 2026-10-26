@@ -1,17 +1,36 @@
-// Thanh trên cùng: tài khoản đang đăng nhập + Đăng xuất. Hết phiên (API trả 401) thì chuyển về trang đăng nhập.
+// Thanh trên cùng: chọn Dự án + Môi trường, tài khoản đang đăng nhập + Đăng xuất. Hết phiên (API trả 401) thì chuyển về trang đăng nhập.
+// Dự án/môi trường đang chọn nhớ trong trình duyệt và gửi kèm mọi lời gọi API qua header x-project, x-env.
 const toLogin = () => location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search));
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+const ctx = { project: store('qc_project') || '', env: store('qc_env') || '' };
+const headers = (h) => { const x = new Headers(h); x.set('x-project', ctx.project); x.set('x-env', ctx.env); return x; };
 const rawFetch = window.fetch;
-window.fetch = async (...args) => {
-  const r = await rawFetch(...args);
+window.fetch = async (url, opts = {}) => {
+  const r = await rawFetch(url, { ...opts, headers: headers(opts.headers) });
   if (r.status === 401) toLogin();
   return r;
 };
-rawFetch('/api/state').then((r) => (r.status === 401 ? toLogin() : r.json())).then((st) => {
+/** Đổi dự án (từ trang cấu hình khi vừa tạo dự án mới) */
+window.qcSelectProject = (id) => { store('qc_project', id); store('qc_env', ''); location.reload(); };
+rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? toLogin() : r.json())).then((st) => {
   if (!st) return;
+  store('qc_project', st.project?.id ?? ''); store('qc_env', st.env ?? '');
+  const opt = (list, cur) => list.map((x) => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}></option>`).join('');
   const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;justify-content:flex-end;gap:12px;align-items:center;font-size:13px;color:#666';
-  bar.innerHTML = `<span>Đang đăng nhập: <b></b> (${st.role === 'admin' ? 'admin' : 'QC'})</span><button type="button" style="background:none;border:1px solid #714b67;color:#714b67;border-radius:4px;padding:4px 10px;cursor:pointer">Đăng xuất / đổi tài khoản</button>`;
+  bar.style.cssText = 'display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px;color:#666;margin-bottom:8px';
+  bar.innerHTML = `<span>Dự án <select id="navProject" aria-label="Dự án"></select> Môi trường <select id="navEnv" aria-label="Môi trường"></select></span>
+    <span>Đang đăng nhập: <b></b> (${st.role === 'admin' ? 'admin' : 'QC'})
+    <button type="button" style="background:none;border:1px solid #714b67;color:#714b67;border-radius:4px;padding:4px 10px;cursor:pointer">Đăng xuất / đổi tài khoản</button></span>`;
   bar.querySelector('b').textContent = st.user;
+  const fill = (id, list, cur, empty) => {
+    const sel = bar.querySelector(id);
+    sel.style.width = 'auto'; // trang cấu hình đặt select rộng 100%
+    sel.innerHTML = list.length ? opt(list, cur) : `<option value="">${empty}</option>`;
+    list.forEach((x, i) => { sel.options[i].textContent = x.name; });
+    return sel;
+  };
+  fill('#navProject', st.projects, st.project?.id, '(chưa được giao dự án)').onchange = (e) => window.qcSelectProject(e.target.value);
+  fill('#navEnv', st.envs, st.env, '(chưa có môi trường)').onchange = (e) => { store('qc_env', e.target.value); location.reload(); };
   bar.querySelector('button').onclick = async () => {
     await rawFetch('/api/logout', { method: 'POST' });
     location.assign('/login');

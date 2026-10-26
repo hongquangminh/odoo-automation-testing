@@ -1,0 +1,163 @@
+// Dự án → Môi trường (kết nối Odoo) + tài khoản QC được giao dự án. Lưu ở runs/projects.json (ổ dữ liệu của server).
+// Mật khẩu Odoo và API key AI được mã hoá AES-256-GCM; khoá lấy từ SECRET_KEY trong .env, không có thì tự sinh ở runs/.secret-key.
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const DEFAULT_PROJECT = 'default';
+/** Lỗi do người dùng nhập sai: trả 400 kèm thông báo, không phải lỗi server */
+export class Invalid extends Error {}
+const need = (ok, msg) => { if (!ok) throw new Invalid(msg); };
+
+export const slug = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const readJson = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
+const writeSecret = (file, data) => { writeFileSync(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data), { mode: 0o600 }); renameSync(file + '.tmp', file); };
+
+const hashPw = (pw) => { const salt = randomBytes(16); return `scrypt$${salt.toString('base64url')}$${scryptSync(pw, salt, 32).toString('base64url')}`; };
+const checkPw = (pw, stored) => {
+  const [, salt, h] = stored.split('$');
+  const got = scryptSync(pw, Buffer.from(salt, 'base64url'), 32);
+  const want = Buffer.from(h, 'base64url');
+  return got.length === want.length && timingSafeEqual(got, want);
+};
+
+/**
+ * @param {{ root: string, secret?: string, qcUser: string, reserved?: string[], legacy?: Record<string, string> }} o
+ * root: thư mục gốc của app; qcUser: tài khoản QC trong .env; reserved: tên không được tạo thành tài khoản mới;
+ * legacy: giá trị mặc định từ .env (odooUrl, odooDb, odooUser, odooPassword) dùng khi chuyển cấu hình cũ thành dự án đầu tiên
+ */
+export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) {
+  const runs = join(root, 'runs');
+  mkdirSync(runs, { recursive: true });
+  const file = join(runs, 'projects.json');
+  const keyFile = join(runs, '.secret-key');
+  if (!secret && !existsSync(keyFile)) writeSecret(keyFile, randomBytes(32).toString('hex'));
+  const key = createHash('sha256').update(secret || readFileSync(keyFile, 'utf8')).digest();
+
+  const seal = (text) => {
+    if (!text) return '';
+    const iv = randomBytes(12);
+    const c = createCipheriv('aes-256-gcm', key, iv);
+    const ct = Buffer.concat([c.update(text, 'utf8'), c.final()]);
+    return 'enc:' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64url');
+  };
+  /** Sai khoá hoặc dữ liệu hỏng → '' (coi như chưa có mật khẩu, admin nhập lại) */
+  const unseal = (s) => {
+    if (!s?.startsWith('enc:')) return '';
+    try {
+      const b = Buffer.from(s.slice(4), 'base64url');
+      const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+      d.setAuthTag(b.subarray(12, 28));
+      return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+    } catch { return ''; }
+  };
+
+  /** Lần đầu chạy bản có Dự án: chuyển dữ liệu cũ thành dự án "default" mà không mất gì (chạy lại an toàn nếu bị ngắt giữa chừng) */
+  function migrate() {
+    // 1. kịch bản: testcases/*.xlsx, features/** → testcases/default/, features/default/
+    for (const dir of ['testcases', 'features']) {
+      const d = join(root, dir);
+      const dest = join(d, DEFAULT_PROJECT);
+      mkdirSync(dest, { recursive: true });
+      for (const n of readdirSync(d)) {
+        if (n !== DEFAULT_PROJECT && n !== '_excel' && !n.startsWith('.') && !existsSync(join(dest, n))) renameSync(join(d, n), join(dest, n));
+      }
+    }
+    // 2. lịch sử chạy: gắn vào dự án mặc định, đổi đường dẫn file theo chỗ mới
+    const prefix = (p) => p.replace(/^(testcases|features)\//, `$1/${DEFAULT_PROJECT}/`);
+    for (const id of readdirSync(runs)) {
+      const f = join(runs, id, 'meta.json');
+      if (!existsSync(f)) continue;
+      const m = readJson(f);
+      if (!m.id || m.projectId) continue;
+      writeFileSync(f, JSON.stringify({ ...m, projectId: DEFAULT_PROJECT, files: m.files?.map(prefix), tests: m.tests?.map((t) => ({ ...t, file: prefix(t.file) })) }));
+    }
+    // 3. cấu hình kết nối cũ (runs/settings.json, mặc định lấy từ .env) → môi trường đầu tiên + AI của dự án mặc định
+    const saved = readJson(join(runs, 'settings.json'));
+    const g = (k) => saved[k] || legacy[k] || '';
+    const envs = g('odooUrl') ? [{ id: newId('e'), name: 'Môi trường chính', url: g('odooUrl'), db: g('odooDb'), user: g('odooUser'), password: seal(g('odooPassword')) }] : [];
+    const ai = { provider: saved.aiProvider || '', baseUrl: saved.aiBaseUrl || '', model: saved.aiModel || '', apiKey: seal(saved.aiApiKey) };
+    return { projects: [{ id: DEFAULT_PROJECT, name: 'Dự án mặc định', ai, envs }], users: { [qcUser]: { projects: [DEFAULT_PROJECT] } }, legacy: saved };
+  }
+
+  let db;
+  const save = () => writeSecret(file, { projects: db.projects, users: db.users });
+  if (existsSync(file)) db = readJson(file);
+  else {
+    const { legacy: saved, ...fresh } = migrate();
+    db = fresh;
+    save();
+    // đã lưu bản mã hoá và đọc lại đúng thì xoá mật khẩu/API key dạng chữ thường trong settings.json cũ
+    const env = db.projects[0].envs[0];
+    if (env && unseal(env.password) === (saved.odooPassword || legacy.odooPassword || '') && unseal(db.projects[0].ai.apiKey) === (saved.aiApiKey || '')) {
+      if (saved.odooPassword || saved.aiApiKey) writeSecret(join(runs, 'settings.json'), { ...saved, odooPassword: '', aiApiKey: '' });
+    }
+  }
+  // tài khoản QC trong .env luôn có mặt; bản ghi không có mật khẩu mà không phải tài khoản đó (đã đổi WEB_USER) thì bỏ
+  for (const [u, rec] of Object.entries(db.users)) if (!rec.hash && u !== qcUser) delete db.users[u];
+  db.users[qcUser] ??= { projects: [] };
+
+  const project = (id) => db.projects.find((p) => p.id === id);
+  const must = (id) => { const p = project(id); need(p, 'Không có dự án này'); return p; };
+  const trim = (v) => String(v ?? '').trim();
+  return {
+    db, seal, unseal,
+    project,
+    /** Dự án mà tài khoản được vào (admin: tất cả) */
+    visible: (role, user) => (role === 'admin' ? db.projects : db.projects.filter((p) => db.users[user]?.projects.includes(p.id))),
+    conn: (env) => (env ? { odooUrl: env.url, odooDb: env.db, odooUser: env.user, odooPassword: unseal(env.password) } : {}),
+
+    createProject(name) {
+      name = trim(name);
+      need(name, 'Nhập tên dự án');
+      const base = slug(name) || 'du-an';
+      let id = base;
+      for (let i = 2; project(id); i++) id = `${base}-${i}`;
+      db.projects.push({ id, name, ai: { provider: '', baseUrl: '', model: '', apiKey: '' }, envs: [] });
+      save();
+      return id;
+    },
+    /** Đổi tên và cấu hình AI của dự án; ô API key để trống = giữ nguyên */
+    saveProject(id, { name, ai = {} }) {
+      const p = must(id);
+      need(trim(name), 'Nhập tên dự án');
+      p.name = trim(name);
+      p.ai = { provider: trim(ai.provider), baseUrl: trim(ai.baseUrl), model: trim(ai.model), apiKey: trim(ai.apiKey) ? seal(trim(ai.apiKey)) : p.ai.apiKey };
+      save();
+    },
+    saveEnv(pid, b) {
+      const p = must(pid);
+      const e = p.envs.find((x) => x.id === b.id);
+      need(trim(b.name) && trim(b.url) && trim(b.user), 'Điền đủ tên, địa chỉ và tài khoản test');
+      need(e || trim(b.password), 'Nhập mật khẩu cho môi trường mới');
+      need(!p.envs.some((x) => x !== e && x.name.toLowerCase() === trim(b.name).toLowerCase()), 'Đã có môi trường trùng tên này');
+      const next = { id: e?.id ?? newId('e'), name: trim(b.name), url: trim(b.url), db: trim(b.db), user: trim(b.user), password: trim(b.password) ? seal(trim(b.password)) : e.password };
+      e ? Object.assign(e, next) : p.envs.push(next);
+      save();
+    },
+    deleteEnv(pid, id) { const p = must(pid); p.envs = p.envs.filter((e) => e.id !== id); save(); },
+    /** Tài khoản QC được vào dự án: chỉ đúng danh sách `users` */
+    setProjectUsers(pid, users) {
+      must(pid);
+      for (const [u, rec] of Object.entries(db.users)) rec.projects = [...new Set(rec.projects.filter((x) => x !== pid).concat(users.includes(u) ? [pid] : []))];
+      save();
+    },
+
+    /** Tài khoản QC do admin tạo (ngoài tài khoản trong .env) */
+    saveUser(name, password) {
+      name = trim(name);
+      need(/^[\w.@-]{2,40}$/.test(name), 'Tên đăng nhập 2-40 ký tự, chỉ gồm chữ, số, . _ - @');
+      need(!reserved.includes(name), 'Tên này đã dùng cho tài khoản trong .env');
+      const rec = db.users[name];
+      need(!rec || rec.hash, 'Tên này đã dùng cho tài khoản trong .env');
+      need(rec || password, 'Nhập mật khẩu');
+      need(!password || password.length >= 8, 'Mật khẩu tối thiểu 8 ký tự');
+      db.users[name] = { projects: rec?.projects ?? [], hash: password ? hashPw(password) : rec.hash };
+      save();
+    },
+    deleteUser(name) { need(db.users[name]?.hash, 'Chỉ xoá được tài khoản do admin tạo'); delete db.users[name]; save(); },
+    /** Đăng nhập bằng tài khoản do admin tạo */
+    verify(user, password) { const h = db.users[user]?.hash; return !!h && checkPw(password, h); },
+  };
+}
+const newId = (p) => p + randomBytes(4).toString('hex');

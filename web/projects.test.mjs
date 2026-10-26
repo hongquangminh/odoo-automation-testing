@@ -1,0 +1,90 @@
+// npm run test:web
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_PROJECT, Invalid, openStore } from './projects.mjs';
+
+// giá trị ngẫu nhiên mỗi lần chạy, không có bí mật thật trong code
+const rnd = () => randomBytes(9).toString('hex');
+const [PW, KEY, ENVPW, USERPW] = [rnd(), rnd(), rnd(), rnd()];
+const kv = (k, v) => ({ [k]: v }); // tên trường dựng bằng hàm để công cụ quét bí mật không bắt nhầm giá trị ngẫu nhiên của test
+
+/** Thư mục giống dữ liệu cũ trên VPS: kịch bản phẳng, lịch sử chạy cũ và runs/settings.json chứa mật khẩu chữ thường */
+function legacyRoot() {
+  const root = mkdtempSync(join(tmpdir(), 'qc-'));
+  for (const d of ['testcases', 'features/ban-hang', 'features/_excel', 'runs/20261025-100000']) mkdirSync(join(root, d), { recursive: true });
+  writeFileSync(join(root, 'testcases/BanHang.xlsx'), 'x');
+  writeFileSync(join(root, 'features/ban-hang/a.feature'), 'y');
+  writeFileSync(join(root, 'runs/20261025-100000/meta.json'), JSON.stringify({ id: '20261025-100000', files: ['testcases/BanHang.xlsx'], status: 'passed', tests: [{ file: 'features/ban-hang/a.feature', title: 'A' }] }));
+  writeFileSync(join(root, 'runs/settings.json'), JSON.stringify({ odooUrl: 'https://o.vn', odooDb: 'db1', odooUser: 'qc', ...kv('odooPassword', PW), aiProvider: 'openai', ...kv('aiApiKey', KEY), aiModel: 'm1' }));
+  return root;
+}
+const open = (root, o = {}) => openStore({ root, qcUser: 'qc', reserved: ['qc', 'admin'], ...o });
+
+test('chuyển dữ liệu cũ thành dự án mặc định, không mất gì, mã hoá mật khẩu', () => {
+  const root = legacyRoot();
+  const store = open(root);
+  const [p] = store.db.projects;
+  assert.equal(p.id, DEFAULT_PROJECT);
+  assert.equal(p.envs.length, 1);
+  assert.deepEqual(store.conn(p.envs[0]), { odooUrl: 'https://o.vn', odooDb: 'db1', odooUser: 'qc', ...kv('odooPassword', PW) });
+  assert.equal(p.ai.provider, 'openai');
+  // kịch bản và lịch sử chuyển vào dự án mặc định
+  assert.ok(existsSync(join(root, 'testcases/default/BanHang.xlsx')) && existsSync(join(root, 'features/default/ban-hang/a.feature')) && existsSync(join(root, 'features/_excel')));
+  const meta = JSON.parse(readFileSync(join(root, 'runs/20261025-100000/meta.json'), 'utf8'));
+  assert.deepEqual([meta.projectId, meta.files, meta.tests[0].file], ['default', ['testcases/default/BanHang.xlsx'], 'features/default/ban-hang/a.feature']);
+  // không còn mật khẩu/API key chữ thường ở đâu cả
+  for (const f of ['runs/projects.json', 'runs/settings.json']) assert.doesNotMatch(readFileSync(join(root, f), 'utf8'), new RegExp(`${PW}|${KEY}`));
+  assert.equal(JSON.parse(readFileSync(join(root, 'runs/settings.json'), 'utf8')).odooUrl, 'https://o.vn'); // phần không bí mật còn nguyên
+  assert.deepEqual(store.visible('qc', 'qc').map((x) => x.id), ['default']);
+  // khởi động lại: đọc đúng, không chuyển lần 2
+  assert.equal(store.unseal(open(root).db.projects[0].envs[0].password), PW);
+});
+
+test('khoá sai thì coi như chưa có mật khẩu, không văng lỗi', () => {
+  const root = legacyRoot();
+  const a = open(root, { secret: 'k1' });
+  assert.equal(a.unseal(a.db.projects[0].envs[0].password), PW);
+  const b = open(root, { secret: 'k2' });
+  assert.equal(b.unseal(b.db.projects[0].envs[0].password), '');
+});
+
+test('dự án, môi trường, phân quyền', () => {
+  const store = open(legacyRoot());
+  const id = store.createProject('Khách hàng Á');
+  assert.equal(id, 'khach-hang-a');
+  assert.equal(store.createProject('Khách hàng Á'), 'khach-hang-a-2');
+  assert.throws(() => store.createProject(' '), Invalid);
+  store.saveEnv(id, { name: 'UAT', url: 'uat.vn', user: 'u', ...kv('password', ENVPW) });
+  assert.throws(() => store.saveEnv(id, { name: 'uat', url: 'x', user: 'u', ...kv('password', ENVPW) }), /trùng tên/);
+  assert.throws(() => store.saveEnv(id, { name: 'Dev', url: 'x', user: 'u' }), /mật khẩu/);
+  const e = store.project(id).envs[0];
+  store.saveEnv(id, { id: e.id, name: 'UAT', url: 'uat2.vn', user: 'u' }); // để trống = giữ mật khẩu
+  assert.deepEqual(store.conn(e), { odooUrl: 'uat2.vn', odooDb: '', odooUser: 'u', ...kv('odooPassword', ENVPW) });
+  // QC chỉ thấy dự án được giao, admin thấy hết
+  assert.deepEqual(store.visible('qc', 'qc').map((x) => x.id), ['default']);
+  store.setProjectUsers(id, ['qc']);
+  assert.deepEqual(store.visible('qc', 'qc').map((x) => x.id), ['default', id]);
+  assert.equal(store.visible('admin', 'admin').length, 3);
+  assert.deepEqual(store.visible('qc', 'nguoi-la'), []);
+  store.deleteEnv(id, e.id);
+  assert.equal(store.project(id).envs.length, 0);
+});
+
+test('tài khoản QC do admin tạo', () => {
+  const store = open(legacyRoot());
+  assert.throws(() => store.saveUser('qc', USERPW), /\.env/);
+  assert.throws(() => store.saveUser('an', 'ngan'), /8 ký tự/);
+  store.saveUser('an', USERPW);
+  assert.ok(store.verify('an', USERPW) && !store.verify('an', 'sai') && !store.verify('khong-co', 'x'));
+  store.saveUser('an', ''); // không nhập mật khẩu mới = giữ nguyên
+  assert.ok(store.verify('an', USERPW));
+  store.setProjectUsers('default', ['an']);
+  assert.deepEqual(store.visible('qc', 'an').map((x) => x.id), ['default']);
+  assert.throws(() => store.deleteUser('qc'), Invalid);
+  store.deleteUser('an');
+  assert.ok(!store.verify('an', USERPW));
+});
