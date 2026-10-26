@@ -23,11 +23,17 @@ export class FormView {
 
   /** Gõ vào ô có gợi ý (many2one) và click gợi ý khớp, chờ Odoo nhận giá trị. */
   async pickAutocomplete(input: Locator, text: string) {
-    await input.fill(text);
     const menu = this.page.locator('.o-autocomplete--dropdown-menu');
-    // chờ hết "Loading..."/"Searching Autocomplete..." (Enterprise), không click vào dòng Create/Search more
-    await expect(menu.locator('.o_loading')).toHaveCount(0);
-    await menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text }).first().click();
+    const item = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text }).first();
+    // Enterprise đôi khi trả danh sách rỗng (chỉ dòng Create) khi gõ lúc đang "Searching Autocomplete...": gõ lại tới khi có gợi ý
+    await expect(async () => {
+      await input.fill('');
+      await input.fill(text);
+      // chờ hết "Loading...", không click vào dòng Create/Search more
+      await expect(menu.locator('.o_loading')).toHaveCount(0, { timeout: 3_000 });
+      await expect(item).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await item.click();
     await expect(menu).toBeHidden();
     await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
   }
