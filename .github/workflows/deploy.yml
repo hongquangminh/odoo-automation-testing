@@ -1,0 +1,93 @@
+# Merge vào main: kiểm tra → build image lên GHCR → SSH vào VPS kéo image mới và khởi động lại.
+# Cài đặt secrets: xem docs/CI-CD.md
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:web
+
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          push: true
+          tags: ${{ env.IMAGE }}:latest,${{ env.IMAGE }}:${{ github.sha }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || 'qc-web' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chuẩn bị SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          cat >> ~/.ssh/config <<CFG
+          Host vps
+            HostName ${{ secrets.VPS_HOST }}
+            User ${{ secrets.VPS_USER }}
+            Port ${{ secrets.VPS_PORT || 22 }}
+            IdentityFile ~/.ssh/id_deploy
+            StrictHostKeyChecking accept-new
+          CFG
+      - name: Chép docker-compose.yml lên VPS
+        run: |
+          ssh vps "mkdir -p '$DEPLOY_PATH'"
+          scp docker-compose.yml "vps:$DEPLOY_PATH/docker-compose.yml"
+      - name: Kéo image mới và khởi động lại
+        # GITHUB_TOKEN chỉ dùng để pull image lúc này, hết hạn khi job xong; .env và 3 volume dữ liệu trên VPS giữ nguyên.
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | ssh vps "set -e; cd '$DEPLOY_PATH'; test -f .env || { echo 'Thiếu $DEPLOY_PATH/.env trên VPS'; exit 1; }
+            docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null
+            docker compose pull qc-web && docker compose up -d --no-build --remove-orphans
+            docker logout ghcr.io >/dev/null; docker image prune -f >/dev/null"
+      - name: Kiểm tra trang web đã chạy
+        # Không có mật khẩu nên server trả 401 là đã sống.
+        run: |
+          for i in $(seq 1 30); do
+            code=$(ssh vps "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/" || true)
+            [ "$code" = 401 ] || [ "$code" = 200 ] && { echo "OK ($code)"; exit 0; }
+            sleep 2
+          done
+          ssh vps "cd '$DEPLOY_PATH' && docker compose ps && docker compose logs --tail 50 qc-web"
+          exit 1
