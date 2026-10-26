@@ -34,8 +34,16 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     await input.press('Tab');
   },
 
-  'Thêm dòng sản phẩm': async ({ saleOrder }, product, qty) => {
-    await saleOrder.addProduct(product, qty ? Number(qty) : undefined);
+  'Thêm dòng sản phẩm': async ({ form }, product, qty) => {
+    await form.addProduct(product, qty ? Number(qty) : undefined);
+  },
+
+  'Sửa dòng': async ({ form }, target, value) => {
+    const cell = await form.lineCell(...lineTarget(target));
+    await cell.click();
+    const input = cell.locator('input').first();
+    await input.fill(value);
+    await input.press('Tab');
   },
 
   'Lưu': async ({ form }) => form.save(),
@@ -46,6 +54,10 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     const input = await fieldInput(page, label);
     if (await input.evaluate((el) => el.matches('input, textarea, select'))) await expect(input).toHaveValue(new RegExp(escapeRegex(value)));
     else await expect(input).toContainText(value);
+  },
+
+  'Kiểm tra dòng': async ({ form }, target, value) => {
+    await expect(await form.lineCell(...lineTarget(target))).toContainText(value);
   },
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
@@ -62,6 +74,13 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
   // field chỉ đọc không có input: lấy cả ô widget
   const target = page.locator(`[id="${id}"]`);
   return (await target.count()) ? target : page.locator(`.o_field_widget[name="${id?.replace(/_\d+$/, '')}"]`).first();
+}
+
+/** "Mực in (hộp) > Quantity" → dòng có chữ "Mực in (hộp)", cột "Quantity". */
+function lineTarget(target: string): [string, string] {
+  const i = target.lastIndexOf('>');
+  if (i < 0) throw new Error(`Ghi dạng "chữ trên dòng > tên cột", vd "Mực in (hộp) > Quantity". Đang ghi: "${target}"`);
+  return [target.slice(0, i).trim(), target.slice(i + 1).trim()];
 }
 
 // playwright-bdd kiểm tra destructuring ở tham số đầu và số tham số khớp với số {string}

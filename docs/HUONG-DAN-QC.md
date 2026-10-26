@@ -2,7 +2,7 @@
 
 Có 2 cách viết, chạy chung một bộ **từ khóa**. Chọn cách nào cũng được, kết quả ra cùng một báo cáo.
 
-- **Excel**: mỗi dòng là 1 bước. Dễ nhất, dùng file `testcases/BanHang.xlsx` làm mẫu.
+- **Excel**: mỗi dòng là 1 bước. Dễ nhất, dùng các file mẫu trong `testcases/`: `BanHang.xlsx` (bán hàng), `MuaHang.xlsx` (mua hàng, nhận hàng), `KhoHang.xlsx` (nhập kho, xuất kho).
 - **Gherkin**: viết câu tiếng Việt trong file `.feature` (thư mục `features/`).
 
 Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo**: tên menu, chữ trên nút, nhãn của ô nhập. Không cần biết tên kỹ thuật.
@@ -17,18 +17,23 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Bấm nút** | Chữ trên nút | | `New`, `Confirm`, `Cancel` |
 | **Nhập** | Nhãn ô nhập | Nội dung | `Customer` / `Công ty TNHH Demo An Phát` |
 | **Thêm dòng sản phẩm** | Tên sản phẩm | Số lượng | `Dịch vụ tư vấn triển khai` / `3` |
+| **Sửa dòng** | `chữ trên dòng > tên cột` | Giá trị mới | `Mực in (hộp) > Quantity` / `6` |
 | **Lưu** | | | |
 | **Kiểm tra trạng thái** | | Trạng thái đang sáng trên thanh trạng thái | `Sales Order` |
 | **Kiểm tra trường** | Nhãn ô | Giá trị mong đợi | `Customer` / `Công ty TNHH Demo An Phát` |
+| **Kiểm tra dòng** | `chữ trên dòng > tên cột` | Giá trị mong đợi | `Mực in (hộp) > Quantity` / `5` |
 | **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
 
 Ghi chú:
 - **Nhập** vào ô chọn từ danh sách (Khách hàng, Sản phẩm...): test tự gõ và chọn dòng gợi ý khớp. Giá trị phải là **dữ liệu có sẵn** trong Odoo.
-- Tài khoản QC không có quyền tạo sản phẩm: chỉ dùng sản phẩm đã có.
+- **Thêm dòng sản phẩm** dùng được cho đơn bán, đơn mua và phiếu kho (bảng dòng đầu tiên trên màn hình). Ở phiếu kho, số lượng là cột *Demand*.
+- **Sửa dòng** / **Kiểm tra dòng**: tìm dòng có chứa chữ ở bên trái dấu `>`, rồi lấy ô ở cột có tiêu đề bên phải dấu `>`. Vd sửa số lượng thực nhận trên phiếu nhập kho: `Mực in (hộp) > Quantity`.
+- Tài khoản QC không có quyền tạo sản phẩm: chỉ dùng sản phẩm đã có. Phiếu kho chỉ nhận sản phẩm hàng hóa (vd `Mực in (hộp)`, `Máy in laser A4`), không nhận sản phẩm dịch vụ.
+- Tài khoản QC cần quyền **Purchase** và **Inventory** (mức *User*) thì mới chạy được kịch bản mua hàng/kho.
 
 ## 2. Cách 1: Excel
 
-1. Copy `testcases/BanHang.xlsx` thành file mới trong thư mục `testcases/`, vd `testcases/MuaHang.xlsx`.
+1. Copy một file mẫu (vd `testcases/BanHang.xlsx`) thành file mới trong thư mục `testcases/`, vd `testcases/TraHang.xlsx`.
 2. **Mỗi sheet là 1 kịch bản**, tên sheet là tên kịch bản (hiện trong báo cáo).
 3. Mỗi dòng 1 bước:
 
@@ -67,6 +72,25 @@ Tính năng: Bán hàng
     Thì kiểm tra trạng thái là "Sales Order"
 ```
 
+Ví dụ nhập kho một phần (file `features/kho/phieu-kho.feature`):
+
+```gherkin
+  Kịch bản: Nhập kho một phần, không tạo phiếu còn lại
+    Biết mở menu "Inventory > Operations > Receipts"
+    Khi bấm nút "New"
+    Và nhập "Receive From" là "Nhà cung cấp Demo HN"
+    Và thêm dòng sản phẩm "Mực in (hộp)" số lượng "10"
+    Và lưu
+    Khi bấm nút "Mark as Todo"
+    Thì kiểm tra trạng thái là "Ready"
+    Khi sửa dòng "Mực in (hộp) > Quantity" là "6"
+    Và bấm nút "Validate"
+    Và bấm nút "No Backorder"
+    Thì kiểm tra trạng thái là "Done"
+```
+
+Hộp thoại bật lên (vd hỏi tạo phiếu còn lại) cũng bấm bằng **Bấm nút** như nút thường. Mua hàng: xem `features/mua-hang/tao-don-mua-hang.feature`.
+
 - Dòng đầu phải là `# language: vi`.
 - Đầu bước dùng `Biết` / `Khi` / `Thì` / `Và` (chỉ để dễ đọc, nghĩa như nhau).
 - Mẫu câu (chữ trong ngoặc kép là phần bạn điền):
@@ -76,9 +100,11 @@ mở menu "..."
 bấm nút "..."
 nhập "<nhãn ô>" là "<nội dung>"
 thêm dòng sản phẩm "<tên sản phẩm>" số lượng "<số>"
+sửa dòng "<chữ trên dòng> > <tên cột>" là "<giá trị>"
 lưu
 kiểm tra trạng thái là "..."
 kiểm tra trường "<nhãn ô>" là "<giá trị>"
+kiểm tra dòng "<chữ trên dòng> > <tên cột>" là "<giá trị>"
 kiểm tra thấy chữ "..."
 ```
 
@@ -118,4 +144,4 @@ Báo cáo HTML liệt kê từng kịch bản và từng bước. Bước lỗi 
 | `Không đăng nhập được Odoo` (trên web) | Tài khoản test sai hoặc hết hạn, báo admin sửa ở trang Cấu hình |
 | Lỗi tại `getByRole('button'...)` | Không có nút với chữ đó, kiểm tra hoa/thường và ngôn ngữ |
 
-Cần từ khóa mới (vd chọn ngày, thêm dòng ở bảng khác)? Báo nhóm dev: thêm 1 dòng vào `src/bdd/keywords.json` và 1 hàm trong `src/bdd/steps.ts`, rồi chạy `npm run excel:template` để cập nhật dropdown.
+Cần từ khóa mới (vd chọn ngày)? Báo nhóm dev: thêm 1 dòng vào `src/bdd/keywords.json` và 1 hàm trong `src/bdd/steps.ts`, rồi chạy `npm run excel:template` để cập nhật dropdown.
