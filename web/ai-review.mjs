@@ -82,14 +82,15 @@ export async function aiReview(featureText, name, ai, hint = '') {
   const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
   const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}`;
   if (ai.provider !== 'anthropic') {
-    const req = { model: ai.model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };
+    // gateway/model không ép được json_schema thường trả văn xuôi, nên luôn nhắc định dạng ngay trong prompt
+    const req = { model: ai.model, messages: [{ role: 'system', content: `${SYSTEM}\n\nChỉ trả về một object JSON đúng schema này, không thêm chữ nào khác: ${JSON.stringify(SCHEMA)}` }, { role: 'user', content: user }] };
     let d;
     try {
       d = await openaiFetch(ai, '/chat/completions', { ...req, response_format: { type: 'json_schema', json_schema: { name: 'review', schema: SCHEMA, strict: true } } });
     } catch (e) {
       // shortcut: một số server tương thích không hỗ trợ json_schema; gửi lại, chỉ dựa vào yêu cầu trong prompt
       if (e.status !== 400) throw e;
-      d = await openaiFetch(ai, '/chat/completions', { ...req, messages: [...req.messages, { role: 'user', content: `Chỉ trả về JSON đúng schema: ${JSON.stringify(SCHEMA)}` }] });
+      d = await openaiFetch(ai, '/chat/completions', req);
     }
     return parseJson(d.choices?.[0]?.message?.content);
   }
