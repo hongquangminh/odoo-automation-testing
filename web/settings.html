@@ -53,7 +53,7 @@
 <script src="nav.js"></script>
 <div class="bar">
   <a href="./">← Về trang chính</a>
-  <button type="button" class="alt sm" id="newProject">+ Tạo dự án mới</button>
+  <button type="button" class="alt sm newProject">+ Tạo dự án mới</button>
 </div>
 <h1>Cấu hình dự án: <span id="title"></span></h1>
 <p class="muted">Đang sửa dự án chọn ở thanh trên cùng.</p>
@@ -66,7 +66,10 @@
   </div>
 
   <section class="panel" id="p-project" role="tabpanel" aria-labelledby="tab-project">
-    <h2>Tên dự án</h2>
+    <h2>Tạo dự án mới</h2>
+    <p class="muted">Mỗi dự án (vd mỗi khách hàng) có kịch bản, môi trường Odoo và lịch sử chạy riêng.</p>
+    <div class="acts"><button type="button" class="newProject">+ Tạo dự án mới</button></div>
+    <h2 style="margin-top:32px">Tên dự án</h2>
     <p class="muted">Tên hiện ở thanh trên cùng cho QC chọn (vd tên khách hàng).</p>
     <form id="fp">
       <input id="name" aria-label="Tên dự án" required>
@@ -235,7 +238,7 @@ document.querySelector('.tabs').onkeydown = (e) => {
 
 // Tab Dự án: lưu tên, giữ nguyên cấu hình AI đã lưu (API lưu cả hai cùng lúc; apiKey trống = giữ key cũ)
 $('#fp').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu tên dự án.')(await post('api/admin/project', { name: $('#name').value, ai: { ...view.ai, apiKey: '' } })); };
-$('#newProject').onclick = async () => {
+for (const b of document.querySelectorAll('.newProject')) b.onclick = async () => {
   const name = await ask({ title: 'Tạo dự án mới', text: 'Tên dự án (vd tên khách hàng):', ok: 'Tạo dự án', input: 'Tên dự án' });
   if (!name) return;
   const r = await post('api/admin/projects', { name });
