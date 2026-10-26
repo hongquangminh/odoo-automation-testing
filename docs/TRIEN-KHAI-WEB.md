@@ -50,7 +50,7 @@ Cập nhật phiên bản mới: tự động mỗi khi merge vào `main` (xem [
 
 ### Bật Cloudflare Access (khuyến nghị)
 
-**Zero Trust → Access → Applications → Add → Self-hosted**, domain `qc.congty.vn`, policy *Allow* với email `@congty.vn` (hoặc danh sách email QC). QC đăng nhập bằng mã gửi về email, sau đó mới tới màn hình mật khẩu của trang web.
+**Zero Trust → Access → Applications → Add → Self-hosted**, domain `qc.congty.vn`, policy *Allow* với email `@congty.vn` (hoặc danh sách email QC). QC đăng nhập bằng mã gửi về email, sau đó mới tới trang đăng nhập của web. Đổi tài khoản (QC ↔ admin) bằng nút **Đăng xuất / đổi tài khoản** góc trên phải.
 
 ## Không có Docker?
 
