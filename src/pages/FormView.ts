@@ -3,6 +3,8 @@ import { Locator, Page, expect } from '@playwright/test';
 /** Thao tác chung với form view của Odoo. Field được tìm theo tên kỹ thuật (name="..."). */
 export class FormView {
   readonly root: Locator;
+  /** Ô many2one trên form đã chọn bằng bước "Nhập": Enterprise có thể xóa trắng sau đó (partner_autocomplete), nên kiểm tra lại trước khi lưu */
+  private readonly picked: { input: Locator; text: string }[] = [];
 
   constructor(protected readonly page: Page) {
     this.root = page.locator('.o_form_view').first();
@@ -22,7 +24,7 @@ export class FormView {
   }
 
   /** Gõ vào ô có gợi ý (many2one) và click gợi ý khớp, chờ Odoo nhận giá trị. */
-  async pickAutocomplete(input: Locator, text: string) {
+  async pickAutocomplete(input: Locator, text: string, remember = false) {
     const menu = this.page.locator('.o-autocomplete--dropdown-menu');
     const item = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text }).first();
     // Enterprise đôi khi trả danh sách rỗng (chỉ dòng Create) khi gõ lúc đang "Searching Autocomplete...": gõ lại tới khi có gợi ý
@@ -36,6 +38,14 @@ export class FormView {
     await item.click();
     await expect(menu).toBeHidden();
     await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
+    if (remember) this.picked.push({ input, text });
+  }
+
+  /** Chọn lại ô many2one nào bị Odoo xóa trắng sau khi đã nhập (vd khi thêm dòng sản phẩm) */
+  private async restorePicked() {
+    for (const { input, text } of this.picked) {
+      if (!new RegExp(escapeRegex(text)).test(await input.inputValue())) await this.pickAutocomplete(input, text);
+    }
   }
 
   /** Thêm dòng sản phẩm vào bảng dòng đầu tiên trên form: đơn bán, đơn mua, phiếu kho... */
@@ -69,12 +79,14 @@ export class FormView {
   }
 
   async save() {
+    await this.restorePicked();
     const save = this.page.locator('.o_form_status_indicator .o_form_button_save');
     // click có thể bị bỏ qua khi Odoo còn đang xử lý onchange của dòng vừa nhập: bấm lại tới khi lưu xong
     await expect(async () => {
       if (await save.isVisible()) await save.click({ timeout: 3_000 });
       await expect(save).toBeHidden({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
+    this.picked.length = 0;
   }
 
   async expectStatus(text: string | RegExp) {

@@ -28,8 +28,8 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
   'Nhập': async ({ page, form }, label, value) => {
     const input = await fieldInput(page, label);
-    // many2one: chọn gợi ý khớp trong danh sách thả xuống
-    if (await input.evaluate((el) => !!el.closest('.o_field_many2one'))) return form.pickAutocomplete(input, value);
+    // many2one (cả biến thể avatar như Customer trên đơn bán): chọn gợi ý khớp trong danh sách thả xuống, không chỉ gõ chữ
+    if (await input.evaluate((el) => el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]'))) return form.pickAutocomplete(input, value, true);
     await input.fill(value);
     await input.press('Tab');
   },
