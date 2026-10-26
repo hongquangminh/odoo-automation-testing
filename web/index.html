@@ -32,6 +32,7 @@
   .dot.failed { background: var(--bad); } .dot.flaky { background: #e0a800; }
   .flaky { color: #b7791f; font-size: 12px; white-space: nowrap; }
   details summary { cursor: pointer; color: var(--brand); font-size: 13px; }
+  .sc-h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 2px 0; }
   .sc { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--ok); }
   .sc.failed { border-color: var(--bad); }
   .sc img { max-width: 100%; border: 1px solid var(--line); margin-top: 4px; }
@@ -41,6 +42,7 @@
 <body>
 <script src="nav.js"></script>
 <h1>Chạy test tự động Odoo</h1>
+<p><a href="dashboard">📊 Dashboard tổng quan</a></p>
 <p id="admin" hidden><a href="settings">⚙ Cấu hình dự án, môi trường và tài khoản QC</a></p>
 <p id="ctx" class="muted"></p>
 <div id="msg" role="status"></div>
@@ -62,6 +64,8 @@
   <span id="bytag" hidden>hoặc chạy bộ <select id="tag" aria-label="Chọn tag"></select> <button id="runtag">▶ Chạy theo tag</button></span></p>
 
 <h2>2. Lịch sử chạy</h2>
+<p class="row">Xuất Excel kết quả từ ngày <input type="date" id="from" aria-label="Từ ngày"> đến ngày <input type="date" id="to" aria-label="Đến ngày">
+  <button id="exportRange" type="button">⬇ Xuất Excel</button> <span class="muted">(môi trường đang chọn; mỗi lần chạy có nút Excel riêng)</span></p>
 <table>
   <thead><tr><th>Thời gian / môi trường</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
   <tbody id="runs"></tbody>
@@ -108,24 +112,22 @@ function details(m) {
       <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
   return `<details data-run="${m.id}" ${opened.has(m.id) ? 'open' : ''}><summary>Chi tiết ${m.tests.length} kịch bản</summary>${sc}</details>`;
 }
-/** 10 lần chạy gần nhất của 1 file (cũ → mới) và có chập chờn không */
-function history(path, runs) {
-  const h = [];
-  for (const m of runs) {
-    const t = (m.tests || []).filter((x) => x.file === path && x.status !== 'skipped');
-    if (!t.length) continue;
-    h.push({ id: m.id, at: m.startedAt, status: t.some((x) => x.status === 'failed') ? 'failed' : t.some((x) => x.status === 'flaky') ? 'flaky' : 'passed' });
-    if (h.length === 10) break;
-  }
-  const st = new Set(h.map((x) => x.status));
-  return { h: h.reverse(), flaky: st.has('flaky') || (st.has('failed') && st.has('passed')) };
+const dots = (h) => h.map((x) => `<span class="dot ${x.status}" title="${time(x.at)}: ${LABEL[x.status]}"></span>`).join('') || '<span class="muted">chưa chạy</span>';
+const flakyMark = '<span class="flaky" title="Lúc đạt lúc lỗi, có thể do Odoo chậm hoặc kịch bản chưa chắc chắn">⚠ chập chờn</span>';
+const caseOpen = new Set(); // file đang mở lịch sử từng kịch bản
+/** Lịch sử 10 lần chạy gần nhất của từng kịch bản trong file */
+function scenarios(path, f) {
+  const list = Object.entries(f?.scenarios || {});
+  if (!list.length) return '';
+  return `<details data-case="${esc(path)}" ${caseOpen.has(path) ? 'open' : ''}><summary>${list.length} kịch bản${list.some(([, s]) => s.flaky) ? ' ⚠' : ''}</summary>
+    ${list.map(([title, s]) => `<div class="sc-h"><span>${esc(title)}</span> <span>${dots(s.h)}${s.flaky ? ' ' + flakyMark : ''}</span></div>`).join('')}</details>`;
 }
 function caseRow(c, st) {
-  const { h, flaky } = history(c.path, st.runs);
+  const f = st.hist[c.path];
   return `<tr>
     <td><input type="checkbox" data-name="${esc(c.path)}" ${checked.has(c.path) ? 'checked' : ''} aria-label="Chọn ${esc(c.path)}"></td>
-    <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}">${shown(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${c.tags.map((t) => `<span class="tag">@${esc(t)}</span>`).join('')}</td>
-    <td>${h.map((x) => `<span class="dot ${x.status}" title="${time(x.at)}: ${LABEL[x.status]}"></span>`).join('') || '<span class="muted">chưa chạy</span>'}${flaky ? ' <span class="flaky" title="Lúc đạt lúc lỗi, có thể do Odoo chậm hoặc kịch bản chưa chắc chắn">⚠ chập chờn</span>' : ''}</td>
+    <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}">${shown(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${c.tags.map((t) => `<span class="tag">@${esc(t)}</span>`).join('')}${scenarios(c.path, f)}</td>
+    <td>${dots(f?.h || [])}${f?.flaky ? ' ' + flakyMark : ''}</td>
     <td class="muted">${time(c.mtime)}</td>
     <td>${st.aiEnabled ? `<button class="link ai-btn" data-ai="${esc(c.path)}">AI kiểm tra</button> · ` : ''}${c.path.endsWith('.feature') ? `<a href="editor?path=${encodeURIComponent(c.path)}">Sửa</a> · ` : ''}<button class="link" data-del="${esc(c.path)}" ${st.running ? 'disabled' : ''}>Xóa</button></td></tr>`;
 }
@@ -155,7 +157,7 @@ async function refresh() {
   $('#runs').innerHTML = st.runs.map((m) => `<tr>
     <td>${time(m.startedAt)}${m.envName ? `<br><span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td><td>${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
     <td>${m.status === 'running' ? `<a href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
-      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a> <a href="runs/${m.id}/log.txt" target="_blank" class="muted">log</a>`}</td></tr>`).join('')
+      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a> <a href="runs/${m.id}/log.txt" target="_blank" class="muted">log</a> <button type="button" class="link ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">Chưa chạy lần nào.</td></tr>';
   $('#admin').hidden = st.role !== 'admin';
   const envNow = st.envs.find((e) => e.id === st.env);
@@ -175,6 +177,16 @@ $('#cases').addEventListener('change', (e) => {
   if (g) { groupsNow[g].forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path))); refresh(); }
 });
 $('#runs').addEventListener('toggle', (e) => { const id = e.target.dataset.run; if (id) e.target.open ? opened.add(id) : opened.delete(id); }, true);
+$('#cases').addEventListener('toggle', (e) => { const id = e.target.dataset.case; if (id) e.target.open ? caseOpen.add(id) : caseOpen.delete(id); }, true);
+const exportXlsx = async (url) => { const err = await qcDownload(url); msg(err || 'Đã tải file Excel.', err ? 'err' : 'info'); };
+const iso = (d, plusDay) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + plusDay); return x.toISOString(); }; // ngày theo giờ máy người dùng
+const day = (offset) => { const x = new Date(); x.setDate(x.getDate() + offset); return x.toLocaleDateString('sv-SE'); };
+$('#from').value = day(-30); $('#to').value = day(0);
+$('#exportRange').onclick = async () => {
+  if (!$('#from').value || !$('#to').value) return msg('Chọn đủ từ ngày và đến ngày');
+  await exportXlsx('api/export?' + new URLSearchParams({ from: iso($('#from').value, 0), to: iso($('#to').value, 1) }));
+};
+$('#runs').addEventListener('click', (e) => { if (e.target.dataset.export) exportXlsx(`api/export?run=${e.target.dataset.export}`); });
 $('#all').addEventListener('change', (e) => { checked.clear(); if (e.target.checked) known.forEach((n) => checked.add(n)); refresh(); });
 $('#cases').addEventListener('click', async (e) => {
   if (e.target.dataset.ai) return aiCheck(e.target.dataset.ai);

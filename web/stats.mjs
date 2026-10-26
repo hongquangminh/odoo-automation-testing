@@ -1,0 +1,65 @@
+// Thống kê từ meta.json của các lần chạy: lịch sử theo file / kịch bản, cờ chập chờn, số liệu dashboard.
+// Mọi hàm nhận danh sách lần chạy MỚI NHẤT TRƯỚC, mỗi lần chạy có `tests` (xem results.mjs).
+const TZ = 'Asia/Ho_Chi_Minh'; // shortcut: múi giờ cố định cho ngày trên dashboard/Excel, cần cấu hình được khi có khách ngoài Việt Nam
+export const fmtTime = (t) => (t ? new Date(t).toLocaleString('vi-VN', { timeZone: TZ }) : '');
+const day = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: TZ }); // YYYY-MM-DD
+
+/** Chập chờn: có lần chỉ đạt ở lần chạy lại, hoặc đổi qua lại đạt ↔ lỗi từ 2 lần trở lên (lỗi rồi sửa xong thì không tính) */
+export function isFlaky(h) {
+  const flips = h.filter((x, i) => i && (x.status === 'failed') !== (h[i - 1].status === 'failed')).length;
+  return h.some((x) => x.status === 'flaky') || flips >= 2;
+}
+
+/** n lần chạy gần nhất (cũ → mới) của từng file và từng kịch bản trong file: { [file]: { h, flaky, scenarios: { [tiêu đề]: { h, flaky } } } } */
+export function histories(runs, n = 10) {
+  const out = {};
+  const push = (e, run, status) => { if (e.h.length < n) e.h.push({ id: run.id, at: run.startedAt, status }); };
+  for (const m of runs) {
+    const byFile = {};
+    for (const t of m.tests || []) {
+      if (t.status === 'skipped') continue;
+      const f = (out[t.file] ||= { h: [], scenarios: {} });
+      push((f.scenarios[t.title] ||= { h: [] }), m, t.status);
+      (byFile[t.file] ||= []).push(t.status);
+    }
+    for (const [file, st] of Object.entries(byFile)) push(out[file], m, st.includes('failed') ? 'failed' : st.includes('flaky') ? 'flaky' : 'passed');
+  }
+  for (const f of Object.values(out)) {
+    f.h.reverse(); f.flaky = isFlaky(f.h);
+    for (const s of Object.values(f.scenarios)) { s.h.reverse(); s.flaky = isFlaky(s.h); }
+  }
+  return out;
+}
+
+const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
+
+/** Dashboard của các lần chạy đã lọc theo dự án/môi trường/thời gian; appOf(file) → phân hệ Odoo */
+export function dashboard(runs, appOf) {
+  const finished = runs.filter((m) => m.tests?.length);
+  const hist = histories(finished, 10);
+  const seen = new Set();
+  const latest = []; // kết quả mới nhất của từng kịch bản (finished đã mới nhất trước)
+  const days = {}, mods = {};
+  let passed = 0, failed = 0, flaky = 0;
+  for (const m of finished) for (const t of m.tests) {
+    if (t.status === 'skipped') continue;
+    const bad = t.status === 'failed';
+    const d = (days[day(m.startedAt)] ||= { day: day(m.startedAt), passed: 0, failed: 0 });
+    const mod = (mods[appOf(t.file)] ||= { app: appOf(t.file), passed: 0, failed: 0 });
+    bad ? (failed++, d.failed++, mod.failed++) : (passed++, d.passed++, mod.passed++);
+    if (t.status === 'flaky') flaky++;
+    const key = `${t.file}\0${t.title}`;
+    if (!seen.has(key)) { seen.add(key); latest.push({ ...t, runId: m.id, at: m.startedAt, app: appOf(t.file) }); }
+  }
+  const flakyList = latest.filter((t) => hist[t.file]?.scenarios[t.title]?.flaky).map((t) => ({ file: t.file, title: t.title, h: hist[t.file].scenarios[t.title].h }));
+  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, at }) => ({ file, title, step, error, runId, at }));
+  const failingByApp = latest.filter((t) => t.status === 'failed').reduce((o, t) => ({ ...o, [t.app]: (o[t.app] || 0) + 1 }), {});
+  return {
+    runs: runs.filter((m) => m.status !== 'running').length,
+    passRate: pct(passed, passed + failed), passed, failed, flaky, scenarios: latest.length,
+    days: Object.values(days).sort((a, b) => a.day.localeCompare(b.day)),
+    modules: Object.values(mods).map((x) => ({ ...x, rate: pct(x.passed, x.passed + x.failed), failing: failingByApp[x.app] || 0 })).sort((a, b) => a.app.localeCompare(b.app)),
+    failing, flakyList,
+    recent: runs.slice(0, 10).map(({ id, startedAt, envName, tag, files, status, stats }) => ({ id, startedAt, envName, tag, files: files?.length, status, stats })),
+  };
+}
