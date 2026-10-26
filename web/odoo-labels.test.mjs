@@ -1,0 +1,48 @@
+// npm run test:web — Odoo giả lập bằng cách thay fetch
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { labelWarnings, suggest } from './odoo-labels.mjs';
+
+const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
+<field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>
+<label for="date" string="Delivery Date"/><field name="order_line"><list><field name="product_id"/></list></field></sheet></form>`;
+const FIELDS = {
+  partner_id: { string: 'Customer', type: 'many2one', relation: 'res.partner' }, note: { string: 'Note', type: 'char' },
+  date: { string: 'Commitment', type: 'date' }, order_line: { string: 'Lines', type: 'one2many' }, product_id: { string: 'Product', type: 'many2one' },
+  state: { string: 'Status', type: 'selection', selection: [['draft', 'Quotation'], ['sale', 'Sales Order']] },
+};
+globalThis.fetch = async (url, opts = {}) => {
+  const path = new URL(url).pathname;
+  const params = opts.body && JSON.parse(opts.body).params;
+  const result = {
+    '/web/session/authenticate': { uid: 2, user_context: { lang: 'en_US' } },
+    '/web/action/load': { res_model: 'sale.order', views: [[false, 'list'], [false, 'form']] },
+    '/web/dataset/call_kw/sale.order/get_views': { views: { form: { arch: ARCH } }, models: { 'sale.order': { fields: FIELDS } } },
+    '/web/dataset/call_kw/res.partner/name_search': [[7, 'Công ty An Phát'], [8, 'Công ty Bình Minh']].filter((r) => r[1].includes(params?.kwargs?.name ?? '')),
+  }[path];
+  const menus = { root: { children: [1] }, 1: { name: 'Sales', children: [2], actionID: 0 }, 2: { name: 'Orders', children: [3], actionID: 0 }, 3: { name: 'Quotations', children: [], actionID: 9 } };
+  // không dùng Response vì nó chặn header set-cookie
+  return { headers: new Map([['set-cookie', 'session_id=x; Path=/']]), json: async () => (path === '/web/webclient/load_menus' ? menus : { result }) };
+};
+const s = { odooUrl: 'odoo.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' };
+const text = 'Kịch bản: A\n    Biết mở menu "Sales > Orders > Quotations"\n    Khi bấm nút "Con"\n    Và nhập "Customer" là "An"\n    Thì kiểm tra trạng thái là "';
+const at = (needle) => text.indexOf(needle) + needle.length;
+
+test('gợi ý menu, nút, ô, giá trị many2one, trạng thái', async () => {
+  assert.deepEqual((await suggest(s, text, at('"Sales'))).items, ['Sales > Orders > Quotations']);
+  const b = await suggest(s, text, at('"Con'));
+  assert.deepEqual([b.kind, b.items, text.slice(b.start, b.end), b.closed], ['button', ['Confirm'], 'Con', true]);
+  assert.deepEqual((await suggest(s, text, at('nhập "'))).items, ['Customer', 'Delivery Date']); // không có ô nolabel và ô trong dòng chi tiết
+  assert.deepEqual((await suggest(s, text, at('là "An'))).items, ['Công ty An Phát']);
+  const st = await suggest(s, text, text.length);
+  assert.deepEqual([st.kind, st.items, st.closed], ['state', ['Quotation', 'Sales Order'], false]);
+  assert.deepEqual((await suggest(s, text, at('Khi bấm'))).items, []); // ngoài dấu ""
+});
+
+test('cảnh báo nhãn không có trên Odoo', async () => {
+  const w = await labelWarnings(s, text.replace('"Con"', '"Hidden"').replace('"An"', '"Không có"') + 'Sales Order"\n    Và mở menu "Sales > Nope"', 'a.feature');
+  assert.equal(w.length, 3);
+  assert.match(w[0], /a\.feature \(3\).*nút "Hidden"/);
+  assert.match(w[1], /chưa có "Không có"/);
+  assert.match(w[2], /menu "Sales > Nope"/);
+});

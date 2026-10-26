@@ -89,7 +89,8 @@ kiểm tra thấy chữ "..."
 Mở địa chỉ trang web nhóm dev gửi, đăng nhập bằng tài khoản QC.
 
 1. **Tải file Excel mẫu** → điền kịch bản → **Upload file Excel / Gherkin**. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay kèm dòng lỗi.
-2. Hoặc bấm **Soạn kịch bản Gherkin mới**: gõ vài chữ ở ô *Thêm bước* rồi Enter, hoặc bấm vào bước có sẵn bên phải để chèn; điền chữ trên màn hình Odoo vào giữa dấu `""`. Bấm **Kiểm tra cú pháp** trước khi lưu.
+2. Hoặc bấm **Soạn kịch bản Gherkin mới**: gõ vài chữ ở ô *Thêm bước* rồi Enter, hoặc bấm vào bước có sẵn bên phải để chèn; điền chữ trên màn hình Odoo vào giữa dấu `""`. Khi con trỏ nằm trong dấu `""`, khung **Gợi ý từ Odoo** bên phải hiện menu, nút, ô, trạng thái và tên khách hàng/sản phẩm có thật trên Odoo (ô và nút lấy theo form của bước *mở menu* phía trên), bấm vào để điền. Bấm **Kiểm tra cú pháp** trước khi lưu.
+   - Kiểm tra cú pháp, lưu và upload Excel đều báo **⚠ cảnh báo** nếu menu/ô/nút/trạng thái không thấy trên Odoo, hoặc giá trị chưa có để chọn. Cảnh báo không chặn lưu: nút/ô nằm trong cửa sổ bật lên (vd khi bấm *Create Invoice*) không có trên form chính nên có thể bị cảnh báo nhầm.
 3. Nếu admin đã bật AI, sau khi upload/lưu sẽ có **🤖 AI nhận xét**: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm *Dùng bản đề xuất* trong trang soạn). AI chỉ góp ý, vẫn chạy được bình thường.
 4. Tick các kịch bản cần chạy → **▶ Chạy các file đã chọn**. Trang tự cập nhật; mỗi lần chỉ chạy 1 lượt, trong lúc chạy không upload/sửa được.
 5. Xong thì bấm **Xem báo cáo** ở mục *Lịch sử chạy*.
