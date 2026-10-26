@@ -82,11 +82,11 @@ jobs:
             docker compose pull qc-web && docker compose up -d --no-build --remove-orphans
             docker logout ghcr.io >/dev/null; docker image prune -f >/dev/null"
       - name: Kiểm tra trang web đã chạy
-        # Không có mật khẩu nên server trả 401 là đã sống.
+        # Trang đăng nhập không cần mật khẩu, trả 200 là server đã sống.
         run: |
           for i in $(seq 1 30); do
-            code=$(ssh vps "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/" || true)
-            [ "$code" = 401 ] || [ "$code" = 200 ] && { echo "OK ($code)"; exit 0; }
+            code=$(ssh vps "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/login" || true)
+            [ "$code" = 200 ] && { echo "OK ($code)"; exit 0; }
             sleep 2
           done
           ssh vps "cd '$DEPLOY_PATH' && docker compose ps && docker compose logs --tail 50 qc-web"

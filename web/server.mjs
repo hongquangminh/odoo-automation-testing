@@ -3,7 +3,7 @@
 import 'dotenv/config';
 import { createServer } from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { checkFeature } from '../scripts/check-feature.mjs';
@@ -18,14 +18,23 @@ if (!WEB_PASSWORD) throw new Error('Thiếu biến môi trường WEB_PASSWORD (
 mkdirSync(RUNS, { recursive: true });
 
 // 2 tài khoản: QC (soạn, chạy) và admin (thêm trang Cấu hình). Không đặt ADMIN_PASSWORD thì không ai vào được Cấu hình.
+// Đăng nhập bằng trang /login + cookie phiên (thay Basic auth) để có nút Đăng xuất / đổi tài khoản.
 const sha = (s) => createHash('sha256').update(s).digest();
-const ACCOUNTS = [['qc', sha(`${WEB_USER}:${WEB_PASSWORD}`)], ...(ADMIN_PASSWORD ? [['admin', sha(`${ADMIN_USER}:${ADMIN_PASSWORD}`)]] : [])];
-const roleOf = (req) => {
-  const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
-  if (!m) return null;
-  const got = sha(Buffer.from(m[1], 'base64').toString());
-  return ACCOUNTS.find(([, h]) => timingSafeEqual(got, h))?.[0] ?? null;
+const ACCOUNTS = [['qc', WEB_USER, sha(`${WEB_USER}:${WEB_PASSWORD}`)], ...(ADMIN_PASSWORD ? [['admin', ADMIN_USER, sha(`${ADMIN_USER}:${ADMIN_PASSWORD}`)]] : [])];
+const checkLogin = (user, password) => {
+  const got = sha(`${user}:${password}`);
+  return ACCOUNTS.find(([, , h]) => timingSafeEqual(got, h)) ?? null;
 };
+// shortcut: phiên lưu trong bộ nhớ, server khởi động lại thì phải đăng nhập lại; cần giữ phiên qua deploy thì lưu ra file
+const SESSIONS = new Map(); // token → { role, user, expires }
+const SESSION_MS = 12 * 3600_000;
+const sessionOf = (req) => {
+  const token = /(?:^|;\s*)qc_session=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+  const s = token && SESSIONS.get(token);
+  if (!s || s.expires < Date.now()) return (token && SESSIONS.delete(token), null);
+  return { token, ...s };
+};
+const cookie = (req, token, maxAge) => `qc_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
 
 // Cấu hình kết nối: lưu ở runs/settings.json (ổ dữ liệu của server), mặc định lấy từ .env. Mật khẩu/API key không bao giờ gửi về trình duyệt.
 const SETTINGS = join(RUNS, 'settings.json');
@@ -174,15 +183,35 @@ function startRun(files) {
 const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);
 
 const server = createServer(async (req, res) => {
-  const role = roleOf(req);
-  if (!role) return res.writeHead(401, { 'www-authenticate': 'Basic realm="QC Odoo", charset="UTF-8"' }).end('Cần đăng nhập');
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   const q = (k) => url.searchParams.get(k);
   try {
-    const pages = { '/': 'index.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js' };
+    if (req.method === 'GET' && p === '/login') return sendFile(res, join(ROOT, 'web', 'login.html'));
+    if (req.method === 'POST' && p === '/api/login') {
+      const { user = '', password = '' } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+      const acc = checkLogin(String(user).trim(), String(password));
+      if (!acc) return json(res, { errors: ['Sai tài khoản hoặc mật khẩu'] }, 401);
+      const token = randomBytes(24).toString('base64url');
+      SESSIONS.set(token, { role: acc[0], user: acc[1], expires: Date.now() + SESSION_MS });
+      res.setHeader('set-cookie', cookie(req, token, SESSION_MS / 1000));
+      return json(res, { role: acc[0] });
+    }
+    const session = sessionOf(req);
+    if (req.method === 'POST' && p === '/api/logout') {
+      if (session) SESSIONS.delete(session.token);
+      res.setHeader('set-cookie', cookie(req, '', 0));
+      return json(res, { ok: true });
+    }
+    if (!session) {
+      // trang HTML thì chuyển sang trang đăng nhập, API thì báo 401 để trang tự chuyển
+      if (req.method === 'GET' && !p.startsWith('/api/')) return res.writeHead(302, { location: `/login?next=${encodeURIComponent(req.url)}` }).end();
+      return json(res, { errors: ['Phiên đăng nhập đã hết, hãy đăng nhập lại'] }, 401);
+    }
+    const { role } = session;
+    const pages = { '/': 'index.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) return sendFile(res, join(ROOT, 'web', pages[p]));
-    if (req.method === 'GET' && p === '/api/state') return json(res, { role, aiEnabled: aiReady(aiOf(settings())), running, cases: listCases(), runs: listRuns() });
+    if (req.method === 'GET' && p === '/api/state') return json(res, { role, user: session.user, aiEnabled: aiReady(aiOf(settings())), running, cases: listCases(), runs: listRuns() });
     if (p.startsWith('/api/settings')) {
       if (role !== 'admin') return json(res, { errors: ['Chỉ tài khoản admin được xem và sửa cấu hình'] }, 403);
       if (req.method === 'GET' && p === '/api/settings') return json(res, publicSettings(settings()));
