@@ -23,7 +23,8 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   },
 
   'Bấm nút': async ({ page }, text) => {
-    await page.getByRole('button', { name: text, exact: true }).filter({ visible: true }).first().click();
+    // thanh giai đoạn (CRM: Qualified, Proposition...) là nút dạng radio nên tìm thêm theo role này; nút thường đứng trước nên được ưu tiên
+    await page.getByRole('button', { name: text, exact: true }).or(page.getByRole('radio', { name: text, exact: true })).filter({ visible: true }).first().click();
   },
 
   'Nhập': async ({ page, form }, label, value) => {
@@ -69,7 +70,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 async function fieldInput(page: Page, label: string): Promise<Locator> {
   const labelEl = page.locator('.o_form_view label.o_form_label')
     .filter({ hasText: new RegExp(`^\\s*${escapeRegex(label)}\\s*\\??\\s*$`, 'i') }).first();
-  await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible();
+  await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });
   const id = await labelEl.getAttribute('for');
   // field chỉ đọc không có input: lấy cả ô widget
   const target = page.locator(`[id="${id}"]`);

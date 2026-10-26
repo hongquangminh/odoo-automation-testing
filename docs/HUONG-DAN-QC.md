@@ -25,6 +25,7 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
 
 Ghi chú:
+- **Bấm nút** bấm được cả nút trên màn hình lẫn giai đoạn trên thanh trạng thái (vd CRM: `Qualified`, `Proposition`), và nút chuyển kiểu xem (`List View`). Hộp thoại xác nhận khi Hủy (Sales, Kho) thì bấm tiếp `Ok`.
 - **Nhập** vào ô chọn từ danh sách (Khách hàng, Sản phẩm...): test tự gõ và chọn dòng gợi ý khớp. Giá trị phải là **dữ liệu có sẵn** trong Odoo.
 - **Thêm dòng sản phẩm** dùng được cho đơn bán, đơn mua và phiếu kho (bảng dòng đầu tiên trên màn hình). Ở phiếu kho, số lượng là cột *Demand*.
 - **Sửa dòng** / **Kiểm tra dòng**: tìm dòng có chứa chữ ở bên trái dấu `>`, rồi lấy ô ở cột có tiêu đề bên phải dấu `>`. Vd sửa số lượng thực nhận trên phiếu nhập kho: `Mực in (hộp) > Quantity`.
@@ -117,6 +118,7 @@ kiểm tra thấy chữ "..."
 
 Mở địa chỉ trang web nhóm dev gửi, đăng nhập bằng tài khoản QC.
 
+0. **Chưa biết bắt đầu từ đâu?** Bấm **📚 Chọn bộ test mẫu theo phân hệ** (CRM, Bán hàng, Mua hàng, Kho, Kế toán), bấm **Dùng bộ này** để chép bộ mẫu vào dự án của bạn, rồi tick chạy luôn hoặc bấm **Sửa** để đổi tên khách hàng, sản phẩm cho khớp dữ liệu Odoo của bạn. Bộ mẫu gốc không bị đổi, chép nhiều lần được. Muốn tự thiết kế thì làm tiếp bước 1 hoặc 2 bên dưới. Mỗi phân hệ ghi rõ app và quyền tài khoản test cần có; thiếu quyền thì kịch bản báo không thấy menu/nút.
 1. **Tải file Excel mẫu** → điền kịch bản → **Upload file Excel / Gherkin**. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay kèm dòng lỗi.
 2. Hoặc bấm **Soạn kịch bản Gherkin mới**: gõ vài chữ ở ô *Thêm bước* rồi Enter, hoặc bấm vào bước có sẵn bên phải để chèn; điền chữ trên màn hình Odoo vào giữa dấu `""`. Khi con trỏ nằm trong dấu `""`, khung **Gợi ý từ Odoo** bên phải hiện menu, nút, ô, trạng thái và tên khách hàng/sản phẩm có thật trên Odoo (ô và nút lấy theo form của bước *mở menu* phía trên), bấm vào để điền. Bấm **Kiểm tra cú pháp** trước khi lưu.
    - Kiểm tra cú pháp, lưu và upload Excel đều báo **⚠ cảnh báo** nếu menu/ô/nút/trạng thái không thấy trên Odoo, hoặc giá trị chưa có để chọn. Cảnh báo không chặn lưu: nút/ô nằm trong cửa sổ bật lên (vd khi bấm *Create Invoice*) không có trên form chính nên có thể bị cảnh báo nhầm.

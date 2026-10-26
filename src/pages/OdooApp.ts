@@ -25,7 +25,12 @@ export class OdooApp {
     await this.page.locator('.o_menu_sections').getByRole('button', { name: section, exact: true })
       .or(this.page.locator('.o_menu_sections').getByRole('menuitem', { name: section, exact: true }))
       .first().click();
-    if (item) await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: item }).first().click();
+    if (item) {
+      // đợi màn hình đổi sang menu mới: nếu không, Accounting còn dashboard cũ thì bước kế tiếp bấm nhầm nút của dashboard
+      const before = this.page.url();
+      await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: item }).first().click();
+      await expect(this.page).not.toHaveURL(before).catch(() => {}); // menu trùng màn hình đang mở thì URL không đổi
+    }
     await this.waitReady();
   }
 

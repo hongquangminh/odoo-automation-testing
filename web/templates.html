@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bộ test mẫu</title>
+<style>
+  :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 16px; color: #222; background: #fff; }
+  h1 { color: var(--brand); font-size: 22px; }
+  h2 { font-size: 17px; margin: 28px 0 4px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  button, .btn { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 6px 14px; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .suite { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+  .suite ul { margin: 4px 0; padding-left: 20px; font-size: 14px; }
+  .tag { background: #eee; border-radius: 10px; padding: 0 8px; font-size: 12px; margin-left: 4px; white-space: nowrap; }
+  .need { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 6px 12px; border-radius: 4px; font-size: 13px; }
+  .need.warn { background: #fff6e0; border-color: #e0a800; color: #7a5200; }
+  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
+  #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
+</style>
+</head>
+<body>
+<script src="nav.js"></script>
+<h1>Bộ test mẫu theo phân hệ</h1>
+<p><a href="/">← Về trang kịch bản</a></p>
+<p>Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án của bạn thành file Gherkin, tick chạy ngay hoặc bấm <b>Sửa</b> để đổi tên khách hàng, sản phẩm cho khớp dữ liệu Odoo của bạn. Muốn tự thiết kế thì bấm <a href="editor">Soạn kịch bản Gherkin mới</a> hoặc upload file Excel ở trang kịch bản. Bộ mẫu gốc không bị đổi, dùng lại nhiều lần được (mỗi lần ra 1 bản chép mới).</p>
+<div id="msg" role="status"></div>
+<div id="list">Đang tải…</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const msg = (t, k = 'err') => { const m = $('#msg'); m.className = t ? k : ''; m.textContent = t; };
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.errors || [r.statusText]).join('\n'));
+  return j;
+}
+const use = async (ids) => {
+  const done = [], warn = [];
+  for (const id of ids) {
+    const { path, warnings } = await api(`api/template/use?id=${encodeURIComponent(id)}`, { method: 'POST' });
+    done.push(path); warn.push(...warnings);
+  }
+  return { done, warn };
+};
+api('api/templates').then(({ modules }) => {
+  $('#list').innerHTML = modules.map((m) => `
+    <h2>${esc(m.name)} <button type="button" data-all="${esc(m.id)}">Dùng cả ${m.suites.length} bộ</button></h2>
+    <p class="need">${esc(m.needs)}</p>
+    ${m.warning ? `<p class="need warn">⚠ ${esc(m.warning)}</p>` : ''}
+    ${m.suites.map((s) => `<div class="suite"><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.description)}</span>
+      <ul>${s.scenarios.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      <button type="button" data-use="${esc(s.id)}">Dùng bộ này</button></div>`).join('')}`).join('');
+  $('#list').addEventListener('click', async (e) => {
+    const one = e.target.dataset.use, all = e.target.dataset.all;
+    if (!one && !all) return;
+    const ids = one ? [one] : modules.find((m) => m.id === all).suites.map((s) => s.id);
+    e.target.disabled = true;
+    try {
+      const { done, warn } = await use(ids);
+      msg(`Đã chép vào dự án: ${done.join(', ')}.\nVề trang kịch bản để chạy, hoặc bấm Sửa để đổi dữ liệu.` + (warn.length ? '\n⚠ Có nhãn/dữ liệu chưa thấy trên Odoo của môi trường đang chọn:\n⚠ ' + warn.join('\n⚠ ') : ''), warn.length ? 'warn' : 'info');
+    } catch (err) { msg(err.message); }
+    e.target.disabled = false;
+  });
+}).catch((err) => { $('#list').textContent = ''; msg(err.message); });
+</script>
+</body>
+</html>

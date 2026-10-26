@@ -11,6 +11,7 @@ import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-re
 import { labelHint, labelWarnings, suggest, withScheme } from './odoo-labels.mjs';
 import { exportRuns } from './export.mjs';
 import { Invalid, openStore } from './projects.mjs';
+import { loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
 import { dashboard, histories } from './stats.mjs';
 
@@ -259,7 +260,7 @@ const server = createServer(async (req, res) => {
     const conn = store.conn(env);
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
-    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/editor': 'editor.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
+    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/editor': 'editor.html', '/templates': 'templates.html', '/settings': 'settings.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) {
       // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
       const text = readFileSync(join(ROOT, 'web', pages[p]), 'utf8').replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
@@ -398,6 +399,15 @@ const server = createServer(async (req, res) => {
       if (running) return busy(res);
       const r = await save(path, await readBody(req), conn);
       return json(res, { ...r, path }, r.errors.length ? 400 : 200);
+    }
+    if (req.method === 'GET' && p === '/api/templates') return json(res, { modules: loadTemplates(ROOT) });
+    if (req.method === 'POST' && p === '/api/template/use') {
+      if (!project) return noProject();
+      const t = pickTemplate(ROOT, q('id'), project.id, (f) => existsSync(join(ROOT, f)));
+      if (!t) return json(res, { errors: ['Không có bộ mẫu này'] }, 404);
+      if (running) return busy(res);
+      const r = await save(t.path, t.text, conn);
+      return json(res, { ...r, path: t.path }, r.errors.length ? 400 : 200);
     }
     if (req.method === 'POST' && p === '/api/save') {
       const path = qc(q('path'));
