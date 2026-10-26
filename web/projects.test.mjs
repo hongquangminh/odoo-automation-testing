@@ -63,6 +63,10 @@ test('dự án, môi trường, phân quyền', () => {
   assert.throws(() => store.saveEnv(id, { name: 'Dev', url: 'x', user: 'u' }), /mật khẩu/);
   const e = store.project(id).envs[0];
   store.saveEnv(id, { id: e.id, name: 'UAT', url: 'uat2.vn', user: 'u' }); // để trống = giữ mật khẩu
+  assert.deepEqual(e.data, {}); // dữ liệu bộ mẫu: ô trống bị bỏ, chữ có dấu " bị từ chối
+  assert.throws(() => store.saveEnv(id, { id: e.id, name: 'UAT', url: 'x', user: 'u', data: { a: 'b"c' } }), /dấu/);
+  store.saveEnv(id, { id: e.id, name: 'UAT', url: 'uat2.vn', user: 'u', data: { a: ' ACME ', b: '  ' } });
+  assert.deepEqual(e.data, { a: 'ACME' });
   assert.deepEqual(store.conn(e), { odooUrl: 'uat2.vn', odooDb: '', odooUser: 'u', ...kv('odooPassword', ENVPW) });
   // QC chỉ thấy dự án được giao, admin thấy hết
   assert.deepEqual(store.visible('qc', 'qc').map((x) => x.id), ['default']);

@@ -26,7 +26,7 @@
 <script src="nav.js"></script>
 <h1>Bộ test mẫu theo phân hệ</h1>
 <p><a href="/">← Về trang kịch bản</a></p>
-<p>Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án của bạn thành file Gherkin, tick chạy ngay hoặc bấm <b>Sửa</b> để đổi tên khách hàng, sản phẩm cho khớp dữ liệu Odoo của bạn. Muốn tự thiết kế thì bấm <a href="editor">Soạn kịch bản Gherkin mới</a> hoặc upload file Excel ở trang kịch bản. Bộ mẫu gốc không bị đổi, dùng lại nhiều lần được (mỗi lần ra 1 bản chép mới).</p>
+<p>Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án của bạn thành file Gherkin, tick chạy ngay hoặc bấm <b>Sửa</b> để chỉnh thêm. Tên khách hàng, nhà cung cấp, sản phẩm tự đổi theo môi trường đang chọn nếu admin đã điền ở <a href="settings#env">⚙ Cấu hình dự án → Môi trường → Dữ liệu cho bộ test mẫu</a>; chưa điền thì giữ dữ liệu demo. Muốn tự thiết kế thì bấm <a href="editor">Soạn kịch bản Gherkin mới</a> hoặc upload file Excel ở trang kịch bản. Bộ mẫu gốc không bị đổi, dùng lại nhiều lần được (mỗi lần ra 1 bản chép mới).</p>
 <div id="msg" role="status"></div>
 <div id="list">Đang tải…</div>
 <script>
@@ -42,8 +42,8 @@ async function api(url, opts) {
 const use = async (ids) => {
   const done = [], warn = [];
   for (const id of ids) {
-    const { path, warnings } = await api(`api/template/use?id=${encodeURIComponent(id)}`, { method: 'POST' });
-    done.push(path); warn.push(...warnings);
+    const { path, warnings, replaced } = await api(`api/template/use?id=${encodeURIComponent(id)}`, { method: 'POST' });
+    done.push(path + (replaced ? ` (đã đổi ${replaced} chỗ theo dữ liệu môi trường)` : '')); warn.push(...warnings);
   }
   return { done, warn };
 };

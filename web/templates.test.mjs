@@ -27,3 +27,22 @@ test('chép bộ mẫu: tên đích không đè file đã có, id lạ bị từ
   assert.equal(pickTemplate(ROOT, '../package', 'p1', () => false), null);
   assert.ok(!existsSync(join(ROOT, 'features/p2')));
 });
+
+test('dữ liệu môi trường thay đúng tên demo trong chuỗi "...", kể cả vế trước " > ", và bỏ qua phần còn lại', () => {
+  const { data } = JSON.parse(readFileSync(join(ROOT, 'templates/manifest.json'), 'utf8'));
+  const [kh, , , , , , , , sp] = data.map((d) => d.demo);
+  const r = pickTemplate(ROOT, 'ban-hang/bao-gia', 'p1', () => false, { [kh]: 'ACME', [sp]: 'Bút bi' });
+  assert.ok(r.replaced > 0 && !r.text.includes(`"${kh}"`) && !r.text.includes(`"${sp}`));
+  assert.match(r.text, /nhập "Customer" là "ACME"/);
+  assert.match(r.text, /"Bút bi > Quantity"/);
+  assert.deepEqual(checkFeature(r.text, 'x'), []);
+  const same = pickTemplate(ROOT, 'ban-hang/bao-gia', 'p1', () => false, {});
+  assert.equal(same.replaced, 0);
+  assert.equal(same.text, readFileSync(join(ROOT, 'templates/ban-hang/bao-gia.feature'), 'utf8'));
+});
+
+test('mọi dữ liệu demo trong manifest xuất hiện trong ít nhất 1 bộ mẫu (không khai báo thừa)', () => {
+  const { data } = JSON.parse(readFileSync(join(ROOT, 'templates/manifest.json'), 'utf8'));
+  const all = loadTemplates(ROOT).flatMap((m) => m.suites).map((s) => readFileSync(join(ROOT, 'templates', `${s.id}.feature`), 'utf8')).join('\n');
+  for (const d of data) assert.ok(all.includes(`"${d.demo}`), d.demo);
+});

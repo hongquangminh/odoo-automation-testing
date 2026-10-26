@@ -1,4 +1,71 @@
 {
+  "data": [
+    {
+      "group": "Khách hàng",
+      "label": "Khách hàng 1",
+      "demo": "Công ty TNHH Demo An Phát"
+    },
+    {
+      "group": "Khách hàng",
+      "label": "Khách hàng 2",
+      "demo": "Công ty CP Demo Bình Minh"
+    },
+    {
+      "group": "Khách hàng",
+      "label": "Khách hàng 3",
+      "demo": "Công ty CP Demo Thịnh Vượng"
+    },
+    {
+      "group": "Khách hàng",
+      "label": "Khách hàng 4",
+      "demo": "Công ty TNHH Demo Hoàng Long"
+    },
+    {
+      "group": "Nhà cung cấp",
+      "label": "Nhà cung cấp 1",
+      "demo": "Nhà cung cấp Demo HN"
+    },
+    {
+      "group": "Nhà cung cấp",
+      "label": "Nhà cung cấp 2",
+      "demo": "Công ty TNHH Vật tư Demo An Phát"
+    },
+    {
+      "group": "Nhà cung cấp",
+      "label": "Nhà cung cấp 3",
+      "demo": "Công ty CP Thiết bị Demo Sao Mai"
+    },
+    {
+      "group": "Nhà cung cấp",
+      "label": "Nhà cung cấp 4",
+      "demo": "Công ty TNHH Demo Thiết Bị Việt"
+    },
+    {
+      "group": "Sản phẩm",
+      "label": "Sản phẩm 1",
+      "demo": "Mực in (hộp)"
+    },
+    {
+      "group": "Sản phẩm",
+      "label": "Sản phẩm 2",
+      "demo": "Máy in laser A4"
+    },
+    {
+      "group": "Sản phẩm",
+      "label": "Sản phẩm 3",
+      "demo": "Màn hình 24 inch"
+    },
+    {
+      "group": "Sản phẩm",
+      "label": "Sản phẩm 4",
+      "demo": "Dịch vụ tư vấn triển khai"
+    },
+    {
+      "group": "Sản phẩm",
+      "label": "Sản phẩm 5",
+      "demo": "Dịch vụ bảo trì hằng tháng"
+    }
+  ],
   "modules": [
     {
       "id": "crm",
