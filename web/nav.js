@@ -37,6 +37,7 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
     sel.style.width = 'auto'; // trang cấu hình đặt select rộng 100%
     sel.innerHTML = list.length ? opt(list, cur) : `<option value="">${empty}</option>`;
     list.forEach((x, i) => { sel.options[i].textContent = x.name; });
+    if (list.length < 2) { sel.disabled = true; sel.title = list.length ? 'Chỉ có 1 lựa chọn, nhờ admin thêm nếu cần' : ''; }
     return sel;
   };
   fill('#navProject', st.projects, st.project?.id, '(chưa được giao dự án)').onchange = (e) => window.qcSelectProject(e.target.value);
