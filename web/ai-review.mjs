@@ -57,11 +57,21 @@ async function openaiFetch(ai, path, body) {
   const r = await fetch(baseOf(ai) + path, {
     method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(180_000),
     headers: { 'content-type': 'application/json', ...(ai.apiKey && { authorization: `Bearer ${ai.apiKey}` }) },
-    body: body && JSON.stringify(body),
+    body: body && JSON.stringify({ ...body, stream: false }), // một số gateway mặc định trả SSE nếu không nói rõ
   });
-  const d = await r.json().catch(() => ({}));
+  const text = await r.text();
+  let d;
+  try { d = JSON.parse(text); } catch { d = sseToJson(text); }
   if (!r.ok) throw Object.assign(new Error(d.error?.message || d[0]?.error?.message || `HTTP ${r.status}`), { status: r.status });
   return d;
+}
+
+/** Gateway vẫn trả SSE ("data: {...}") dù đã yêu cầu stream:false: ghép các đoạn delta lại thành 1 trả lời */
+function sseToJson(text) {
+  const parts = [...text.matchAll(/^data: (\{.*\})\s*$/gm)].map((m) => { try { return JSON.parse(m[1]); } catch { return null; } }).filter(Boolean);
+  if (!parts.length) return {};
+  const err = parts.find((p) => p.error);
+  return err || { choices: [{ message: { content: parts.map((p) => p.choices?.[0]?.delta?.content ?? '').join('') } }] };
 }
 
 /** Kiểm tra kết nối bằng cách lấy danh sách model */
