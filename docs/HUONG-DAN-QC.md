@@ -19,6 +19,7 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Thêm dòng sản phẩm** | Tên sản phẩm | Số lượng | `Dịch vụ tư vấn triển khai` / `3` |
 | **Sửa dòng** | `chữ trên dòng > tên cột` | Giá trị mới | `Mực in (hộp) > Quantity` / `6` |
 | **Lưu** | | | |
+| **Quay lại** | | | (quay về màn hình trước, vd từ phiếu nhận hàng về đơn mua) |
 | **Kiểm tra trạng thái** | | Trạng thái đang sáng trên thanh trạng thái | `Sales Order` |
 | **Kiểm tra trường** | Nhãn ô | Giá trị mong đợi | `Customer` / `Công ty TNHH Demo An Phát` |
 | **Kiểm tra dòng** | `chữ trên dòng > tên cột` | Giá trị mong đợi | `Mực in (hộp) > Quantity` / `5` |
