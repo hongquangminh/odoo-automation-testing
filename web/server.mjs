@@ -164,6 +164,13 @@ function withResults(meta) {
   }
 }
 
+/** Không có result.json = lỗi trước khi chạy test (cấu hình, chuyển Excel...): lấy dòng lỗi cuối trong log để QC biết lý do */
+function logReason(log) {
+  let lines = [];
+  try { lines = readFileSync(log, 'utf8').split('\n').map((l) => l.trim()).filter((l) => /error|lỗi|thiếu/i.test(l) && !l.startsWith('at ')); } catch {}
+  return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
+}
+
 function startRun(files, tag) {
   const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const dir = join(RUNS, id);
@@ -190,7 +197,8 @@ function startRun(files, tag) {
   child.stderr.pipe(log, { end: false });
   child.on('close', (code) => {
     log.end();
-    writeMeta(id, withResults({ ...meta, status: code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() }));
+    const done = withResults({ ...meta, status: code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
+    writeMeta(id, done.tests ? done : { ...done, note: logReason(join(dir, 'log.txt')) });
     running = null;
   });
   return id;
@@ -314,6 +322,8 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST' && p === '/api/run') {
       if (running) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
+      const s = settings();
+      if (!s.odooUrl || !s.odooUser || !s.odooPassword) return json(res, { errors: ['Chưa có kết nối Odoo: admin vào trang ⚙ Cấu hình kết nối, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu'] }, 400);
       const tag = q('tag');
       const files = tag ? listCases().filter((c) => c.tags.includes(tag)).map((c) => c.path)
         : url.searchParams.getAll('file').map(qcPath).filter((f) => f && existsSync(join(ROOT, f)));
