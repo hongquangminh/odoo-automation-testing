@@ -30,7 +30,10 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Nhập': async ({ page, form }, label, value) => {
     const input = await fieldInput(page, label);
     // many2one (cả biến thể avatar như Customer trên đơn bán): chọn gợi ý khớp trong danh sách thả xuống, không chỉ gõ chữ
-    if (await input.evaluate((el) => el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]'))) return form.pickAutocomplete(input, value, true);
+    if (await input.evaluate((el) => el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]'))) {
+      const clears = await input.evaluate((el) => !!el.closest('[name="purchase_vendor_bill_id"]'));
+      return form.pickAutocomplete(input, value, !clears, clears);
+    }
     // field ngày (Bill Date...) là ô bao quanh một <input>
     const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();
     await field.fill(value);

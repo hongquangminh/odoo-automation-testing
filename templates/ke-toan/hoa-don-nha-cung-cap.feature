@@ -23,3 +23,11 @@ Tính năng: Hóa đơn nhà cung cấp (Vendor Bills)
     Và lưu
     Khi bấm nút "Confirm"
     Thì kiểm tra trạng thái là "Posted"
+
+  Kịch bản: Tạo hóa đơn nhà cung cấp từ đơn mua hàng
+    Biết mở menu "Accounting > Vendors > Bills"
+    Khi bấm nút "New"
+    Và nhập "Auto-Complete" là "P000"
+    Và nhập "Bill Date" là "01/15/2026"
+    Và lưu
+    Thì kiểm tra trạng thái là "Draft"
