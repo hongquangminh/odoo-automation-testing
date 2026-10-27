@@ -158,6 +158,18 @@
           "description": "Tạo nháp, xác nhận, hoàn thành, hủy."
         }
       ]
+    },
+    {
+      "id": "diem-ban-hang",
+      "name": "Điểm bán hàng (Point of Sale)",
+      "needs": "Cần app Point of Sale, tài khoản test có quyền Point of Sale mức User và ít nhất 1 cửa hàng POS (mẫu dùng \"Cửa Hàng POS\", bấm Sửa để đổi sang tên cửa hàng của bạn). Bộ mẫu chỉ kiểm tra các màn hình quản lý (bảng điều khiển, phiên, thanh toán); màn hình bán hàng tại quầy (Open Register) chưa tự động hóa được.",
+      "suites": [
+        {
+          "file": "man-hinh-pos",
+          "name": "Màn hình quản lý POS",
+          "description": "Bảng điều khiển có cửa hàng, danh sách phiên, danh sách thanh toán."
+        }
+      ]
     }
   ]
 }
