@@ -133,7 +133,7 @@
     {
       "id": "ke-toan",
       "name": "Kế toán (Accounting)",
-      "needs": "Cần app Accounting, tài khoản test có quyền Billing/Accountant. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"; sản phẩm dịch vụ \"Dịch vụ tư vấn triển khai\", \"Dịch vụ bảo trì hằng tháng\". Ngày hóa đơn nhập theo định dạng giao diện tiếng Anh: tháng/ngày/năm (vd 01/15/2026). Nút Create Bill trên đơn mua cần quyền Billing nên chưa có mẫu tạo hóa đơn từ đơn mua.",
+      "needs": "Cần app Accounting, tài khoản test có quyền Billing/Accountant. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"; sản phẩm dịch vụ \"Dịch vụ tư vấn triển khai\", \"Dịch vụ bảo trì hằng tháng\". Ngày hóa đơn nhập theo định dạng giao diện tiếng Anh: tháng/ngày/năm (vd 01/15/2026). Odoo 19 không còn nút Create Bill trên đơn mua: hóa đơn từ đơn mua được tạo bằng ô Auto-Complete trên màn hình hóa đơn (mẫu chọn đơn mua đầu tiên trong danh sách, cần có sẵn đơn mua chưa lập hóa đơn).",
       "suites": [
         {
           "file": "hoa-don-khach-hang",
@@ -143,7 +143,19 @@
         {
           "file": "hoa-don-nha-cung-cap",
           "name": "Hóa đơn nhà cung cấp",
-          "description": "Tạo nháp, nhập giá, xác nhận (ghi sổ)."
+          "description": "Tạo nháp, nhập giá, xác nhận (ghi sổ), tạo từ đơn mua (Auto-Complete)."
+        }
+      ]
+    },
+    {
+      "id": "san-xuat",
+      "name": "Sản xuất (Manufacturing)",
+      "needs": "Cần app Manufacturing, tài khoản test có quyền Manufacturing mức User. Lệnh sản xuất tạo không cần định mức (BoM), nên mẫu không cần dữ liệu BoM. Dữ liệu mẫu dùng: sản phẩm \"Máy in laser A4\", \"Mực in (hộp)\".",
+      "suites": [
+        {
+          "file": "lenh-san-xuat",
+          "name": "Lệnh sản xuất",
+          "description": "Tạo nháp, xác nhận, hoàn thành, hủy."
         }
       ]
     }
