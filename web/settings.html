@@ -107,17 +107,9 @@
       <button type="button" id="addSch">+ Thêm lịch</button></div>
     <div class="cards" id="schedules"></div>
     <h2 style="margin-top:28px">Gửi kết quả tới đâu</h2>
-    <p class="muted">Dùng chung cho mọi lịch của dự án này. Điền Telegram và/hoặc webhook (Slack, Discord, Teams...). Bấm Lưu rồi Gửi thử.</p>
-    <form id="fn" class="card" style="max-width:560px">
-      <h3>Telegram</h3>
-      <p class="muted">Tạo bot với @BotFather để lấy token, thêm bot vào nhóm QC, rồi lấy Chat ID của nhóm (số, nhóm thường bắt đầu bằng dấu -).</p>
-      <div class="grid2">
-        <div><label for="nToken">Bot token <span class="muted" id="tokHint"></span></label><input id="nToken" type="password" autocomplete="off"></div>
-        <div><label for="nChat">Chat ID</label><input id="nChat" autocomplete="off" placeholder="-1001234567890"></div>
-      </div>
-      <h3 style="margin-top:16px">Webhook</h3>
-      <label for="nHook">Địa chỉ webhook <span class="muted" id="hookHint"></span></label><input id="nHook" type="password" autocomplete="off" placeholder="https://hooks.slack.com/services/...">
-      <label><input type="checkbox" id="nClear"> Xoá webhook đã lưu</label>
+    <p class="muted">Dùng chung cho mọi lịch của dự án này. Mở kênh muốn dùng và điền thông tin (có thể dùng nhiều kênh cùng lúc). Bấm Lưu rồi Gửi thử.</p>
+    <form id="fn" style="max-width:640px">
+      <div id="channels"></div>
       <div class="acts"><button type="submit">Lưu nơi nhận</button><button type="button" class="alt" id="testNotify">Gửi thử</button><span class="badge" id="notifyStatus" hidden></span></div>
     </form>
   </section>
@@ -258,11 +250,16 @@ function renderSchedules() {
   $('#schedules').innerHTML = cards.join('') || `<div class="empty" style="grid-column:1/-1">${view.envs.length ? 'Chưa có lịch nào. Bấm "+ Thêm lịch", ví dụ chạy toàn bộ lúc 02:00 mỗi đêm.' : 'Cần thêm môi trường ở tab Môi trường trước.'}</div>`;
   $('#schedules').querySelector('input')?.focus();
 }
+const chanOn = (c) => c.fields.every((f) => f.optional || view.notify.values[f.key]);
 function renderNotify() {
-  const n = view.notify;
-  $('#nChat').value = n.telegramChat; $('#nToken').value = ''; $('#nHook').value = ''; $('#nClear').checked = false;
-  $('#tokHint').textContent = n.hasToken ? '(đã lưu, để trống nếu không đổi)' : '';
-  $('#hookHint').textContent = n.hasWebhook ? '(đã lưu, để trống nếu không đổi)' : '';
+  const v = view.notify.values;
+  $('#channels').innerHTML = view.channels.map((c) => `<details class="card" data-chan="${c.id}" style="margin-bottom:8px" ${chanOn(c) ? 'open' : ''}>
+    <summary>${esc(c.name)} ${chanOn(c) ? badge('ok', 'Đã cấu hình') : ''}</summary>
+    <p class="muted">${esc(c.help)}</p>
+    <div class="grid2">${c.fields.map((f) => `<div><label for="n_${f.key}">${esc(f.label)}${f.optional ? ' <span class="muted">(không bắt buộc)</span>' : ''}${f.secret && v[f.key] ? ' <span class="muted">(đã lưu, để trống nếu không đổi)</span>' : ''}</label>
+      <input id="n_${f.key}" data-key="${f.key}" ${f.secret ? 'type="password"' : ''} autocomplete="off" placeholder="${esc(f.placeholder)}" value="${f.secret ? '' : esc(v[f.key])}"></div>`).join('')}</div>
+    <label style="font-weight:normal"><input type="checkbox" data-clear="${c.id}"> Xoá cấu hình kênh này</label>
+  </details>`).join('');
 }
 
 function show(v) {
@@ -387,7 +384,7 @@ $('#schedules').onsubmit = async (e) => {
   editingSch = undefined;
   apply(`Đã lưu lịch ${body.name}.`)(r);
 };
-const notifyBody = () => ({ telegramToken: $('#nToken').value, telegramChat: $('#nChat').value, webhookUrl: $('#nHook').value, clearWebhook: $('#nClear').checked, baseUrl: location.origin });
+const notifyBody = () => ({ ...Object.fromEntries([...document.querySelectorAll('#channels [data-key]')].map((i) => [i.dataset.key, i.value])), clear: [...document.querySelectorAll('#channels [data-clear]:checked')].map((i) => i.dataset.clear), baseUrl: location.origin });
 $('#fn').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu nơi nhận kết quả. Bấm "Gửi thử" để kiểm tra.')(await post('api/admin/notify', notifyBody())); };
 $('#testNotify').onclick = async () => {
   const b = $('#notifyStatus'); b.hidden = false; b.className = 'badge'; b.textContent = 'Đang gửi…';

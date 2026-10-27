@@ -13,7 +13,7 @@ import { exportRuns } from './export.mjs';
 import { Invalid, openStore } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
-import { dueSlot, runMessage, sendNotify } from './schedule.mjs';
+import { CHANNEL_INFO, dueSlot, runMessage, sendNotify } from './schedule.mjs';
 import { dashboard, histories } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -60,7 +60,7 @@ const adminView = (p) => ({
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
   envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password) })),
   schedules: p.schedules ?? [], tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
-  notify: { telegramChat: p.notify?.telegramChat ?? '', hasToken: !!store.unseal(p.notify?.telegramToken), hasWebhook: !!store.unseal(p.notify?.webhookUrl), baseUrl: p.notify?.baseUrl ?? '' },
+  channels: CHANNEL_INFO, notify: { baseUrl: p.notify?.baseUrl ?? '', values: Object.fromEntries(CHANNEL_INFO.flatMap((c) => c.fields.map((f) => [f.key, f.secret ? !!store.unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? '']))) }, // ô bí mật chỉ báo đã có hay chưa
   users: Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, assigned: u.projects.includes(p.id) })),
 });
 

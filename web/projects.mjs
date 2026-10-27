@@ -3,7 +3,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CHANNELS } from './schedule.mjs';
 
+const FIELDS = Object.values(CHANNELS).flatMap((c) => c.fields);
 export const DEFAULT_PROJECT = 'default';
 /** Lỗi do người dùng nhập sai: trả 400 kèm thông báo, không phải lỗi server */
 export class Invalid extends Error {}
@@ -166,22 +168,28 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
     deleteSchedule(pid, id) { const p = must(pid); p.schedules = (p.schedules ?? []).filter((s) => s.id !== id); save(); },
     /** Ghi kết quả lần chạy theo lịch gần nhất (lastKey = ngày VN đã xử lý, để mỗi ngày chỉ chạy 1 lần) */
     markSchedule(pid, id, patch) { const s = project(pid)?.schedules?.find((x) => x.id === id); if (s) { Object.assign(s, patch); save(); } },
-    /** Nơi gửi kết quả: Telegram (bot token + chat id) và/hoặc webhook (Slack, Discord, Teams...). Token/URL để trống = giữ nguyên */
+    /** Nơi gửi kết quả (các kênh trong CHANNELS). Ô bí mật để trống = giữ nguyên; `clear` = danh sách kênh cần xoá cấu hình */
     saveNotify(pid, b) {
       const p = must(pid);
       const o = p.notify ?? {};
-      const chat = trim(b.telegramChat);
-      need(!/^https?:\/\//.test(chat), 'Chat ID chỉ gồm số (vd -1001234567890), không phải đường dẫn');
-      need(!trim(b.webhookUrl) || /^https:\/\//.test(trim(b.webhookUrl)), 'Địa chỉ webhook phải bắt đầu bằng https://');
-      p.notify = {
-        telegramChat: chat,
-        telegramToken: chat ? (trim(b.telegramToken) ? seal(trim(b.telegramToken)) : o.telegramToken ?? '') : '',
-        webhookUrl: b.clearWebhook ? '' : trim(b.webhookUrl) ? seal(trim(b.webhookUrl)) : o.webhookUrl ?? '',
-        baseUrl: trim(b.baseUrl).replace(/\/$/, ''),
-      };
+      const next = { baseUrl: trim(b.baseUrl).replace(/\/$/, '') };
+      for (const [id, c] of Object.entries(CHANNELS)) {
+        const cleared = (b.clear ?? []).includes(id);
+        for (const f of c.fields) {
+          const v = trim(b[f.key]);
+          need(!v || !f.https || /^https:\/\//.test(v), `${c.name}: ${f.label} phải bắt đầu bằng https://`);
+          next[f.key] = cleared ? '' : f.secret ? (v ? seal(v) : o[f.key] ?? '') : v;
+        }
+        // điền dở dang (có ô này thiếu ô kia) thì báo, để không tưởng đã bật mà thực ra không gửi được
+        const need_ = c.fields.filter((f) => !f.optional), got = need_.filter((f) => (f.secret ? unseal(next[f.key]) : next[f.key]));
+        need(!got.length || got.length === need_.length, `${c.name}: còn thiếu ${need_.filter((f) => !got.includes(f)).map((f) => f.label).join(', ')}. Điền đủ hoặc tick xoá cấu hình kênh này`);
+      }
+      p.notify = next;
       save();
     },
-    notifyConf: (p) => ({ telegramChat: p.notify?.telegramChat ?? '', telegramToken: unseal(p.notify?.telegramToken), webhookUrl: unseal(p.notify?.webhookUrl), baseUrl: p.notify?.baseUrl ?? '' }),
+    /** Cấu hình gửi tin đã giải mã (chỉ dùng trong server, không gửi về trình duyệt) */
+    notifyConf: (p) => ({ baseUrl: p.notify?.baseUrl ?? '', ...Object.fromEntries(FIELDS.map((f) => [f.key, f.secret ? unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? ''])) }),
+
     /** Tài khoản QC được vào dự án: chỉ đúng danh sách `users` */
     setProjectUsers(pid, users) {
       must(pid);
