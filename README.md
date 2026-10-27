@@ -35,6 +35,8 @@ QC mở trình duyệt để chọn bộ test mẫu theo phân hệ (`templates/
 
 👉 Triển khai: **[docs/TRIEN-KHAI-WEB.md](docs/TRIEN-KHAI-WEB.md)**.
 
+👉 Hướng dẫn sử dụng có ảnh (đăng nhập, bộ mẫu, viết kịch bản, chạy, đọc kết quả, cấu hình cho admin): mục **Hướng dẫn** trên chính trang web, nguồn ở [docs/huong-dan/index.html](docs/huong-dan/index.html).
+
 ## 2. Chạy test
 
 | Lệnh | Mục đích |

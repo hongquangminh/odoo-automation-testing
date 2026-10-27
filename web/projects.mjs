@@ -146,7 +146,42 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       e ? Object.assign(e, next) : p.envs.push(next);
       save();
     },
-    deleteEnv(pid, id) { const p = must(pid); p.envs = p.envs.filter((e) => e.id !== id); save(); },
+    deleteEnv(pid, id) { const p = must(pid); p.envs = p.envs.filter((e) => e.id !== id); p.schedules = (p.schedules ?? []).filter((s) => s.envId !== id); save(); },
+
+    /** Lịch chạy test tự động: chạy `tag` (trống = mọi kịch bản) trên môi trường `envId` lúc `time` (giờ VN) vào các thứ `days` (0 = Chủ nhật) */
+    saveSchedule(pid, b) {
+      const p = must(pid);
+      need(trim(b.name), 'Nhập tên lịch');
+      need(p.envs.some((e) => e.id === b.envId), 'Chọn môi trường để chạy');
+      need(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time), 'Giờ chạy không hợp lệ (vd 02:00)');
+      const days = [...new Set(b.days ?? [])].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+      need(days.length, 'Chọn ít nhất 1 ngày trong tuần');
+      p.schedules ??= [];
+      const old = p.schedules.find((s) => s.id === b.id);
+      const next = { id: old?.id ?? newId('s'), name: trim(b.name), envId: b.envId, tag: trim(b.tag), time: b.time, days, enabled: b.enabled !== false, onlyFail: !!b.onlyFail, lastKey: old?.lastKey, last: old?.last };
+      if (old && (old.time !== next.time || old.days.join() !== next.days.join())) next.lastKey = undefined; // đổi giờ thì cho chạy lại trong ngày
+      old ? Object.assign(old, next) : p.schedules.push(next);
+      save();
+    },
+    deleteSchedule(pid, id) { const p = must(pid); p.schedules = (p.schedules ?? []).filter((s) => s.id !== id); save(); },
+    /** Ghi kết quả lần chạy theo lịch gần nhất (lastKey = ngày VN đã xử lý, để mỗi ngày chỉ chạy 1 lần) */
+    markSchedule(pid, id, patch) { const s = project(pid)?.schedules?.find((x) => x.id === id); if (s) { Object.assign(s, patch); save(); } },
+    /** Nơi gửi kết quả: Telegram (bot token + chat id) và/hoặc webhook (Slack, Discord, Teams...). Token/URL để trống = giữ nguyên */
+    saveNotify(pid, b) {
+      const p = must(pid);
+      const o = p.notify ?? {};
+      const chat = trim(b.telegramChat);
+      need(!/^https?:\/\//.test(chat), 'Chat ID chỉ gồm số (vd -1001234567890), không phải đường dẫn');
+      need(!trim(b.webhookUrl) || /^https:\/\//.test(trim(b.webhookUrl)), 'Địa chỉ webhook phải bắt đầu bằng https://');
+      p.notify = {
+        telegramChat: chat,
+        telegramToken: chat ? (trim(b.telegramToken) ? seal(trim(b.telegramToken)) : o.telegramToken ?? '') : '',
+        webhookUrl: b.clearWebhook ? '' : trim(b.webhookUrl) ? seal(trim(b.webhookUrl)) : o.webhookUrl ?? '',
+        baseUrl: trim(b.baseUrl).replace(/\/$/, ''),
+      };
+      save();
+    },
+    notifyConf: (p) => ({ telegramChat: p.notify?.telegramChat ?? '', telegramToken: unseal(p.notify?.telegramToken), webhookUrl: unseal(p.notify?.webhookUrl), baseUrl: p.notify?.baseUrl ?? '' }),
     /** Tài khoản QC được vào dự án: chỉ đúng danh sách `users` */
     setProjectUsers(pid, users) {
       must(pid);
