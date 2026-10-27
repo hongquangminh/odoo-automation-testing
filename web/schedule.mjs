@@ -55,29 +55,6 @@ export const CHANNELS = {
       if (r?.ok === false) throw new Error(r.description || 'Zalo từ chối');
     },
   },
-  whatsapp: {
-    name: 'WhatsApp', help: 'Dùng WhatsApp Cloud API (Meta). Gửi tin thường chỉ được khi người nhận đã nhắn tới số này trong 24 giờ; tin gửi tự động hằng đêm cần điền tên template đã được Meta duyệt (template có 1 biến {{1}} trong phần nội dung).',
-    fields: [
-      { key: 'waToken', label: 'Access token', secret: true }, { key: 'waPhoneId', label: 'Phone number ID' },
-      { key: 'waTo', label: 'Số nhận (có mã nước, không dấu +)', placeholder: '84901234567' },
-      { key: 'waTemplate', label: 'Tên template', optional: true }, { key: 'waLang', label: 'Ngôn ngữ template', optional: true, placeholder: 'vi' },
-    ],
-    send: (c, text) => post(`https://graph.facebook.com/v21.0/${encodeURIComponent(c.waPhoneId)}/messages`, {
-      messaging_product: 'whatsapp', to: c.waTo.replace(/\D/g, ''),
-      ...(c.waTemplate
-        // tham số template không được có xuống dòng
-        ? { type: 'template', template: { name: c.waTemplate, language: { code: c.waLang || 'vi' }, components: [{ type: 'body', parameters: [{ type: 'text', text: text.replace(/\s*\n\s*/g, ' | ') }] }] } }
-        : { type: 'text', text: { body: text } }),
-    }, { authorization: `Bearer ${c.waToken}` }),
-  },
-  viber: {
-    name: 'Viber', help: 'Cần Viber bot/tài khoản doanh nghiệp (token từ Viber Admin Panel). Người nhận phải đã đăng ký (subscribe) bot; điền User ID của họ.',
-    fields: [{ key: 'viberToken', label: 'Auth token', secret: true }, { key: 'viberTo', label: 'User ID người nhận' }, { key: 'viberName', label: 'Tên hiển thị của bot', optional: true, placeholder: 'QC web' }],
-    send: async (c, text) => {
-      const r = await post('https://chatapi.viber.com/pa/send_message', { receiver: c.viberTo, min_api_version: 1, sender: { name: (c.viberName || 'QC web').slice(0, 28) }, type: 'text', text }, { 'x-viber-auth-token': c.viberToken });
-      if (r?.status) throw new Error(r.status_message || `Viber lỗi ${r.status}`); // Viber trả HTTP 200 kể cả khi lỗi, status 0 = ok
-    },
-  },
   teams: {
     name: 'Microsoft Teams', help: 'Trong kênh Teams: ⋯ → Workflows → "Post to a channel when a webhook request is received", chép địa chỉ HTTP POST URL vào đây.',
     fields: [{ key: 'teamsUrl', label: 'Địa chỉ webhook (Workflows)', secret: true, https: true }],
