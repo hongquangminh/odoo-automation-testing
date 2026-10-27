@@ -60,6 +60,7 @@
     <button type="button" role="tab" id="tab-project" aria-controls="p-project" data-tab="project">Dự án</button>
     <button type="button" role="tab" id="tab-env" aria-controls="p-env" data-tab="env">Môi trường <span class="badge" id="envCount"></span></button>
     <button type="button" role="tab" id="tab-users" aria-controls="p-users" data-tab="users">Tài khoản QC</button>
+    <button type="button" role="tab" id="tab-schedule" aria-controls="p-schedule" data-tab="schedule">Lịch chạy <span class="badge" id="schCount"></span></button>
     <button type="button" role="tab" id="tab-ai" aria-controls="p-ai" data-tab="ai">AI kiểm tra</button>
   </div>
 
@@ -98,6 +99,26 @@
         <div><label for="uPass">Mật khẩu <span class="muted">(tối thiểu 8 ký tự)</span></label><input id="uPass" type="password" autocomplete="new-password"></div>
       </div>
       <div class="acts"><button type="submit">Lưu tài khoản</button><span class="muted">Nhập tên đã có để đổi mật khẩu.</span></div>
+    </form>
+  </section>
+
+  <section class="panel wide" id="p-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
+    <div class="bar"><div><h2>Lịch chạy test tự động</h2><span class="muted">Đến giờ hệ thống tự chạy test và gửi kết quả. Giờ Việt Nam. Nếu đang có lần chạy khác thì đợi chạy xong (tối đa 3 giờ).</span></div>
+      <button type="button" id="addSch">+ Thêm lịch</button></div>
+    <div class="cards" id="schedules"></div>
+    <h2 style="margin-top:28px">Gửi kết quả tới đâu</h2>
+    <p class="muted">Dùng chung cho mọi lịch của dự án này. Điền Telegram và/hoặc webhook (Slack, Discord, Teams...). Bấm Lưu rồi Gửi thử.</p>
+    <form id="fn" class="card" style="max-width:560px">
+      <h3>Telegram</h3>
+      <p class="muted">Tạo bot với @BotFather để lấy token, thêm bot vào nhóm QC, rồi lấy Chat ID của nhóm (số, nhóm thường bắt đầu bằng dấu -).</p>
+      <div class="grid2">
+        <div><label for="nToken">Bot token <span class="muted" id="tokHint"></span></label><input id="nToken" type="password" autocomplete="off"></div>
+        <div><label for="nChat">Chat ID</label><input id="nChat" autocomplete="off" placeholder="-1001234567890"></div>
+      </div>
+      <h3 style="margin-top:16px">Webhook</h3>
+      <label for="nHook">Địa chỉ webhook <span class="muted" id="hookHint"></span></label><input id="nHook" type="password" autocomplete="off" placeholder="https://hooks.slack.com/services/...">
+      <label><input type="checkbox" id="nClear"> Xoá webhook đã lưu</label>
+      <div class="acts"><button type="submit">Lưu nơi nhận</button><button type="button" class="alt" id="testNotify">Gửi thử</button><span class="badge" id="notifyStatus" hidden></span></div>
     </form>
   </section>
 
@@ -156,9 +177,9 @@ const badge = (cls, text) => `<span class="badge ${cls}">${esc(text)}</span>`;
 const aiForm = () => ({ provider: $('#aiProvider').value, baseUrl: $('#aiBaseUrl').value, apiKey: $('#aiApiKey').value, model: $('#aiModel').value });
 
 function showTab(name) {
-  if (!['project', 'env', 'users', 'ai'].includes(name)) name = 'project';
+  if (!['project', 'env', 'users', 'schedule', 'ai'].includes(name)) name = 'project';
   for (const b of document.querySelectorAll('[data-tab]')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
-  for (const n of ['project', 'env', 'users', 'ai']) $('#p-' + n).hidden = n !== name;
+  for (const n of ['project', 'env', 'users', 'schedule', 'ai']) $('#p-' + n).hidden = n !== name;
   try { history.replaceState(null, '', '#' + name); } catch {}
 }
 
@@ -206,6 +227,44 @@ function renderUsers() {
     || '<tr><td colspan="3" class="muted">Chưa có tài khoản QC nào. Thêm bên dưới.</td></tr>';
 }
 
+const DAYS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
+const dayText = (d) => (d.length === 7 ? 'Hằng ngày' : DAYS.filter(([n]) => d.includes(n)).map(([, t]) => t).join(' '));
+const lastText = (l) => !l ? 'Chưa chạy lần nào' : `${new Date(l.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}: ${{ running: 'đang chạy', passed: 'đạt', failed: 'lỗi' }[l.status] || l.status}${l.note ? ` (${l.note})` : ''}`;
+const schForm = (s) => `<form class="card" id="fs" data-id="${s ? s.id : ''}">
+  <h3>${s ? `Sửa lịch ${esc(s.name)}` : 'Thêm lịch chạy'}</h3>
+  <label for="sName">Tên lịch</label><input id="sName" placeholder="Chạy đêm toàn bộ" value="${esc(s?.name)}" required>
+  <div class="grid2">
+    <div><label for="sEnv">Môi trường</label><select id="sEnv">${view.envs.map((e) => `<option value="${e.id}" ${e.id === s?.envId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>
+    <div><label for="sTag">Chạy</label><select id="sTag"><option value="">Tất cả kịch bản</option>${view.tags.map((t) => `<option value="${esc(t)}" ${t === s?.tag ? 'selected' : ''}>Chỉ kịch bản @${esc(t)}</option>`).join('')}</select></div>
+  </div>
+  <label for="sTime">Giờ chạy (giờ Việt Nam)</label><input id="sTime" type="time" value="${s?.time ?? '02:00'}" required style="max-width:160px">
+  <label>Các ngày trong tuần</label>
+  <div class="acts" style="margin:0">${DAYS.map(([n, t]) => `<label style="display:inline;margin:0;font-weight:normal"><input type="checkbox" data-day="${n}" ${!s || s.days.includes(n) ? 'checked' : ''}> ${t}</label>`).join(' ')}</div>
+  <label style="font-weight:normal"><input type="checkbox" id="sOnlyFail" ${s?.onlyFail ? 'checked' : ''}> Chỉ gửi tin khi có lỗi</label>
+  <label style="font-weight:normal"><input type="checkbox" id="sEnabled" ${!s || s.enabled ? 'checked' : ''}> Đang bật</label>
+  <div class="acts"><button type="submit">Lưu lịch</button><button type="button" class="alt" data-act="cancel">Thôi</button></div>
+</form>`;
+const schCard = (s) => `<div class="card" data-id="${s.id}">
+  <h3>${esc(s.name)} ${s.enabled ? '' : badge('', 'Đang tắt')}</h3>
+  <dl><dt>Môi trường</dt><dd>${esc(view.envs.find((e) => e.id === s.envId)?.name)}</dd><dt>Chạy</dt><dd>${s.tag ? `@${esc(s.tag)}` : 'Tất cả kịch bản'}</dd><dt>Giờ</dt><dd>${s.time} · ${dayText(s.days)}</dd><dt>Gửi tin</dt><dd>${s.onlyFail ? 'Chỉ khi có lỗi' : 'Mỗi lần chạy xong'}</dd><dt>Lần gần nhất</dt><dd>${esc(lastText(s.last))}</dd></dl>
+  <div class="acts"><button type="button" class="alt sm" data-act="edit">Sửa</button><button type="button" class="danger sm" data-act="del">Xoá</button></div>
+</div>`;
+let editingSch;
+function renderSchedules() {
+  $('#schCount').textContent = view.schedules.length;
+  $('#addSch').hidden = editingSch !== undefined || !view.envs.length;
+  const cards = view.schedules.map((s) => (editingSch === s.id ? schForm(s) : schCard(s)));
+  if (editingSch === null) cards.push(schForm());
+  $('#schedules').innerHTML = cards.join('') || `<div class="empty" style="grid-column:1/-1">${view.envs.length ? 'Chưa có lịch nào. Bấm "+ Thêm lịch", ví dụ chạy toàn bộ lúc 02:00 mỗi đêm.' : 'Cần thêm môi trường ở tab Môi trường trước.'}</div>`;
+  $('#schedules').querySelector('input')?.focus();
+}
+function renderNotify() {
+  const n = view.notify;
+  $('#nChat').value = n.telegramChat; $('#nToken').value = ''; $('#nHook').value = ''; $('#nClear').checked = false;
+  $('#tokHint').textContent = n.hasToken ? '(đã lưu, để trống nếu không đổi)' : '';
+  $('#hookHint').textContent = n.hasWebhook ? '(đã lưu, để trống nếu không đổi)' : '';
+}
+
 function show(v) {
   if (v.errors) return msg(v.errors.join('\n'));
   view = v;
@@ -222,6 +281,8 @@ function show(v) {
   toggleBase();
   renderEnvs();
   renderUsers();
+  renderSchedules();
+  renderNotify();
 }
 function toggleBase() {
   const custom = $('#aiProvider').value === 'custom';
@@ -305,6 +366,33 @@ $('#fu').onsubmit = async (e) => {
 $('#users').onclick = async (e) => {
   const u = e.target.dataset.deluser;
   if (u && await ask({ title: `Xoá tài khoản ${u}?`, text: 'Tài khoản này sẽ không đăng nhập được nữa.', ok: 'Xoá tài khoản', danger: true })) apply(`Đã xoá ${u}.`)(await post('api/admin/users/delete', { user: u }));
+};
+
+// Tab Lịch chạy
+$('#addSch').onclick = () => { editingSch = null; renderSchedules(); };
+$('#schedules').onclick = async (e) => {
+  const act = e.target.dataset.act;
+  if (!act) return;
+  const id = e.target.closest('[data-id]').dataset.id;
+  const s = view.schedules.find((x) => x.id === id);
+  if (act === 'cancel') { editingSch = undefined; renderSchedules(); }
+  if (act === 'edit') { editingSch = id; renderSchedules(); }
+  if (act === 'del' && await ask({ title: `Xoá lịch ${s.name}?`, text: 'Lịch sẽ không chạy nữa. Lịch sử các lần đã chạy vẫn giữ.', ok: 'Xoá lịch', danger: true })) apply(`Đã xoá lịch ${s.name}.`)(await post('api/admin/schedule/delete', { id }));
+};
+$('#schedules').onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { id: $('#fs').dataset.id || null, name: $('#sName').value, envId: $('#sEnv').value, tag: $('#sTag').value, time: $('#sTime').value, days: [...document.querySelectorAll('#fs [data-day]:checked')].map((i) => +i.dataset.day), onlyFail: $('#sOnlyFail').checked, enabled: $('#sEnabled').checked };
+  const r = await post('api/admin/schedule', body);
+  if (r.errors) return msg(r.errors.join('\n'));
+  editingSch = undefined;
+  apply(`Đã lưu lịch ${body.name}.`)(r);
+};
+const notifyBody = () => ({ telegramToken: $('#nToken').value, telegramChat: $('#nChat').value, webhookUrl: $('#nHook').value, clearWebhook: $('#nClear').checked, baseUrl: location.origin });
+$('#fn').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu nơi nhận kết quả. Bấm "Gửi thử" để kiểm tra.')(await post('api/admin/notify', notifyBody())); };
+$('#testNotify').onclick = async () => {
+  const b = $('#notifyStatus'); b.hidden = false; b.className = 'badge'; b.textContent = 'Đang gửi…';
+  const r = result(await post('api/admin/notify/test'));
+  b.className = 'badge ' + r.cls; b.textContent = r.text;
 };
 
 // Tab AI

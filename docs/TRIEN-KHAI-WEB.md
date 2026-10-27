@@ -58,6 +58,15 @@ Cập nhật phiên bản mới: tự động mỗi khi merge vào `main` (xem [
 
 **Zero Trust → Access → Applications → Add → Self-hosted**, domain `qc.congty.vn`, policy *Allow* với email `@congty.vn` (hoặc danh sách email QC). QC đăng nhập bằng mã gửi về email, sau đó mới tới trang đăng nhập của web. Đổi tài khoản (QC ↔ admin) bằng nút **Đăng xuất / đổi tài khoản** góc trên phải.
 
+## Chạy test theo lịch (mỗi đêm) và gửi kết quả
+
+Admin vào **Cấu hình → tab Lịch chạy**: thêm lịch (môi trường, chạy tất cả hay chỉ một tag, giờ Việt Nam, các ngày trong tuần) và điền nơi nhận kết quả (Telegram và/hoặc webhook Slack/Discord/Teams), bấm **Gửi thử**.
+
+- Lịch chạy ngay trong container `qc-web`, không cần cron hay GitHub Actions; container phải đang chạy vào giờ hẹn.
+- Dùng chung khoá chạy 1 lần một lúc: đến giờ mà đang có lần chạy khác thì đợi, quá 3 giờ so với giờ hẹn (hoặc server tắt đúng giờ đó) thì bỏ lần đó và báo qua kênh đã cấu hình.
+- Lần chạy theo lịch hiện trong **Lịch sử** với nhãn ⏰ Lịch: tên lịch. Tin nhắn có số đạt/lỗi, danh sách kịch bản lỗi và link báo cáo (cần đăng nhập QC web để mở).
+- Token Telegram và địa chỉ webhook được mã hoá như mật khẩu Odoo. Server khởi động lại giữa lúc đang chạy thì lần đó bị đánh dấu lỗi và không có tin nhắn.
+
 ## Không có Docker?
 
 Máy có Node.js 22:

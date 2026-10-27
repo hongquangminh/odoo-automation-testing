@@ -13,6 +13,7 @@ import { exportRuns } from './export.mjs';
 import { Invalid, openStore } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
+import { dueSlot, runMessage, sendNotify } from './schedule.mjs';
 import { dashboard, histories } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -58,6 +59,8 @@ const adminView = (p) => ({
   id: p.id, name: p.name, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
   envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password) })),
+  schedules: p.schedules ?? [], tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
+  notify: { telegramChat: p.notify?.telegramChat ?? '', hasToken: !!store.unseal(p.notify?.telegramToken), hasWebhook: !!store.unseal(p.notify?.webhookUrl), baseUrl: p.notify?.baseUrl ?? '' },
   users: Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, assigned: u.projects.includes(p.id) })),
 });
 
@@ -190,11 +193,12 @@ function logReason(log) {
   return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
 }
 
-function startRun(files, tag, project, target) {
+/** `by` = ghi chú ai bấm chạy (lịch); `onDone(meta)` gọi sau khi lần chạy kết thúc */
+function startRun(files, tag, project, target, { by, onDone } = {}) {
   const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const dir = join(RUNS, id);
   mkdirSync(dir);
-  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString() };
+  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString(), ...(by && { by }) };
   writeMeta(id, meta);
   running = id;
   // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
@@ -217,10 +221,44 @@ function startRun(files, tag, project, target) {
   child.on('close', (code) => {
     log.end();
     const done = withResults({ ...meta, status: code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
-    writeMeta(id, done.tests ? done : { ...done, note: logReason(join(dir, 'log.txt')) });
+    const final = done.tests ? done : { ...done, note: logReason(join(dir, 'log.txt')) };
+    writeMeta(id, final);
     running = null;
+    onDone?.(final);
   });
   return id;
+}
+
+/** Chạy theo lịch: kiểm tra mỗi 30 giây, đến giờ mà đang có lần chạy khác thì đợi (tối đa GRACE_MIN phút) vì dùng chung 1 tài khoản Odoo */
+function runSchedule(p, s, key, skipNote) {
+  const env = p.envs.find((e) => e.id === s.envId);
+  const cfg = store.notifyConf(p);
+  const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl }))
+    .then((r) => r.filter((x) => !x.ok).forEach((x) => console.error(`Gửi ${x.channel} lỗi: ${x.message}`)));
+  const fail = (note) => {
+    store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
+    return notify({ status: 'failed', envName: env?.name ?? '(đã xoá)', note });
+  };
+  const conn = env && store.conn(env);
+  if (skipNote) return fail(skipNote);
+  if (!conn?.odooUrl || !conn.odooUser || !conn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
+  const files = listCases(p.id).filter((c) => !s.tag || c.tags.includes(s.tag)).map((c) => c.path);
+  if (!files.length) return fail(s.tag ? `Không có kịch bản nào gắn tag @${s.tag}` : 'Dự án chưa có kịch bản nào');
+  const id = startRun(files, s.tag || undefined, p, env, {
+    by: `Lịch: ${s.name}`,
+    onDone: (m) => {
+      store.markSchedule(p.id, s.id, { last: { at: m.finishedAt, runId: id, status: m.status } });
+      if (m.status !== 'passed' || !s.onlyFail) notify(m);
+    },
+  });
+  store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), runId: id, status: 'running' } });
+}
+function tickSchedules() {
+  for (const p of store.db.projects) for (const s of p.schedules ?? []) {
+    const due = dueSlot(s);
+    if (due?.expired) runSchedule(p, s, due.key, 'Bỏ qua lần chạy này: server tắt hoặc đang chạy test khác quá lâu so với giờ hẹn');
+    else if (due && !running) runSchedule(p, s, due.key);
+  }
 }
 
 const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);
@@ -305,6 +343,13 @@ const server = createServer(async (req, res) => {
         return json(res, { ok: true });
       }
       if (req.method === 'POST' && p === '/api/admin/env') return store.saveEnv(project.id, body), view();
+      if (req.method === 'POST' && p === '/api/admin/schedule') return store.saveSchedule(project.id, body), view();
+      if (req.method === 'POST' && p === '/api/admin/schedule/delete') return store.deleteSchedule(project.id, body.id), view();
+      if (req.method === 'POST' && p === '/api/admin/notify') return store.saveNotify(project.id, body), view();
+      if (req.method === 'POST' && p === '/api/admin/notify/test') {
+        const sent = await sendNotify(store.notifyConf(project), `🔔 Tin thử từ QC web, dự án ${project.name}. Nhận được tin này là cấu hình đúng.`);
+        return json(res, { ok: !!sent.length && sent.every((x) => x.ok), message: sent.length ? sent.map((x) => `${x.channel}: ${x.ok ? 'gửi được' : 'lỗi ' + x.message}`).join('; ') : 'Chưa cấu hình nơi nhận nào, nhập rồi bấm Lưu trước' });
+      }
       if (req.method === 'POST' && p === '/api/admin/env/delete') return store.deleteEnv(project.id, body.id), view();
       if (req.method === 'POST' && p === '/api/admin/env/test') {
         // ô mật khẩu để trống + có id = thử bằng mật khẩu đã lưu
@@ -450,4 +495,5 @@ const server = createServer(async (req, res) => {
 
 // Lần chạy bị ngắt giữa chừng (server tắt) thì đánh dấu lỗi
 for (const m of listRuns()) if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: 'Server khởi động lại khi đang chạy' });
+setInterval(tickSchedules, 30_000);
 server.listen(PORT, () => console.log(`Web QC: http://localhost:${PORT}`));

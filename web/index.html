@@ -156,7 +156,7 @@ async function refresh() {
   $('#bytag').hidden = !tags.length;
   $('#runtag').disabled = !!st.running;
   $('#runs').innerHTML = st.runs.map((m) => `<tr>
-    <td>${time(m.startedAt)}${m.envName ? `<br><span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td><td>${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
+    <td>${time(m.startedAt)}${m.envName ? `<br><span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td><td>${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
     <td>${m.status === 'running' ? `<a href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
       : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a> <a href="runs/${m.id}/log.txt" target="_blank" class="muted">log</a> <button type="button" class="link ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')
     || '<tr><td colspan="4" class="muted">Chưa chạy lần nào.</td></tr>';
