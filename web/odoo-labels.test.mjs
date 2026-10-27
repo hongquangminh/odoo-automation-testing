@@ -46,3 +46,12 @@ test('cảnh báo nhãn không có trên Odoo', async () => {
   assert.match(w[1], /chưa có "Không có"/);
   assert.match(w[2], /menu "Sales > Nope"/);
 });
+
+test('Odoo trả trang HTML (502) thì báo lỗi dễ hiểu, không lộ lỗi parse JSON', async () => {
+  const prev = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 502, headers: new Map(), json: async () => { throw new SyntaxError('Unexpected token <'); } });
+  try {
+    const [w] = await labelWarnings({ ...s, odooUrl: 'down.test' }, 'Khi mở menu "Sales > Orders > Quotations"');
+    assert.match(w, /^Không kiểm tra được nhãn với Odoo: Odoo đang không phản hồi \(HTTP 502\)/);
+  } finally { globalThis.fetch = prev; }
+});

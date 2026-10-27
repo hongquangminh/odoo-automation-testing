@@ -62,7 +62,11 @@ api('api/templates').then(({ modules }) => {
     e.target.disabled = true;
     try {
       const { done, warn } = await use(ids);
-      msg(`Đã chép vào dự án: ${done.join(', ')}.\nVề trang kịch bản để chạy, hoặc bấm Sửa để đổi dữ liệu.` + (warn.length ? '\n⚠ Có nhãn/dữ liệu chưa thấy trên Odoo của môi trường đang chọn:\n⚠ ' + warn.join('\n⚠ ') : ''), warn.length ? 'warn' : 'info');
+      // "Không kiểm tra được" = lỗi kết nối Odoo, không phải nhãn lệch: không đặt dưới tiêu đề "có nhãn chưa thấy"
+      const skipped = warn.filter((w) => w.startsWith('Không kiểm tra được')), labels = warn.filter((w) => !skipped.includes(w));
+      msg(`Đã chép vào dự án: ${done.join(', ')}.\nVề trang kịch bản để chạy, hoặc bấm Sửa để đổi dữ liệu.`
+        + (labels.length ? '\n⚠ Có nhãn/dữ liệu chưa thấy trên Odoo của môi trường đang chọn:\n⚠ ' + labels.join('\n⚠ ') : '')
+        + (skipped.length ? '\n⚠ ' + [...new Set(skipped)].join('\n⚠ ') : ''), warn.length ? 'warn' : 'info');
     } catch (err) { msg(err.message); }
     e.target.disabled = false;
   });

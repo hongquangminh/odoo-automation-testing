@@ -8,7 +8,7 @@ import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSyn
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { checkFeature } from '../scripts/check-feature.mjs';
 import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
-import { labelHint, labelWarnings, suggest, withScheme } from './odoo-labels.mjs';
+import { labelHint, labelWarnings, notJson, suggest, withScheme } from './odoo-labels.mjs';
 import { exportRuns } from './export.mjs';
 import { Invalid, openStore } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
@@ -70,7 +70,7 @@ async function testOdoo(s) {
     });
     const d = await r.json().catch(() => null);
     if (d?.result?.uid) return { ok: true, message: `Kết nối được, đăng nhập là "${d.result.name || s.odooUser}"${d.result.db ? `, database ${d.result.db}` : ''}` };
-    const err = d?.error?.data?.message || d?.error?.message || `HTTP ${r.status}`;
+    const err = d ? d.error?.data?.message || d.error?.message || `HTTP ${r.status}` : notJson(r.status).message;
     return { ok: false, message: /access denied|wrong login/i.test(err) ? 'Sai tài khoản hoặc mật khẩu' : /database/i.test(err) ? `Database không đúng: ${err}` : err };
   } catch (e) {
     return { ok: false, message: `Không kết nối được tới ${s.odooUrl}: ${e.cause?.code || e.message}` };
