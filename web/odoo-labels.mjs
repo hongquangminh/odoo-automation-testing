@@ -21,6 +21,11 @@ async function cached(key, fn) {
 const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 const unescape = (s) => s.replace(/&(quot|amp|lt|gt|apos|#\d+);/g, (_, e) => ({ quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" })[e] ?? String.fromCharCode(e.slice(1)));
 
+/** Odoo/Cloudflare trả trang HTML thay vì JSON (máy chủ tắt, sai địa chỉ): báo mã HTTP bằng lời QC hiểu được */
+export const notJson = (status) => new Error(status >= 500
+  ? `Odoo đang không phản hồi (HTTP ${status}), máy chủ có thể đang tắt hoặc đang khởi động lại. Thử lại sau vài phút, nếu vẫn lỗi báo admin`
+  : `Địa chỉ Odoo trả về trang web thay vì dữ liệu (HTTP ${status}). Admin kiểm tra địa chỉ trong ⚙ Cấu hình dự án`);
+
 /** Odoo client theo cấu hình hiện tại; đăng nhập lại khi phiên hết hạn */
 function client(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) throw new Error('Admin chưa cấu hình kết nối Odoo');
@@ -31,7 +36,7 @@ function client(s) {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
       body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: s.odooDb, login: s.odooUser, password: s.odooPassword } }),
     });
-    const d = await r.json();
+    const d = await r.json().catch(() => { throw notJson(r.status); });
     if (!d.result?.uid) throw new Error('Không đăng nhập được Odoo, admin kiểm tra trang Cấu hình');
     return { cookie: r.headers.get('set-cookie').split(';')[0], context: d.result.user_context };
   });
@@ -43,7 +48,8 @@ function client(s) {
     const d = await r.json().catch(() => null);
     const expired = !d || d.error?.code === 100;
     if (expired && retry) { cache.delete(`session|${key}`); return req(path, params, false); }
-    if (d?.error) throw new Error(d.error.data?.message || d.error.message);
+    if (!d) throw notJson(r.status);
+    if (d.error) throw new Error(d.error.data?.message || d.error.message);
     return params ? d.result : d;
   }
   const kw = async (model, method, kwargs) => req(`/web/dataset/call_kw/${model}/${method}`, { model, method, args: [], kwargs: { ...kwargs, context: (await login()).context } });
@@ -197,6 +203,7 @@ export async function labelWarnings(s, text, name = 'kịch bản') {
     }
     return out;
   } catch (e) {
+    // templates.html tách dòng này khỏi danh sách nhãn lệch bằng tiền tố "Không kiểm tra được"
     return [`Không kiểm tra được nhãn với Odoo: ${e.cause?.code || e.message}`];
   }
 }
