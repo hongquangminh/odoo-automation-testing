@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hướng dẫn sử dụng</title>
+<style>
+  :root { --brand: #ffb700; --line: #e4e4e4; --muted: #5e5e5e; }
+  body { font: 15px/1.6 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 16px; color: #212121; background: #f6f6f6; }
+  h2 { margin-top: 40px; padding-top: 8px; font-size: 19px; }
+  h3 { margin: 24px 0 6px; font-size: 16px; }
+  figure { margin: 12px 0 20px; }
+  figure img { max-width: 100%; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 6px #2121211a; background: #fff; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .note, .warn, .tip { border-left: 4px solid #e0a800; background: #fff4d6; padding: 8px 14px; border-radius: 8px; margin: 12px 0; }
+  .warn { border-color: #c62828; background: #fdecea; } .tip { border-color: #1a7f37; background: #eef6ee; }
+  .toc { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; columns: 2; column-gap: 32px; }
+  .toc li { margin: 4px 0; break-inside: avoid; }
+  table.kw { width: 100%; font-size: 14px; }
+  table.kw td, table.kw th, table.xl td, table.xl th { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.xl { font-size: 14px; } table.xl th { background: #714b67; color: #fff; text-transform: none; font-size: 14px; letter-spacing: 0; }
+  code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 13px; }
+  pre { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; overflow-x: auto; font-size: 13px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #1a7f37; vertical-align: middle; }
+  .dot.r { background: #c62828; } .dot.y { background: #e0a800; }
+  @media (max-width: 640px) { .toc { columns: 1; } }
+</style>
+</head>
+<body>
+<script src="nav.js"></script>
+<h1>Hướng dẫn sử dụng cho QC</h1>
+<p>Trang web này giúp bạn <b>chạy test tự động trên Odoo mà không cần biết code, không cần cài phần mềm, không cần dùng terminal</b>. Bạn chọn kịch bản, bấm <b>Chạy</b>, rồi xem kết quả đạt hay lỗi, lỗi ở bước nào, kèm ảnh chụp màn hình lúc lỗi.</p>
+<p class="muted">Ảnh minh hoạ trong hướng dẫn dùng dữ liệu mẫu (dự án "ERP Công ty ABC", môi trường UAT). Màn hình thật của bạn có tên dự án, môi trường và số liệu khác.</p>
+
+<ol class="toc">
+  <li><a href="#dang-nhap">Đăng nhập</a></li>
+  <li><a href="#man-hinh">Làm quen màn hình, chọn dự án và môi trường</a></li>
+  <li><a href="#bo-mau">Bắt đầu nhanh bằng bộ test mẫu</a></li>
+  <li><a href="#viet">Tự viết kịch bản (Gherkin hoặc Excel)</a></li>
+  <li><a href="#ai">AI nhận xét kịch bản</a></li>
+  <li><a href="#chay">Chạy test</a></li>
+  <li><a href="#ket-qua">Đọc kết quả</a></li>
+  <li><a href="#dashboard">Dashboard và xuất Excel</a></li>
+  <li><a href="#loi">Gặp lỗi thì làm gì</a></li>
+  <li><a href="#admin">Dành cho admin: cấu hình dự án</a></li>
+</ol>
+
+<h2 id="dang-nhap">1. Đăng nhập</h2>
+<p>Mở địa chỉ trang web do nhóm dev gửi, nhập <b>tài khoản</b> và <b>mật khẩu</b> QC được cấp rồi bấm <b>Đăng nhập</b>. Phiên đăng nhập giữ khoảng 12 giờ; hết phiên trang tự đưa về màn hình đăng nhập. Dùng xong bấm <b>Đăng xuất</b> ở góc dưới thanh bên trái, nhất là khi dùng máy chung.</p>
+<figure><img src="huong-dan/img/01-dang-nhap.png" alt="Màn hình đăng nhập" loading="lazy"><figcaption>Màn hình đăng nhập.</figcaption></figure>
+
+<h2 id="man-hinh">2. Làm quen màn hình, chọn dự án và môi trường</h2>
+<figure><img src="huong-dan/img/02-trang-chinh.png" alt="Trang Chạy test" loading="lazy"><figcaption>Trang <b>Chạy test</b>: danh sách kịch bản nhóm theo phân hệ Odoo, cột 10 lần chạy gần nhất, lịch sử chạy ở phía dưới.</figcaption></figure>
+<p>Thanh bên trái có các mục:</p>
+<ul>
+  <li><b>Chạy test</b>: danh sách kịch bản, nút chạy, lịch sử chạy.</li>
+  <li><b>Dashboard</b>: tổng quan tỷ lệ đạt, kịch bản đang lỗi, kịch bản chập chờn.</li>
+  <li><b>Bộ test mẫu</b>: bộ kịch bản viết sẵn theo từng phân hệ.</li>
+  <li><b>Soạn kịch bản</b>: viết hoặc sửa kịch bản ngay trên web.</li>
+  <li><b>Hướng dẫn</b>: trang bạn đang đọc.</li>
+  <li><b>Cấu hình</b>: chỉ admin thấy (xem <a href="#admin">phần 10</a>).</li>
+</ul>
+<figure><img src="huong-dan/img/03-thanh-dieu-huong.png" alt="Thanh điều hướng" loading="lazy" style="max-width:220px"><figcaption>Dưới thanh bên: chọn <b>Dự án</b>, <b>Môi trường</b>, xem tài khoản đang đăng nhập và <b>Đăng xuất</b>.</figcaption></figure>
+<ul>
+  <li><b>Dự án</b>: thường là một khách hàng hoặc một hệ thống Odoo. Mỗi dự án có kịch bản, lịch sử chạy và môi trường riêng. Bạn chỉ thấy dự án admin đã giao cho tài khoản của bạn.</li>
+  <li><b>Môi trường</b>: bản Odoo mà test sẽ chạy vào (Dev, UAT...). Cùng một kịch bản chạy được trên môi trường nào cũng được; lịch sử ghi rõ đã chạy ở đâu.</li>
+</ul>
+<div class="warn"><b>Chú ý:</b> test thao tác thật trên Odoo: tạo báo giá, xác nhận đơn, nhập kho... nên để lại dữ liệu trên môi trường bạn chọn. Chỉ chạy trên Dev/UAT, không chạy trên môi trường đang dùng thật. Ô chọn bị mờ nghĩa là chỉ có 1 lựa chọn; cần thêm thì nhờ admin.</div>
+
+<h2 id="bo-mau">3. Bắt đầu nhanh bằng bộ test mẫu</h2>
+<p>Chưa biết viết gì thì bắt đầu từ <b>Bộ test mẫu</b> (có thể vào từ nút <b>📚 Chọn bộ test mẫu theo phân hệ</b> ở trang Chạy test).</p>
+<figure><img src="huong-dan/img/04-bo-test-mau.png" alt="Trang Bộ test mẫu" loading="lazy"><figcaption>Bộ test mẫu theo phân hệ: CRM, Bán hàng, Mua hàng, Kho, Kế toán, Sản xuất, Điểm bán hàng.</figcaption></figure>
+<ol>
+  <li>Đọc dòng ghi chú dưới tên phân hệ: cho biết app Odoo nào phải có và tài khoản test cần quyền gì. Thiếu app hoặc quyền thì kịch bản báo "không thấy menu/nút".</li>
+  <li>Bấm <b>Dùng bộ này</b> (một bộ) hoặc <b>Dùng cả N bộ</b> (cả phân hệ). Bộ mẫu được <b>chép</b> vào dự án của bạn, bộ gốc không bị đổi, chép nhiều lần được.</li>
+  <li>Về trang <b>Chạy test</b>: kịch bản vừa chép đã nằm trong danh sách, tick và chạy luôn.</li>
+  <li>Nếu tên khách hàng, nhà cung cấp, sản phẩm trong mẫu không có trên Odoo của bạn: nhờ admin điền ở <a href="#admin-env">Cấu hình → Môi trường → Dữ liệu cho bộ test mẫu</a> (tự đổi khi chép), hoặc bấm <b>Sửa</b> trên kịch bản vừa chép và đổi tay.</li>
+</ol>
+
+<h2 id="viet">4. Tự viết kịch bản (Gherkin hoặc Excel)</h2>
+<p>Mọi bước được viết theo <b>chữ đang hiển thị trên màn hình Odoo</b>: tên menu, chữ trên nút, nhãn ô nhập. Không cần biết tên kỹ thuật.</p>
+<div class="note"><b>Gõ đúng chữ như trên màn hình của tài khoản test.</b> Tài khoản test đang dùng giao diện tiếng Anh nên ghi <code>Customer</code>, <code>Confirm</code>, <code>Quotations</code>; nếu Odoo của bạn chạy tiếng Việt thì ghi <code>Khách hàng</code>, <code>Xác nhận</code>. Phân biệt hoa/thường.</div>
+
+<h3>Cách 1: Soạn trên web (Gherkin)</h3>
+<figure><img src="huong-dan/img/05-soan-kich-ban.png" alt="Trang Soạn kịch bản" loading="lazy"><figcaption>Trang <b>Soạn kịch bản</b>: ô nội dung bên trái, gợi ý bên phải.</figcaption></figure>
+<ol>
+  <li>Bấm <b>Soạn kịch bản</b> (hoặc bấm <b>Sửa</b> cạnh một file trong danh sách để sửa kịch bản có sẵn).</li>
+  <li>Điền <b>Tên file</b>, vd <code>ban-hang/tao-bao-gia.feature</code> (phải kết thúc bằng <code>.feature</code>).</li>
+  <li>Gõ vài chữ vào ô <b>Thêm bước</b> (vd "bấm") rồi chọn bước và nhấn Enter, hoặc bấm vào bước ở danh sách <b>Các bước có sẵn</b> bên phải để chèn vào vị trí con trỏ.</li>
+  <li>Điền chữ trên màn hình Odoo vào giữa hai dấu <code>""</code>. Khi con trỏ nằm trong dấu <code>""</code>, khung <b>Gợi ý từ Odoo</b> hiện menu, nút, ô, trạng thái, tên khách hàng/sản phẩm có thật trên Odoo: bấm vào gợi ý để điền.</li>
+  <li>Bấm <b>Kiểm tra cú pháp</b> trước khi lưu, rồi <b>Lưu</b> hoặc <b>Lưu và chạy</b>. Cảnh báo vàng "nhãn không thấy trên Odoo" không chặn lưu; nút hoặc ô nằm trong cửa sổ bật lên (vd khi bấm <i>Create Invoice</i>) không có trên form chính nên có thể bị cảnh báo nhầm.</li>
+</ol>
+<p>Ví dụ một kịch bản (mỗi dòng bắt đầu bằng <code>Biết</code> / <code>Khi</code> / <code>Thì</code> / <code>Và</code>, nghĩa như nhau, chỉ để dễ đọc):</p>
+<pre># language: vi
+Tính năng: Bán hàng
+
+  @smoke
+  Kịch bản: Tạo báo giá và xác nhận thành đơn bán hàng
+    Biết mở menu "Sales > Orders > Quotations"
+    Khi bấm nút "New"
+    Và nhập "Customer" là "Công ty TNHH Demo An Phát"
+    Và thêm dòng sản phẩm "Dịch vụ tư vấn triển khai" số lượng "3"
+    Và lưu
+    Thì kiểm tra trạng thái là "Quotation"
+    Khi bấm nút "Confirm"
+    Thì kiểm tra trạng thái là "Sales Order"</pre>
+<ul>
+  <li>Dòng đầu phải là <code># language: vi</code>.</li>
+  <li><b>Mỗi Kịch bản chạy độc lập từ đầu</b>, nên luôn bắt đầu bằng bước <b>mở menu</b>.</li>
+  <li><b>Tag</b>: ghi <code>@tên-tag</code> ngay trên dòng <code>Kịch bản:</code> (hoặc trên <code>Tính năng:</code> để áp cho cả file) để chạy theo bộ, vd <code>@smoke</code> = bộ chạy nhanh. Tên tag không có dấu cách.</li>
+</ul>
+
+<h3>Các bước (từ khóa) dùng được</h3>
+<table class="kw">
+  <thead><tr><th>Hành động</th><th>Câu Gherkin</th><th>Ví dụ</th></tr></thead>
+  <tbody>
+    <tr><td><b>Mở menu</b></td><td><code>mở menu "..."</code></td><td><code>mở menu "Sales &gt; Orders &gt; Quotations"</code></td></tr>
+    <tr><td><b>Bấm nút</b> (nút, giai đoạn trên thanh trạng thái, nút đổi kiểu xem, nút trong hộp thoại)</td><td><code>bấm nút "..."</code></td><td><code>bấm nút "Confirm"</code></td></tr>
+    <tr><td><b>Nhập</b> vào ô</td><td><code>nhập "&lt;nhãn ô&gt;" là "&lt;nội dung&gt;"</code></td><td><code>nhập "Customer" là "Công ty TNHH Demo An Phát"</code></td></tr>
+    <tr><td><b>Thêm dòng sản phẩm</b></td><td><code>thêm dòng sản phẩm "&lt;tên&gt;" số lượng "&lt;số&gt;"</code></td><td><code>thêm dòng sản phẩm "Mực in (hộp)" số lượng "3"</code></td></tr>
+    <tr><td><b>Sửa dòng</b></td><td><code>sửa dòng "&lt;chữ trên dòng&gt; &gt; &lt;tên cột&gt;" là "&lt;giá trị&gt;"</code></td><td><code>sửa dòng "Mực in (hộp) &gt; Quantity" là "6"</code></td></tr>
+    <tr><td><b>Lưu</b></td><td><code>lưu</code></td><td></td></tr>
+    <tr><td><b>Quay lại</b></td><td><code>quay lại màn hình trước</code></td><td>Từ phiếu nhận hàng về đơn mua</td></tr>
+    <tr><td><b>Kiểm tra trạng thái</b></td><td><code>kiểm tra trạng thái là "..."</code></td><td><code>kiểm tra trạng thái là "Sales Order"</code></td></tr>
+    <tr><td><b>Kiểm tra trường</b></td><td><code>kiểm tra trường "&lt;nhãn ô&gt;" là "&lt;giá trị&gt;"</code></td><td><code>kiểm tra trường "Customer" là "Công ty TNHH Demo An Phát"</code></td></tr>
+    <tr><td><b>Kiểm tra dòng</b></td><td><code>kiểm tra dòng "&lt;chữ trên dòng&gt; &gt; &lt;tên cột&gt;" là "&lt;giá trị&gt;"</code></td><td><code>kiểm tra dòng "Mực in (hộp) &gt; Quantity" là "5"</code></td></tr>
+    <tr><td><b>Kiểm tra thấy chữ</b></td><td><code>kiểm tra thấy chữ "..."</code></td><td><code>kiểm tra thấy chữ "Quotation sent"</code></td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><b>Nhập</b> vào ô chọn từ danh sách (Khách hàng, Sản phẩm...): test tự gõ rồi chọn dòng gợi ý khớp. Giá trị phải là <b>dữ liệu có sẵn</b> trong Odoo; tài khoản test không có quyền tạo mới sản phẩm.</li>
+  <li><b>Sửa dòng</b> / <b>Kiểm tra dòng</b>: tìm dòng có chứa chữ bên trái dấu <code>&gt;</code>, rồi lấy ô ở cột có tiêu đề bên phải dấu <code>&gt;</code>.</li>
+  <li>Hộp thoại xác nhận bật lên (vd khi Hủy đơn, hỏi tạo phiếu còn lại) cũng bấm bằng <b>bấm nút</b> như nút thường, vd <code>bấm nút "Ok"</code>.</li>
+  <li>Cần hành động chưa có trong bảng (vd chọn ngày)? Báo nhóm dev bổ sung.</li>
+</ul>
+
+<h3>Cách 2: Viết bằng Excel rồi upload</h3>
+<ol>
+  <li>Ở trang <b>Chạy test</b> bấm <b>Tải file Excel mẫu</b>.</li>
+  <li><b>Mỗi sheet là 1 kịch bản</b> (tên sheet là tên kịch bản), <b>mỗi dòng là 1 bước</b>. Cột <b>Hành động</b> chọn từ danh sách thả xuống; cột <b>Đối tượng</b> và <b>Giá trị</b> điền như bảng trên.</li>
+  <li>Tag: thêm một dòng Hành động <code>Tag</code>, cột Đối tượng ghi tên tag (nhiều tag cách nhau bằng dấu cách).</li>
+  <li>Bấm <b>Upload file Excel / Gherkin…</b> và chọn file. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay, kèm số dòng lỗi. Upload file trùng tên sẽ thay file cũ.</li>
+</ol>
+<table class="xl">
+  <thead><tr><th>Bước</th><th>Hành động</th><th>Đối tượng</th><th>Giá trị</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Tag</td><td>smoke</td><td></td></tr>
+    <tr><td>2</td><td>Mở menu</td><td>Sales &gt; Orders &gt; Quotations</td><td></td></tr>
+    <tr><td>3</td><td>Bấm nút</td><td>New</td><td></td></tr>
+    <tr><td>4</td><td>Nhập</td><td>Customer</td><td>Công ty TNHH Demo An Phát</td></tr>
+    <tr><td>5</td><td>Thêm dòng sản phẩm</td><td>Dịch vụ tư vấn triển khai</td><td>3</td></tr>
+    <tr><td>6</td><td>Lưu</td><td></td><td></td></tr>
+    <tr><td>7</td><td>Kiểm tra trạng thái</td><td></td><td>Quotation</td></tr>
+  </tbody>
+</table>
+<p class="muted">Muốn thêm kịch bản: chuột phải vào sheet mẫu, chọn <i>Move or Copy</i> rồi <i>Create a copy</i> để giữ danh sách thả xuống. Không xóa hoặc sửa sheet ẩn <code>_TuKhoa</code>.</p>
+
+<h2 id="ai">5. AI nhận xét kịch bản</h2>
+<p>Nếu admin đã bật, cạnh mỗi file có nút <b>AI kiểm tra</b> (và nút <b>🤖 AI kiểm tra</b> ở trang soạn). AI đọc kịch bản và góp ý: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm <i>Dùng bản đề xuất</i> trong trang soạn). Việc này mất vài giây đến vài chục giây.</p>
+<figure><img src="huong-dan/img/09-ai-nhan-xet.png" alt="AI nhận xét" loading="lazy"><figcaption>Khung <b>AI nhận xét</b>: nhận xét chung và từng dòng cần chú ý.</figcaption></figure>
+<div class="note">AI chỉ <b>góp ý tham khảo, có thể sai</b>. Kịch bản vẫn chạy bình thường dù không làm theo.</div>
+
+<h2 id="chay">6. Chạy test</h2>
+<figure><img src="huong-dan/img/06-chay-test.png" alt="Nút chạy test" loading="lazy"><figcaption>Nút chạy các file đã chọn và chạy theo tag.</figcaption></figure>
+<ol>
+  <li>Kiểm tra <b>Dự án</b> và <b>Môi trường</b> ở thanh bên trái.</li>
+  <li>Tick các file cần chạy (tick ô tên phân hệ để chọn cả nhóm; bấm tên nhóm để thu gọn). Mặc định tất cả đã tick.</li>
+  <li>Bấm <b>▶ Chạy các file đã chọn</b>. Hoặc chọn một tag rồi bấm <b>▶ Chạy theo tag</b> để chạy mọi kịch bản có tag đó (vd <code>smoke</code>).</li>
+  <li>Trang tự cập nhật khi đang chạy. <b>Mỗi lần chỉ chạy 1 lượt</b> (dùng chung 1 tài khoản Odoo); trong lúc chạy không upload hoặc sửa kịch bản được, đợi xong rồi làm tiếp.</li>
+</ol>
+<p>Bấm <b>Xóa</b> cạnh file để xóa kịch bản (hỏi xác nhận trước khi xóa).</p>
+
+<h2 id="ket-qua">7. Đọc kết quả</h2>
+<p>Mục <b>2. Lịch sử chạy</b> liệt kê các lần chạy: thời gian, môi trường, ✔ <b>Đạt</b> hoặc ✘ <b>Lỗi</b> kèm số kịch bản đạt/lỗi.</p>
+<figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b>Chi tiết N kịch bản</b>: kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt và ảnh màn hình lúc lỗi.</figcaption></figure>
+<ul>
+  <li><b>Bước lỗi</b>: dòng trong kịch bản mà test dừng lại.</li>
+  <li><b>Ảnh màn hình</b>: bấm vào ảnh để phóng to. Đây là thứ Odoo đang hiển thị lúc lỗi, xem trước để biết nút hoặc ô có mặt không.</li>
+  <li><b>Thông báo gốc (cho người kỹ thuật)</b>: gửi kèm cho dev khi cần báo lỗi.</li>
+  <li><b>Xem báo cáo</b>: báo cáo chi tiết từng bước, có video và từng thao tác. <b>log</b>: nhật ký chạy. <b>Excel</b>: tải kết quả lần chạy này.</li>
+</ul>
+<h3>Cột "10 lần chạy gần nhất"</h3>
+<figure><img src="huong-dan/img/08-lich-su-kich-ban.png" alt="Lịch sử từng kịch bản" loading="lazy"><figcaption>Bấm <b>▸ N kịch bản</b> dưới tên file để xem lịch sử của từng kịch bản.</figcaption></figure>
+<ul>
+  <li><span class="dot"></span> xanh = đạt, <span class="dot r"></span> đỏ = lỗi, <span class="dot y"></span> vàng = lần đầu lỗi nhưng chạy lại thì đạt. Rê chuột vào chấm để xem thời gian.</li>
+  <li><b>⚠ chập chờn</b> = lúc đạt lúc lỗi mà không ai sửa gì: thường do Odoo chậm hoặc kịch bản chưa chắc chắn. Báo dev xem trước khi ghi nhận là lỗi của Odoo.</li>
+</ul>
+
+<h2 id="dashboard">8. Dashboard và xuất Excel</h2>
+<figure><img src="huong-dan/img/10-dashboard.png" alt="Dashboard" loading="lazy"><figcaption>Dashboard tổng quan.</figcaption></figure>
+<ul>
+  <li><b>Dashboard</b>: tỷ lệ đạt, số lần chạy, số kịch bản đang lỗi (kèm bước lỗi), kịch bản chập chờn, kết quả theo ngày và theo phân hệ Odoo, các lần chạy gần đây. Lọc theo <b>môi trường</b> và <b>7 / 30 / 90 ngày</b>.</li>
+  <li><b>Xuất Excel</b>: ở trang Chạy test, chọn <i>từ ngày – đến ngày</i> rồi bấm <b>⬇ Xuất Excel</b>; hoặc bấm <b>Excel</b> cạnh một lần chạy. File có 2 sheet: <i>Các lần chạy</i> và <i>Kịch bản</i> (mỗi dòng 1 kịch bản: kết quả, bước lỗi, lý do lỗi) để gửi báo cáo cho quản lý.</li>
+</ul>
+
+<h2 id="loi">9. Gặp lỗi thì làm gì</h2>
+<p>Quy trình gợi ý khi một kịch bản báo lỗi:</p>
+<ol>
+  <li>Mở <b>Chi tiết</b> của lần chạy, đọc <b>bước lỗi</b> và <b>ảnh màn hình</b>.</li>
+  <li>Nếu nút hoặc ô không có trên ảnh: kiểm tra chữ trong kịch bản có đúng hoa/thường và đúng ngôn ngữ của Odoo không, và tài khoản test có quyền vào app đó không.</li>
+  <li>Chạy lại một lần. Đạt ở lần sau (chấm vàng) thường là Odoo chậm, ghi nhận là chập chờn.</li>
+  <li>Vẫn lỗi và kịch bản đúng: có thể là lỗi thật của Odoo. Báo dev kèm ảnh màn hình và <b>Thông báo gốc</b>.</li>
+</ol>
+<table class="kw">
+  <thead><tr><th>Thông báo</th><th>Nguyên nhân / cách sửa</th></tr></thead>
+  <tbody>
+    <tr><td><code>Không thấy hoặc không bấm được "..." trên màn hình</code></td><td>Sai chữ trên nút/menu, nút chưa xuất hiện ở trạng thái này, hoặc thiếu quyền. Xem ảnh chụp.</td></tr>
+    <tr><td><code>Không thấy field có nhãn "..."</code></td><td>Nhãn gõ sai hoặc ô đó không có trên màn hình hiện tại.</td></tr>
+    <tr><td><code>Giá trị không khớp: mong đợi ..., thực tế ...</code></td><td>Bước <b>kiểm tra</b> thấy giá trị khác. Xem kịch bản kiểm tra đúng chưa hoặc Odoo tính ra sai.</td></tr>
+    <tr><td><code>bước "..." không khớp từ khóa nào</code></td><td>Câu Gherkin không đúng mẫu ở <a href="#viet">phần 4</a>.</td></tr>
+    <tr><td><code>hành động "..." không có trong danh sách</code></td><td>(Excel) chọn lại hành động từ danh sách thả xuống.</td></tr>
+    <tr><td><code>Không đăng nhập được Odoo</code>, <code>Không kết nối được tới Odoo</code></td><td>Tài khoản test sai hoặc hết hạn, hoặc Odoo đang tắt. Báo admin kiểm tra môi trường.</td></tr>
+    <tr><td><code>Đang chạy test, đợi chạy xong rồi thử lại</code></td><td>Đang có người khác chạy. Đợi lượt chạy xong.</td></tr>
+    <tr><td><code>Tài khoản chưa được giao dự án nào</code></td><td>Nhờ admin giao dự án cho tài khoản của bạn.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="admin">10. Dành cho admin: cấu hình dự án</h2>
+<p>Chỉ tài khoản admin thấy mục <b>Cấu hình</b>. Trang này sửa cho <b>dự án đang chọn</b> ở thanh bên trái, gồm 4 tab.</p>
+
+<h3>Tab "Dự án"</h3>
+<figure><img src="huong-dan/img/11-cau-hinh-du-an.png" alt="Tab Dự án" loading="lazy"></figure>
+<ul>
+  <li><b>+ Tạo dự án mới</b>: nhập tên (vd tên khách hàng). Dự án mới chưa có môi trường nào, thêm ở tab Môi trường.</li>
+  <li><b>Lưu tên dự án</b>: đổi tên hiển thị.</li>
+  <li><b>Xóa dự án này</b>: xóa toàn bộ kịch bản, lịch sử, báo cáo và môi trường của dự án. <b>Không khôi phục được.</b> Không xóa được dự án cuối cùng hoặc khi đang có lần chạy.</li>
+</ul>
+
+<h3 id="admin-env">Tab "Môi trường"</h3>
+<figure><img src="huong-dan/img/12-moi-truong.png" alt="Tab Môi trường" loading="lazy"><figcaption>Mỗi môi trường là một thẻ. Bấm <b>Kiểm tra kết nối</b> để thử đăng nhập Odoo.</figcaption></figure>
+<ol>
+  <li>Bấm <b>+ Thêm môi trường</b> (hoặc <b>Sửa</b> trên thẻ có sẵn).</li>
+  <li>Điền <b>Tên môi trường</b> (Dev, UAT...), <b>Địa chỉ Odoo</b>, <b>Database</b> (bỏ trống nếu server chỉ có 1 database), <b>Tài khoản test</b> và <b>Mật khẩu</b>. Nên dùng một user riêng cho QC với đúng quyền cần test (vd Sales, Purchase, Inventory ở mức <i>User</i>).</li>
+  <li>Bấm <b>Kiểm tra kết nối</b> rồi <b>Lưu môi trường</b>. Mật khẩu được mã hóa và <b>không bao giờ hiện lại</b>; khi sửa, để trống ô mật khẩu nếu không đổi.</li>
+</ol>
+<figure><img src="huong-dan/img/13-sua-moi-truong.png" alt="Sửa môi trường và dữ liệu cho bộ test mẫu" loading="lazy"><figcaption>Mục <b>Dữ liệu cho bộ test mẫu</b>: điền tên khách hàng, nhà cung cấp, sản phẩm có thật trên Odoo của môi trường này.</figcaption></figure>
+<p>Bộ test mẫu viết bằng dữ liệu demo (chữ mờ trong mỗi ô). Điền tên đúng trên Odoo của môi trường rồi khi QC bấm <b>Dùng bộ này</b>, hệ thống tự thay tên trong kịch bản chép ra. Ô trống = giữ dữ liệu demo. Chỉ áp dụng cho bộ chép <b>sau này</b>; kịch bản đã chép thì sửa trong trang Soạn kịch bản.</p>
+
+<h3>Tab "Tài khoản QC"</h3>
+<figure><img src="huong-dan/img/14-tai-khoan-qc.png" alt="Tab Tài khoản QC" loading="lazy"></figure>
+<ul>
+  <li>Điền <b>Tên đăng nhập</b> và <b>Mật khẩu</b> (tối thiểu 8 ký tự), bấm <b>Lưu tài khoản</b>. Nhập tên đã có để đổi mật khẩu.</li>
+  <li>Tick <b>Được vào dự án này</b> để cho tài khoản vào dự án; bỏ tick để thu quyền (lưu ngay). QC chỉ thấy dự án được giao.</li>
+  <li><b>Xoá</b> tài khoản khi người đó nghỉ. Tài khoản chung trong tệp cấu hình server (<code>.env</code>) không xóa được ở đây.</li>
+</ul>
+
+<h3>Tab "AI kiểm tra"</h3>
+<figure><img src="huong-dan/img/15-ai-cau-hinh.png" alt="Tab AI kiểm tra" loading="lazy"></figure>
+<ol>
+  <li>Chọn <b>Nhà cung cấp</b> (Anthropic/Claude, OpenAI, Google Gemini hoặc loại tương thích OpenAI có địa chỉ riêng).</li>
+  <li>Nhập <b>API key</b> (lưu mã hóa, không hiện lại) và <b>Model</b>.</li>
+  <li>Bấm <b>Kiểm tra kết nối AI</b> (lấy danh sách model để chọn), rồi <b>Lưu cấu hình AI</b>. Để trống tất cả thì dùng mặc định của server; không có key thì nút AI tự ẩn.</li>
+</ol>
+
+<div class="tip">Thứ tự thiết lập một dự án mới: <b>Tạo dự án</b> → <b>Thêm môi trường</b> (Kiểm tra kết nối) → điền <b>Dữ liệu cho bộ test mẫu</b> → tạo <b>Tài khoản QC</b> và giao dự án → (tùy chọn) bật <b>AI</b>. Sau đó QC vào <a href="#bo-mau">Bộ test mẫu</a> và chạy.</div>
+</body>
+</html>
