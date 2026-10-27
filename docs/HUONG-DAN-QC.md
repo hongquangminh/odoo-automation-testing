@@ -117,6 +117,8 @@ kiểm tra thấy chữ "..."
 
 ### Trên trang web (không cần cài gì)
 
+> Có bản hướng dẫn **kèm ảnh màn hình** ngay trên web: bấm mục **Hướng dẫn** ở thanh bên trái.
+
 Mở địa chỉ trang web nhóm dev gửi, đăng nhập bằng tài khoản QC.
 
 0. **Chưa biết bắt đầu từ đâu?** Bấm **📚 Chọn bộ test mẫu theo phân hệ** (CRM, Bán hàng, Mua hàng, Kho, Kế toán), bấm **Dùng bộ này** để chép bộ mẫu vào dự án của bạn, rồi tick chạy luôn hoặc bấm **Sửa** để đổi tên khách hàng, sản phẩm cho khớp dữ liệu Odoo của bạn. Bộ mẫu gốc không bị đổi, chép nhiều lần được. Muốn tự thiết kế thì làm tiếp bước 1 hoặc 2 bên dưới. Mỗi phân hệ ghi rõ app và quyền tài khoản test cần có; thiếu quyền thì kịch bản báo không thấy menu/nút.
