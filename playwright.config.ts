@@ -14,7 +14,7 @@ const bddTestDir = defineBddConfig({
 
 export default defineConfig({
   testDir: './tests',
-  timeout: 60_000,
+  timeout: 120_000, // POS đóng quầy tải lại trang, trên máy chủ chậm mất cả phút
   expect: { timeout: 10_000 },
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,

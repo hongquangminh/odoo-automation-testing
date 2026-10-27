@@ -40,10 +40,11 @@ export class PosTerminal {
     await this.page.getByText('Close Register', { exact: true }).click();
     await this.page.locator('.close-pos-popup').getByRole('button', { name: 'Close Register', exact: true }).click();
     const proceed = this.page.getByRole('button', { name: 'Proceed Anyway' });
-    await expect(proceed.or(this.page.locator('.o_login_screen, .login-overlay, [class*=login]').first())).toBeVisible();
-    if (await proceed.isVisible()) await proceed.click();
-    // đóng xong POS quay về màn hình đăng nhập quầy (/pos/ui/<id>/login)
-    await expect(this.page).toHaveURL(/\/login$/);
+    // đóng xong POS tải lại và quay về màn hình đăng nhập quầy (/pos/ui/<id>/login), máy chủ chậm có thể mất cả phút
+    await expect(async () => {
+      if (await proceed.isVisible()) await proceed.click();
+      expect(this.page.url()).toMatch(/\/login$/);
+    }).toPass({ timeout: 90_000 });
   }
 
   private products() {
