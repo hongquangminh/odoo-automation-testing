@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Invalid, openStore } from './projects.mjs';
-import { dueSlot, runMessage, sendNotify } from './schedule.mjs';
+import { CHANNELS, dueSlot, runMessage, sendNotify } from './schedule.mjs';
 
 const vn = (iso) => Date.parse(iso + '+07:00'); // 2026-10-27 là thứ Ba (getUTCDay = 2)
 const sch = (o = {}) => ({ enabled: true, time: '02:00', days: [0, 1, 2, 3, 4, 5, 6], ...o });
@@ -65,12 +65,55 @@ test('lưu lịch và nơi nhận: kiểm tra dữ liệu, mã hoá token', () =
   const secret = 'tg' + Math.random().toString(36).slice(2);
   store.saveNotify(pid, { telegramToken: secret, telegramChat: '-100', webhookUrl: 'https://hook.vn/x', baseUrl: 'https://qc.vn/' });
   assert.doesNotMatch(JSON.stringify(store.project(pid).notify), new RegExp(secret));
-  assert.deepEqual(store.notifyConf(store.project(pid)), { telegramChat: '-100', telegramToken: secret, webhookUrl: 'https://hook.vn/x', baseUrl: 'https://qc.vn' });
-  store.saveNotify(pid, { telegramChat: '-100', baseUrl: '' }); // để trống = giữ token và webhook cũ
+  const conf = store.notifyConf(store.project(pid));
+  assert.deepEqual([conf.telegramToken, conf.telegramChat, conf.webhookUrl, conf.baseUrl, conf.zaloToken], [secret, '-100', 'https://hook.vn/x', 'https://qc.vn', '']);
+  store.saveNotify(pid, { telegramChat: '-100', baseUrl: '' }); // bí mật để trống = giữ nguyên
   assert.equal(store.notifyConf(store.project(pid)).telegramToken, secret);
   assert.throws(() => store.saveNotify(pid, { webhookUrl: 'http://x' }), Invalid);
-  store.saveNotify(pid, { telegramChat: '', clearWebhook: true });
-  assert.deepEqual(store.notifyConf(store.project(pid)), { telegramChat: '', telegramToken: '', webhookUrl: '', baseUrl: '' });
+  assert.throws(() => store.saveNotify(pid, { telegramChat: '-100', zaloChat: '1' }), /Zalo: còn thiếu Bot token/); // điền dở dang
+  assert.throws(() => store.saveNotify(pid, { telegramChat: '' }), /Telegram: còn thiếu Chat ID/);
+  store.saveNotify(pid, { clear: ['telegram', 'webhook'] });
+  const none = store.notifyConf(store.project(pid));
+  assert.deepEqual([none.telegramToken, none.telegramChat, none.webhookUrl], ['', '', '']);
+});
+
+test('mỗi kênh gửi đúng địa chỉ, header, nội dung; lỗi được báo và che token', async () => {
+  const calls = [];
+  let reply = () => new Response('{"ok":true}');
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, o) => (calls.push({ url, headers: o.headers, body: JSON.parse(o.body) }), reply(url));
+  try {
+    const cfg = { telegramToken: 'TG', telegramChat: '-1', zaloToken: 'ZL', zaloChat: 'z1', waToken: 'WA', waPhoneId: '123', waTo: '84 901-234-567', viberToken: 'VB', viberTo: 'v1', teamsUrl: 'https://teams.vn/hook', webhookUrl: 'https://w.vn/h' };
+    const text = 'dòng 1\ndòng 2';
+    const res = await sendNotify(cfg, text);
+    assert.deepEqual(res.map((r) => [r.channel, r.ok]), [['Telegram', true], ['Zalo', true], ['WhatsApp', true], ['Viber', true], ['Microsoft Teams', true], ['Webhook khác', true]]);
+    const by = Object.fromEntries(calls.map((c) => [new URL(c.url).host, c]));
+    assert.equal(calls[0].url, 'https://api.telegram.org/botTG/sendMessage');
+    assert.deepEqual(by['api.telegram.org'].body, { chat_id: '-1', text });
+    assert.equal(by['bot-api.zaloplatforms.com'].url, 'https://bot-api.zaloplatforms.com/botZL/sendMessage');
+    assert.deepEqual(by['bot-api.zaloplatforms.com'].body, { chat_id: 'z1', text });
+    assert.equal(by['graph.facebook.com'].headers.authorization, 'Bearer WA');
+    assert.deepEqual(by['graph.facebook.com'].body, { messaging_product: 'whatsapp', to: '84901234567', type: 'text', text: { body: text } });
+    assert.equal(by['chatapi.viber.com'].headers['x-viber-auth-token'], 'VB');
+    assert.deepEqual(by['chatapi.viber.com'].body, { receiver: 'v1', min_api_version: 1, sender: { name: 'QC web' }, type: 'text', text });
+    assert.equal(by['teams.vn'].body.attachments[0].content.body[0].text, 'dòng 1\n\ndòng 2');
+    assert.deepEqual(by['w.vn'].body, { text, content: text });
+
+    // WhatsApp có template: gửi dạng template, tham số không có xuống dòng
+    calls.length = 0;
+    await sendNotify({ waToken: 'WA', waPhoneId: '123', waTo: '849', waTemplate: 'qc_ket_qua' }, text);
+    assert.deepEqual(calls[0].body.template, { name: 'qc_ket_qua', language: { code: 'vi' }, components: [{ type: 'body', parameters: [{ type: 'text', text: 'dòng 1 | dòng 2' }] }] });
+
+    // kênh thiếu ô bắt buộc thì bỏ qua; WhatsApp không cần ô tuỳ chọn
+    assert.deepEqual(await sendNotify({ zaloToken: 'ZL' }, 'x'), []);
+
+    // lỗi: Viber trả HTTP 200 nhưng status khác 0; Zalo ok:false; HTTP lỗi chứa token thì bị che
+    reply = (url) => (url.includes('viber') ? new Response('{"status":2,"status_message":"invalidAuthToken"}') : url.includes('zalo') ? new Response('{"ok":false,"description":"bad chat"}') : new Response(`bad ${url}`, { status: 401 }));
+    const bad = await sendNotify({ viberToken: 'VB', viberTo: 'v1', zaloToken: 'ZL', zaloChat: 'z', telegramToken: 'SECRETTOKEN', telegramChat: '1' }, 'x');
+    assert.deepEqual(bad.map((r) => [r.channel, r.ok, r.message]), [['Telegram', false, 'HTTP 401 bad https://api.telegram.org/bot***/sendMessage'], ['Zalo', false, 'bad chat'], ['Viber', false, 'invalidAuthToken']]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test('gửi webhook; lỗi HTTP báo lại, không ném', async () => {
@@ -84,5 +127,6 @@ test('gửi webhook; lỗi HTTP báo lại, không ném', async () => {
   const [badR] = await sendNotify({ webhookUrl: base + '/bad' }, 'x');
   assert.deepEqual([badR.ok, badR.message], [false, 'HTTP 500 no']);
   assert.deepEqual(await sendNotify({}, 'x'), []);
+  assert.ok(CHANNELS.webhook);
   srv.close();
 });
