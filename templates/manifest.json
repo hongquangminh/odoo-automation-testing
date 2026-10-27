@@ -162,12 +162,17 @@
     {
       "id": "diem-ban-hang",
       "name": "Điểm bán hàng (Point of Sale)",
-      "needs": "Cần app Point of Sale, tài khoản test có quyền Point of Sale mức User và ít nhất 1 cửa hàng POS (mẫu dùng \"Cửa Hàng POS\", bấm Sửa để đổi sang tên cửa hàng của bạn). Bộ mẫu chỉ kiểm tra các màn hình quản lý (bảng điều khiển, phiên, thanh toán); màn hình bán hàng tại quầy (Open Register) chưa tự động hóa được.",
+      "needs": "Cần app Point of Sale, tài khoản test có quyền Point of Sale mức User và ít nhất 1 cửa hàng POS (mẫu dùng \"Cửa Hàng POS\", bấm Sửa để đổi sang tên cửa hàng của bạn). Bộ \"Bán tại quầy\" cần thêm: các sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\" đã bật \"Available in POS\" (tab Sales của sản phẩm), cửa hàng có phương thức thanh toán \"Cash\" và \"Card\". Mỗi lần chạy tạo thật 1 phiên và các đơn bán trên cửa hàng đó, nên dùng cửa hàng thử, không dùng cửa hàng đang bán thật.",
       "suites": [
         {
           "file": "man-hinh-pos",
           "name": "Màn hình quản lý POS",
           "description": "Bảng điều khiển có cửa hàng, danh sách phiên, danh sách thanh toán."
+        },
+        {
+          "file": "ban-tai-quay",
+          "name": "Bán tại quầy",
+          "description": "Mở quầy, chọn sản phẩm, thanh toán tiền mặt hoặc thẻ, đóng quầy."
         }
       ]
     }

@@ -2,6 +2,7 @@ import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
 import { escapeRegex } from '../pages/FormView';
+import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
 
 /**
@@ -70,6 +71,19 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra dòng': async ({ form }, target, value) => {
     await expect(await form.lineCell(...lineTarget(target))).toContainText(value);
   },
+
+  // 4 từ khóa dưới đây chạy trên màn hình bán hàng tại quầy của Point of Sale (cần mở bằng "Mở quầy" trước)
+  'Mở quầy': async ({ page, odoo }, shop) => {
+    await odoo.openApp('Point of Sale');
+    await odoo.openMenu('Dashboard');
+    await new PosTerminal(page).open(shop);
+  },
+
+  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page).addProduct(product, Number(qty || 1)),
+
+  'Thanh toán': async ({ page }, method) => new PosTerminal(page).pay(method),
+
+  'Đóng quầy': async ({ page }) => new PosTerminal(page).close(),
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
     await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();

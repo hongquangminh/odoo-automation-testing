@@ -9,5 +9,9 @@
   "Kiểm tra trạng thái": "kiểm tra trạng thái là {string}",
   "Kiểm tra trường": "kiểm tra trường {string} là {string}",
   "Kiểm tra dòng": "kiểm tra dòng {string} là {string}",
-  "Kiểm tra thấy chữ": "kiểm tra thấy chữ {string}"
+  "Kiểm tra thấy chữ": "kiểm tra thấy chữ {string}",
+  "Mở quầy": "mở quầy {string}",
+  "Chọn sản phẩm": "chọn sản phẩm {string} số lượng {string}",
+  "Thanh toán": "thanh toán bằng {string}",
+  "Đóng quầy": "đóng quầy"
 }

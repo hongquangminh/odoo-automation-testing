@@ -24,12 +24,17 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Kiểm tra trường** | Nhãn ô | Giá trị mong đợi | `Customer` / `Công ty TNHH Demo An Phát` |
 | **Kiểm tra dòng** | `chữ trên dòng > tên cột` | Giá trị mong đợi | `Mực in (hộp) > Quantity` / `5` |
 | **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
+| **Mở quầy** | Tên cửa hàng POS | | `Cửa Hàng POS` |
+| **Chọn sản phẩm** | Tên sản phẩm | Số lượng | `Mực in (hộp)` / `2` |
+| **Thanh toán** | Phương thức thanh toán | | `Cash`, `Card` |
+| **Đóng quầy** | | | |
 
 Ghi chú:
 - **Bấm nút** bấm được cả nút trên màn hình lẫn giai đoạn trên thanh trạng thái (vd CRM: `Qualified`, `Proposition`), và nút chuyển kiểu xem (`List View`). Hộp thoại xác nhận khi Hủy (Sales, Kho) thì bấm tiếp `Ok`.
 - **Nhập** vào ô chọn từ danh sách (Khách hàng, Sản phẩm...): test tự gõ và chọn dòng gợi ý khớp. Giá trị phải là **dữ liệu có sẵn** trong Odoo.
 - **Thêm dòng sản phẩm** dùng được cho đơn bán, đơn mua và phiếu kho (bảng dòng đầu tiên trên màn hình). Ở phiếu kho, số lượng là cột *Demand*.
 - **Sửa dòng** / **Kiểm tra dòng**: tìm dòng có chứa chữ ở bên trái dấu `>`, rồi lấy ô ở cột có tiêu đề bên phải dấu `>`. Vd sửa số lượng thực nhận trên phiếu nhập kho: `Mực in (hộp) > Quantity`.
+- **Mở quầy / Chọn sản phẩm / Thanh toán / Đóng quầy** chạy trên màn hình bán hàng tại quầy (Point of Sale > Open Register), theo đúng thứ tự: mở quầy → chọn sản phẩm (nhiều lần) → thanh toán (xong tự sang đơn mới, thanh toán được nhiều đơn) → đóng quầy. Phiên đang mở dở từ lần chạy lỗi trước sẽ được mở tiếp, không tạo thêm. Sản phẩm phải được bật **Available in POS**. Mỗi lần chạy tạo thật 1 phiên và đơn bán trên cửa hàng, nên chạy trên cửa hàng thử. Đóng quầy để trống ô đếm tiền, POS báo lệch tiền và test tự bấm *Proceed Anyway*.
 - Tài khoản QC không có quyền tạo sản phẩm: chỉ dùng sản phẩm đã có. Phiếu kho chỉ nhận sản phẩm hàng hóa (vd `Mực in (hộp)`, `Máy in laser A4`), không nhận sản phẩm dịch vụ.
 - Tài khoản QC cần quyền **Purchase** và **Inventory** (mức *User*) thì mới chạy được kịch bản mua hàng/kho.
 
