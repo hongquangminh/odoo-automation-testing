@@ -325,7 +325,8 @@ async function goTab(name) {
   }
   showTab(name);
 }
-document.addEventListener('input', (e) => { if (!e.target.closest('#dlg') && e.target.closest('form')) { dirty = true; $('#dirtyBadge').hidden = false; } });
+const markDirty = () => { dirty = true; $('#dirtyBadge').hidden = false; };
+document.addEventListener('input', (e) => { if (!e.target.closest('#dlg') && e.target.closest('form')) markDirty(); });
 addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 document.querySelector('.tabs').onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) goTab(t.dataset.tab); };
 document.querySelector('.tabs').onkeydown = (e) => {
@@ -355,8 +356,8 @@ $('#addEnv').onclick = async () => { if (await leaveForm()) { editing = null; re
 $('#envs').onclick = async (e) => {
   const act = e.target.dataset.act;
   if (!act) return;
-  if (act === 'addRole') return $('#roles').insertAdjacentHTML('beforeend', roleRow()), $('#roles').lastElementChild.querySelector('input').focus();
-  if (act === 'delRole') return e.target.closest('.role').remove();
+  if (act === 'addRole') return markDirty(), $('#roles').insertAdjacentHTML('beforeend', roleRow()), $('#roles').lastElementChild.querySelector('input').focus();
+  if (act === 'delRole') return markDirty(), e.target.closest('.role').remove(); // thêm/xoá dòng không phát sinh sự kiện input
   const id = e.target.closest('[data-id]').dataset.id;
   const env = view.envs.find((x) => x.id === id);
   if (act === 'cancel' && await leaveForm()) { editing = undefined; renderEnvs(); }

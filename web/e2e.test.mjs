@@ -113,3 +113,21 @@ test('Tài khoản: xoá Admin dự án cảnh báo mất dự án riêng', asyn
   assert.match(await page.innerText('#dlgText'), /dự án riêng của họ bị xoá luôn/);
   await page.click('#dlgNo');
 });
+
+test('Cấu hình: chỉ xoá một vai trò Odoo cũng là thay đổi chưa lưu', async () => {
+  await fetch(`${BASE}/api/admin/env`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name: 'Co-vai-tro', url: 'https://odoo.example', user: 'qc', password: TEST_PW, roles: [{ name: 'Ke toan', user: 'ke', password: TEST_PW }] }) });
+  const page = await newPage();
+  await page.goto(BASE + '/settings#env');
+  await page.locator('#envs [data-id]', { hasText: 'Co-vai-tro' }).locator('[data-act=edit]').first().click();
+  await page.click('[data-act=delRole]');
+  assert.equal(await page.isVisible('#dirtyBadge'), true);
+  await page.click('[data-tab=ai]');
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgNo'); // ở lại: form vẫn không có vai trò
+  assert.equal(await page.locator('#roles .role').count(), 0);
+  await page.click('[data-tab=ai]');
+  await page.click('#dlgYes'); // bỏ thay đổi: về cấu hình đã lưu
+  await page.click('[data-tab=env]');
+  await page.locator('#envs [data-id]', { hasText: 'Co-vai-tro' }).locator('[data-act=edit]').first().click();
+  assert.equal(await page.locator('#roles .role').count(), 1);
+});
