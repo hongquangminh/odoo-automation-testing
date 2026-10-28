@@ -163,6 +163,9 @@ Tính năng: Bán hàng
 <p>Nếu admin đã bật, cạnh mỗi file có nút <b>AI kiểm tra</b> (và nút <b>🤖 AI kiểm tra</b> ở trang soạn). AI đọc kịch bản và góp ý: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm <i>Dùng bản đề xuất</i> trong trang soạn). Việc này mất vài giây đến vài chục giây.</p>
 <figure><img src="huong-dan/img/09-ai-nhan-xet.png" alt="AI nhận xét" loading="lazy"><figcaption>Khung <b>AI nhận xét</b>: nhận xét chung và từng dòng cần chú ý.</figcaption></figure>
 <div class="note">AI chỉ <b>góp ý tham khảo, có thể sai</b>. Kịch bản vẫn chạy bình thường dù không làm theo.</div>
+<h3>Sinh kịch bản từ file test case</h3>
+<p>Vào menu <b>Sinh bằng AI</b>, tải file test case (Excel, CSV, văn bản) hoặc dán nội dung rồi bấm <b>Sinh kịch bản</b>. AI đọc menu thật trên môi trường đang chọn và viết <b>bản nháp</b> dùng đúng bộ từ khóa. Phần không tự động được (gọi API, gửi email, hệ thống ngoài Odoo...) không bị bịa bước mà thành ghi chú và tag <code>@fixme</code>, khi chạy hiện là <i>Bỏ qua</i>. Xem lại bản nháp, sửa nếu cần rồi bấm <b>Lưu vào dự án</b>. Mỗi file nên dưới khoảng 30 test case.</p>
+<div class="note">Bản nháp đúng tên menu nhưng có thể sai thứ tự thao tác hoặc dữ liệu mẫu: luôn chạy thử trước khi dùng.</div>
 
 <h2 id="chay">6. Chạy test</h2>
 <figure><img src="huong-dan/img/06-chay-test.png" alt="Nút chạy test" loading="lazy"><figcaption>Nút chạy các file đã chọn và chạy theo tag.</figcaption></figure>
