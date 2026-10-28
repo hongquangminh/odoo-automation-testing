@@ -46,6 +46,11 @@ test('/api/run-detail: lần chạy cũ hơn 50 lần vẫn xem được; id l�
   assert.equal((await get('/api/run-detail?id=20250101-000000')).status, 404);
   assert.equal((await get('/api/run-detail?id=20260901-000000')).status, 404);
   assert.equal((await get('/api/run-detail?id=../projects')).status, 404);
+  // tài khoản xem được cả 2 dự án: đang chọn dự án B thì không mở run của dự án A
+  const other = (await (await fetch(`${BASE}/api/admin/projects`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name: 'Dự án B' }) })).json()).id;
+  const inB = await fetch(`${BASE}/api/run-detail?id=20261001-000000`, { headers: { cookie, 'x-project': other } });
+  assert.equal(inB.status, 404);
+  assert.match((await inB.json()).errors[0], /dự án khác/);
 });
 
 test('Chọn tất cả sau khi lọc chỉ chạy file đang hiển thị', async () => {

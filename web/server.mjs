@@ -438,6 +438,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/run-detail') { // 1 lần chạy theo id (deep link từ Tổng quan, kể cả lần cũ hơn 50 lần gần nhất)
       const id = q('id'), m = /^\d{8}-\d{6}$/.test(id) ? readMeta(id) : null;
       if (!m || !ids.includes(m.projectId)) return json(res, { errors: ['Không có lần chạy này hoặc bạn không được xem'] }, 404);
+      if (m.projectId !== project?.id) return json(res, { errors: ['Lần chạy này thuộc dự án khác, hãy đổi dự án ở thanh trên cùng rồi mở lại'] }, 404);
       return json(res, { run: withTests(m) });
     }
     if (req.method === 'GET' && p === '/api/dashboard') {
