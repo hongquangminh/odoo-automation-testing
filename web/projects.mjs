@@ -11,6 +11,8 @@ export const DEFAULT_PROJECT = 'default';
 export class Invalid extends Error {}
 const need = (ok, msg) => { if (!ok) throw new Invalid(msg); };
 
+/** Vai trò ghi sẵn cho tài khoản test chính của môi trường (tag @vai-tro-mac-dinh); vai trò thêm không được trùng tên này */
+export const DEFAULT_ROLE = 'Mặc định';
 export const slug = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
 const writeSecret = (file, data) => { writeFileSync(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data), { mode: 0o600 }); renameSync(file + '.tmp', file); };
@@ -109,7 +111,26 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
     visible: (role, user) => db.projects.filter((p) => (p.owner ? p.owner === user : role === 'admin' || db.users[user]?.projects.includes(p.id))),
     /** Tài khoản tự quản lý dự án/môi trường của mình (admin tạo với ô "tự quản lý") */
     selfManaged: (user) => !!db.users[user]?.own,
-    conn: (env) => (env ? { odooUrl: env.url, odooDb: env.db, odooUser: env.user, odooPassword: unseal(env.password) } : {}),
+    /** odooRoles: tài khoản chính (vai trò "Mặc định") + các vai trò thêm, mật khẩu đã giải mã; chỉ dùng để truyền cho tiến trình chạy test */
+    conn: (env) => (env ? {
+      odooUrl: env.url, odooDb: env.db, odooUser: env.user, odooPassword: unseal(env.password),
+      odooRoles: [{ name: DEFAULT_ROLE, user: env.user, password: unseal(env.password) }, ...(env.roles ?? []).map((r) => ({ name: r.name, user: r.user, password: unseal(r.password) }))].map((r) => ({ ...r, slug: slug(r.name) })),
+    } : {}),
+    /** Vai trò thêm đã đọc từ form (ô mật khẩu trống = giữ mật khẩu đã lưu của vai trò cùng tên trong `e`); `plain` = true trả mật khẩu rõ để thử kết nối */
+    parseRoles(roles, e, plain) {
+      const out = (roles ?? []).map((r) => {
+        const name = trim(r.name), old = e?.roles?.find((o) => o.name.toLowerCase() === name.toLowerCase());
+        need(name && trim(r.user), 'Mỗi vai trò cần có tên và tài khoản Odoo');
+        const password = trim(r.password) || (plain ? unseal(old?.password) : old?.password);
+        return { name, user: trim(r.user), password: trim(r.password) && !plain ? seal(trim(r.password)) : password };
+      });
+      for (const r of out) {
+        need(slug(r.name) && slug(r.name) !== slug(DEFAULT_ROLE), `Tên vai trò "${r.name}" không hợp lệ hoặc trùng "${DEFAULT_ROLE}" (tài khoản test chính)`);
+        need(r.password, `Nhập mật khẩu cho vai trò "${r.name}"`);
+      }
+      need(new Set(out.map((r) => slug(r.name))).size === out.length, 'Có 2 vai trò trùng tên');
+      return out;
+    },
 
     createProject(name, owner) {
       name = trim(name);
@@ -146,7 +167,7 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       // dữ liệu riêng cho bộ test mẫu (demo → thật): bỏ ô trống; dấu " làm hỏng cú pháp Gherkin
       const data = Object.fromEntries(Object.entries(b.data ?? {}).map(([k, v]) => [k, trim(v)]).filter(([, v]) => v));
       need(!Object.values(data).some((v) => /["\n]/.test(v)), 'Dữ liệu mẫu không được chứa dấu " hoặc xuống dòng');
-      const next = { id: e?.id ?? newId('e'), name: trim(b.name), url: trim(b.url), db: trim(b.db), user: trim(b.user), data, password: trim(b.password) ? seal(trim(b.password)) : e.password };
+      const next = { id: e?.id ?? newId('e'), name: trim(b.name), url: trim(b.url), db: trim(b.db), user: trim(b.user), data, roles: this.parseRoles(b.roles, e), password: trim(b.password) ? seal(trim(b.password)) : e.password };
       e ? Object.assign(e, next) : p.envs.push(next);
       save();
     },

@@ -10,6 +10,8 @@
   "Kiểm tra trường": "kiểm tra trường {string} là {string}",
   "Kiểm tra dòng": "kiểm tra dòng {string} là {string}",
   "Kiểm tra thấy chữ": "kiểm tra thấy chữ {string}",
+  "Kiểm tra không thấy chữ": "kiểm tra không thấy chữ {string}",
+  "Đăng nhập với vai trò": "đăng nhập với vai trò {string}",
   "Mở quầy": "mở quầy {string}",
   "Chọn sản phẩm": "chọn sản phẩm {string} số lượng {string}",
   "Thanh toán": "thanh toán bằng {string}",

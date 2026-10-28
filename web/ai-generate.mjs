@@ -16,7 +16,8 @@ Quy tắc chuyển đổi:
 - Không bịa dữ liệu: tên khách hàng, sản phẩm, kho... lấy đúng từ tài liệu. Tài liệu không nói rõ thì ghi vào "notes" để QC điền.
 - Chuẩn bị, dữ liệu mẫu, các bước gốc và kết quả mong đợi gốc ghi thành dòng ghi chú bắt đầu bằng "  # " ngay phía trên dòng tag của kịch bản, để người đọc đối chiếu.
 - Kết quả mong đợi nào bộ máy kiểm tra được (trạng thái, ô, dòng, chữ trên màn hình) thì viết thành bước "Thì kiểm tra ...".
-- Phần bộ máy KHÔNG làm được (gọi API/webhook, hệ thống ngoài, email, file/log ngoài Odoo, tác vụ chạy nền, nhiều tài khoản...) thì tuyệt đối không bịa bước. Chỉ sinh các bước làm được trên giao diện Odoo. Kịch bản nào không có bước nào làm được thì để trống bước và thêm tag @fixme (bị bỏ qua khi chạy) cùng @cho-lam-tay; kịch bản chỉ làm được một phần thì giữ các bước làm được và ghi rõ phần còn lại trong ghi chú. Cả hai trường hợp đều đưa vào "notes".
+- Phần bộ máy KHÔNG làm được (gọi API/webhook, hệ thống ngoài, email, file/log ngoài Odoo, tác vụ chạy nền, nhiều tài khoản ngoài các vai trò đã khai báo...) thì tuyệt đối không bịa bước. Chỉ sinh các bước làm được trên giao diện Odoo. Kịch bản nào không có bước nào làm được thì để trống bước và thêm tag @fixme (bị bỏ qua khi chạy) cùng @cho-lam-tay; kịch bản chỉ làm được một phần thì giữ các bước làm được và ghi rõ phần còn lại trong ghi chú. Cả hai trường hợp đều đưa vào "notes".
+- Nếu có "Vai trò Odoo khai báo trên môi trường" và test case nói rõ chạy bằng người dùng/vai trò nào (vd Sales, Kế toán), thêm tag @vai-tro-<slug> (slug đúng như danh sách) vào dòng tag của kịch bản đó; chỉ dùng vai trò có trong danh sách. Test case kiểm tra quyền (vai trò X không được thấy/làm Y) dùng bước "Thì kiểm tra không thấy chữ ...". Kịch bản đổi vai trò giữa chừng dùng bước "đăng nhập với vai trò ...".
 - Mỗi kịch bản chạy độc lập từ đầu nên phải tự mở menu. Thêm tag @smoke cho kịch bản luồng chính đơn giản nhất của mỗi nhóm nếu tài liệu có.
 - Đầu file: "# language: vi" rồi "Tính năng: ..." (đặt theo nội dung tài liệu).
 Trả lời bằng tiếng Việt cho summary và notes. "feature" là toàn bộ nội dung file .feature.`;
@@ -79,13 +80,14 @@ export function onlySkipped(feature) {
 }
 
 /**
- * @param {{ source: string, name: string, ai: object, menus?: string[], labels: (feature: string) => Promise<{hint: string, warnings: string[]}> }} o
+ * @param {{ source: string, name: string, ai: object, menus?: string[], roles?: {name: string, slug: string}[], labels: (feature: string) => Promise<{hint: string, warnings: string[]}> }} o
  * labels: nhãn thật đọc từ Odoo cho các menu mà bản nháp dùng, để AI sửa một lần nếu có chỗ sai
  * @returns {Promise<{summary: string, notes: string[], feature: string, warnings: string[]}>}
  */
-export async function aiGenerate({ source, name, ai, menus = [], labels }) {
+export async function aiGenerate({ source, name, ai, menus = [], roles = [], labels }) {
   const menuText = menus.length ? `\n\nDanh sách menu có thật trên Odoo:\n${menus.slice(0, MAX_MENUS).join('\n')}` : '';
-  const user = `Tài liệu test case (${name}):\n\n${source}${menuText}`;
+  const roleText = roles.length ? `\n\nVai trò Odoo khai báo trên môi trường (tên → slug):\n${roles.map((r) => `${r.name} → ${r.slug}`).join('\n')}` : '';
+  const user = `Tài liệu test case (${name}):\n\n${source}${menuText}${roleText}`;
   let r = parse(await complete(ai, SYSTEM, SCHEMA, user));
   const problems = async (f) => [...checkFeature(f, name), ...(await labels(f)).warnings.filter((w) => !w.startsWith('Không kiểm tra được'))];
   let found = await problems(r.feature);
