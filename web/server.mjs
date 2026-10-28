@@ -340,7 +340,7 @@ const server = createServer(async (req, res) => {
       const runs = project ? listRuns(project.id) : [];
       return json(res, {
         role, user: session.user, aiEnabled: aiReady(aiOf(project)), running, canConfig: role === 'admin' || store.selfManaged(session.user),
-        projects: visible.map(({ id, name }) => ({ id, name })), project: project && { id: project.id, name: project.name },
+        projects: visible.map(({ id, name, owner }) => ({ id, name, private: !!owner })), project: project && { id: project.id, name: project.name },
         envs: project?.envs.map(({ id, name, url }) => ({ id, name, url })) ?? [], env: env?.id ?? null,
         cases: project ? listCases(project.id) : [], runs, hist: histories(runs),
       });
