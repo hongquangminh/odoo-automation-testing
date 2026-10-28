@@ -2,11 +2,11 @@
 
 Dev bắt đầu tại [HANDOFF.md](HANDOFF.md) để xem quyết định thiết kế, điểm tích hợp và tiêu chí nghiệm thu.
 
-Mở `prototype.html` qua máy chủ HTTP cùng thư mục. Giữ `workflow.js` và `evidence-demo.svg` cạnh HTML.
+Mở `prototype.html` qua máy chủ HTTP cùng thư mục. Giữ `workflow.js`, `upgrades.js` và `evidence-demo.svg` cạnh HTML.
 
 ## Luồng có thể trải nghiệm
 
-- Chọn dự án và môi trường; tạo dự án bằng nút riêng chỉ hiện với Admin.
+- Chọn dự án và môi trường; tạo dự án bằng nút riêng hiện với Admin hệ thống và Admin dự án.
 - Lọc kịch bản theo bộ test, phân hệ, kết quả; thêm bộ test mẫu.
 - Chọn file Gherkin, xem tên kịch bản rồi nhập vào dự án; từ chối file trùng tên.
 - Chọn Excel: chỉ mô phỏng bước xem trước và thêm một hàng, chưa phân tích bảng tính.
@@ -18,8 +18,23 @@ Mở `prototype.html` qua máy chủ HTTP cùng thư mục. Giữ `workflow.js` 
 
 ## Giới hạn
 
-Đây là bản mẫu, chưa tích hợp vào web chạy thật. Các lần chạy, hình bằng chứng và kết quả đều mô phỏng. Cấu hình, kịch bản và lịch sử mới chỉ giữ trong bộ nhớ của phiên trang; tải lại sẽ khôi phục dữ liệu mẫu. Không gửi yêu cầu tới Odoo/AI, không lưu mật khẩu hoặc API key. Bộ chuyển Admin/QC chỉ mô phỏng UI, không thay thế phân quyền máy chủ.
+Đây là bản mẫu, chưa tích hợp vào web chạy thật. Các lần chạy, hình bằng chứng và kết quả đều mô phỏng. Cấu hình, kịch bản và lịch sử mới chỉ giữ trong bộ nhớ của phiên trang; tải lại sẽ khôi phục dữ liệu mẫu. Không gửi yêu cầu tới Odoo/AI, không lưu mật khẩu hoặc API key. Bộ chuyển Admin hệ thống/Admin dự án/User chỉ mô phỏng UI, không thay thế phân quyền máy chủ.
 
 ## Kiểm tra đã thực hiện
 
 Chromium ở desktop 1440px và mobile 390px: chạy hoàn tất/dừng, hiển thị lỗi, tạo dự án trống, lưu môi trường, thêm mẫu, nhập Gherkin, lưu kịch bản, cảnh báo chưa lưu, bỏ thay đổi, lưu và tiếp tục, dữ liệu riêng từng dự án/môi trường, giữ lịch sử khi đổi tên môi trường và ẩn quản trị với QC. Không ghi nhận lỗi JavaScript trong các luồng đã kiểm tra.
+
+## Cập nhật theo source ngày 28/10/2026
+
+Đối chiếu main `1825b97`. Chi tiết: [SOURCE-ALIGNMENT.md](SOURCE-ALIGNMENT.md).
+
+- Tổng quan: bộ lọc 7/30/90 ngày, môi trường, chỉ số và phân hệ từ dữ liệu mô phỏng.
+- Ba vai trò, dự án riêng, đổi vai trò/xóa tài khoản có xác nhận hậu quả.
+- Lịch chạy: tạo/sửa/bật/tắt/xóa, giờ Việt Nam, ngày trong tuần, môi trường, tag, chỉ báo lỗi.
+- Thông báo: Telegram, Zalo, Teams, webhook; lưu trạng thái, xóa kênh, gửi thử mô phỏng.
+- AI: nhập mô tả/chọn tài liệu → xem bản nháp và cảnh báo → chỉnh sửa → lưu trong bộ test.
+- Môi trường: kiểm tra kết nối mô phỏng, dữ liệu bộ mẫu, xóa kèm lịch liên quan.
+
+Lịch không thực thi theo thời gian; AI trả bản nháp cố định; không gửi thông báo hoặc kết nối Odoo. Dashboard chỉ tổng hợp các lần chạy mẫu, chưa dựng biểu đồ theo ngày/flaky. Trường dữ liệu bộ mẫu minh họa cách trình bày, chưa thay placeholder khi sao chép mẫu.
+
+Kiểm tra bổ sung ngày 28/10: Chromium desktop 1440px/mobile 390px; lịch thêm/sửa/bật/tắt/xóa, validation ngày, lưu trước chuyển tab, xóa môi trường kèm lịch; thông báo thiếu cấu hình/lưu/gửi thử; phân tách dự án theo ba vai trò; xác nhận đổi vai trò/xóa tài khoản; AI chuyển editor/lưu; chạy hoàn tất và bằng chứng lỗi. Không ghi nhận lỗi JavaScript ở các luồng này.

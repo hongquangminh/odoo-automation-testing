@@ -8,13 +8,13 @@
 python3 -m http.server 4173 --directory docs/design
 ```
 
-Mở `http://localhost:4173/prototype.html`. Không cần cài thư viện để xem bản mẫu. `prototype.html`, `workflow.js` và `evidence-demo.svg` phải ở cùng thư mục.
+Mở `http://localhost:4173/prototype.html`. Không cần cài thư viện để xem bản mẫu. `prototype.html`, `workflow.js`, `upgrades.js` và `evidence-demo.svg` phải ở cùng thư mục.
 
 ## Quyết định thiết kế đã thống nhất
 
 - Giữ tiếng Việt, vàng A1 `#ffb700`, chữ `#212121`, nền sáng; ưu tiên rõ thao tác và dễ đọc.
-- Thanh trên: **Dự án → Môi trường | ＋ Tạo dự án**. Hai bộ chọn nằm cạnh nhau; nút tạo ở nhóm riêng, nhìn thấy trực tiếp và chỉ dành cho Admin.
-- Cấu hình dự án chỉ quản lý dự án đang chọn: thông tin, môi trường, quyền truy cập và AI.
+- Thanh trên: **Dự án → Môi trường | ＋ Tạo dự án**. Hai bộ chọn nằm cạnh nhau; nút tạo ở nhóm riêng, nhìn thấy trực tiếp và dành cho Admin hệ thống và Admin dự án.
+- Cấu hình dự án chỉ quản lý dự án đang chọn: thông tin, môi trường, quyền truy cập (Admin hệ thống), AI, lịch chạy và thông báo.
 - Tài khoản QC là quản trị toàn hệ thống; cấp quyền QC thuộc từng dự án. Hai phạm vi tách riêng.
 - Bộ test giúp chọn nhóm kịch bản; có bộ mẫu, nhập Excel/Gherkin và trình soạn thảo.
 - Khi chạy: hiện dự án/môi trường, tiến độ, bước hiện tại, khả năng quay lại theo dõi và mở kết quả.
@@ -26,9 +26,13 @@ Mở `http://localhost:4173/prototype.html`. Không cần cài thư viện để
 
 Prototype tập trung vào các luồng chính, không phải danh mục đầy đủ mọi tính năng production. Giữ các chức năng đang có như đăng nhập/đăng xuất, dashboard, xuất Excel, lịch sử/báo cáo/trace, gợi ý từ Odoo, kiểm tra AI, dữ liệu mẫu theo môi trường, lịch chạy và thông báo.
 
-Phiên bản đã khảo sát chức năng lịch chạy/thông báo: `d5894a099cba950c818ccb6eac1906330cf6169b` (PR #36). Nhánh này đã có lịch chạy và thông báo Telegram, Zalo, Teams, webhook. Prototype chưa thiết kế các màn này: đưa chúng vào cấu hình dự án bằng cùng ngôn ngữ thiết kế và giữ nguyên hành vi/backend khi làm lại UI.
+Đã đối chiếu main `1825b97c1161a3c0aade75516c925912c9f122ed` ngày 28/10/2026. Bản mẫu đã bổ sung lịch chạy, Telegram/Zalo/Teams/webhook, ba vai trò và dự án riêng, sinh kịch bản AI, tổng quan, kiểm tra kết nối và dữ liệu bộ mẫu. Xem [SOURCE-ALIGNMENT.md](SOURCE-ALIGNMENT.md) để phân biệt hành vi đã thiết kế, mô phỏng và phần cần giữ khi tích hợp.
 
-Điểm xuất phát trong code: `web/nav.js`, `web/ui.css`, `web/index.html`, `web/dashboard.html`, `web/editor.html`, `web/templates.html`, `web/settings.html`, `web/server.mjs`. Đọc phiên bản mới nhất trên main trước khi sửa. Không copy các handler mô phỏng trong `workflow.js` vào production; file này bổ sung/ghi đè handler của HTML chỉ để thử UX.
+Admin hệ thống quản lý dự án chung và tài khoản. Admin dự án chỉ thấy và cấu hình dự án riêng của mình, không quản lý tài khoản hoặc giao quyền. User chỉ thấy dự án được giao, không có quyền cấu hình. **Admin hệ thống không xem được dự án riêng của người khác.** Dùng `canConfig` cùng phạm vi tài khoản từ server, không suy luận mọi quyền từ `role === 'admin'`.
+
+Nâng User thành Admin dự án: bỏ quyền dự án chung, tạo dự án riêng trống. Hạ về User: xóa toàn bộ dự án riêng và dữ liệu, sau đó cần giao lại dự án chung. Xóa Admin dự án cũng xóa dữ liệu riêng. Cả hai thao tác phải có xác nhận rõ hậu quả, trạng thái đang xử lý và lỗi API; không được báo thành công trước phản hồi server. Tài khoản cấu hình qua `.env` không có đổi vai trò/xóa trên UI.
+
+Điểm xuất phát trong code: `web/nav.js`, `web/ui.css`, `web/index.html`, `web/dashboard.html`, `web/editor.html`, `web/templates.html`, `web/settings.html`, `web/server.mjs`. Đọc phiên bản mới nhất trên main trước khi sửa. Không copy các handler mô phỏng trong `workflow.js`/`upgrades.js` vào production; file này bổ sung/ghi đè handler của HTML chỉ để thử UX.
 
 ## Ánh xạ API để đối chiếu
 
@@ -39,17 +43,20 @@ Các endpoint sau đã thấy trong source lúc khảo sát; kiểm tra lại co
 | Ngữ cảnh, dữ liệu chạy | `GET /api/state`; header `x-project`, `x-env` trong `web/nav.js` |
 | Tạo/sửa/xóa dự án | `/api/admin/projects`, `/api/admin/project`, `/api/admin/project/delete` |
 | Môi trường và kiểm tra kết nối | `/api/admin/env`, `/api/admin/env/delete`, `/api/admin/env/test` |
-| Tài khoản / quyền | `/api/admin/users`, `/api/admin/users/delete`, `/api/admin/project-users` |
+| Tài khoản / quyền | `/api/admin/users`, `/api/admin/users/delete`, `/api/admin/users/role`, `/api/admin/project-users` |
 | Bộ mẫu / nhập | `/api/templates`, `/api/template/use`, `/api/upload` |
 | Soạn / kiểm tra / gợi ý | `/api/file`, `/api/save`, `/api/check`, `/api/keywords`, `/api/suggest` |
 | Chạy và báo cáo | `/api/run`, `/api/state`, `/api/dashboard`, `/api/export` |
-| AI | `/api/ai`, `/api/admin/ai-models`, cấu hình qua `/api/admin/project` |
+| AI | `/api/generate`, `/api/ai`, `/api/admin/ai-models`, cấu hình qua `/api/admin/project` |
+
+| Lịch chạy | `/api/admin/schedule`, `/api/admin/schedule/delete` |
+| Nơi nhận | `/api/admin/notify`, `/api/admin/notify/test` |
 
 Nút dừng và tiến độ từng bước trong prototype là đề xuất UX; đối chiếu khả năng backend, bổ sung cơ chế hủy/trạng thái đúng hoặc ghi rõ giới hạn. Không hiển thị tiến độ giả cho test thật.
 
 ## Tiêu chí nghiệm thu
 
-- [ ] Admin thấy nút tạo dự án trực tiếp; QC không thấy và server từ chối API quản trị trái quyền.
+- [ ] Admin hệ thống và Admin dự án thấy nút tạo dự án trực tiếp; User không thấy và server từ chối API quản trị trái quyền.
 - [ ] Chuyển dự án/môi trường đồng bộ dữ liệu; không hiển thị nhầm kết quả cũ trong khi tải; xử lý phản hồi API đến trễ.
 - [ ] Kịch bản dùng chung trong dự án, kết quả tách theo môi trường; đổi tên môi trường không làm mất lịch sử (dùng ID ổn định).
 - [ ] Upload Excel/Gherkin được parse và kiểm tra thật; quy tắc file trùng tên rõ ràng; bộ mẫu không nhân bản ngoài ý muốn.
@@ -58,7 +65,10 @@ Nút dừng và tiến độ từng bước trong prototype là đề xuất UX;
 - [ ] Ảnh/log/trace thật thuộc đúng lần chạy và được bảo vệ bởi quyền truy cập.
 - [ ] Không đưa mật khẩu/API key vào localStorage, HTML, log hoặc phản hồi API; dùng cơ chế bảo vệ hiện có của server.
 - [ ] Hỗ trợ bàn phím, focus, nhãn input và trạng thái không chỉ dựa vào màu; desktop 1440px và mobile 390px không tràn toàn trang.
-- [ ] Giữ các tính năng production chưa có trong prototype, đặc biệt lịch chạy/thông báo mới trên main.
+- [ ] Lịch chạy dùng ID môi trường, giờ Việt Nam, ít nhất một ngày; xóa môi trường xóa lịch liên quan; giữ lịch sử khi xóa lịch.
+- [ ] Thông báo lưu trước gửi thử, hỗ trợ nhiều kênh, báo thành công/lỗi từng kênh; bí mật đã lưu chỉ trả về cờ tồn tại.
+- [ ] Sinh AI hiển thị cảnh báo menu/nhãn, cho chỉnh sửa, xác nhận trùng file trước lưu; không tự chạy.
+- [ ] Giữ biểu đồ theo ngày, flaky, báo cáo/trace và xuất Excel thật trong production.
 
 ## Kiểm chứng và giới hạn
 

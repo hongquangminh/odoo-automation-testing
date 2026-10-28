@@ -8,7 +8,7 @@ let configurationDirty=false,dirtyForm=null,formSnapshot=null;
 const state=()=>projects[projectId];
 const currentEnv=()=>state().envs.find(e=>e.id===state().env);
 const currentName=()=>projectSelect.selectedOptions[0]?.textContent||'';
-const isAdmin=()=>$('#preview-role').value==='admin';
+const isAdmin=()=>$('#preview-role').value!=='qc';
 const statusLabel={passed:'✓ Đạt',failed:'! Có lỗi',new:'— Chưa chạy',running:'◷ Đang chạy',pending:'— Chờ chạy',skipped:'— Bỏ qua'};
 function pill(status){return `<span class="status ${status==='failed'?'fail':['new','pending','skipped','running'].includes(status)?'wait':''}">${statusLabel[status]||status}</span>`}
 function askLeave(action){if(!configurationDirty){action();return}pendingNavigation=action;$('#unsaved-dialog').showModal()}
@@ -20,7 +20,7 @@ $('#discard-editing').onclick=()=>{discard();$('#unsaved-dialog').close();const 
 $('#save-leave').onclick=()=>{const f=dirtyForm;if(f&&!f.reportValidity()){$('#unsaved-dialog').close();pendingNavigation=null;return}if(f)f.requestSubmit();if(configurationDirty)return;$('#unsaved-dialog').close();const action=pendingNavigation;pendingNavigation=null;action?.()};
 window.addEventListener('beforeunload',e=>{if(configurationDirty){e.preventDefault();e.returnValue=''}});
 const baseView=view;
-view=function(name){askLeave(()=>{if(['settings','accounts'].includes(name)&&!isAdmin())name='cases';baseView(name);if(name==='cases')render();if(name==='results')renderResults();if(name==='running')renderRunning();if(name==='editor')loadEditor();})};
+view=function(name){askLeave(()=>{if((name==='settings'&&!isAdmin())||(name==='accounts'&&$('#preview-role').value!=='admin'))name='cases';baseView(name);if(name==='cases')render();if(name==='results')renderResults();if(name==='running')renderRunning();if(name==='editor')loadEditor();})};
 const baseSettingsTab=settingsTab;
 settingsTab=function(b){askLeave(()=>baseSettingsTab(b))};
 function applyContext(){
