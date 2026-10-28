@@ -391,6 +391,11 @@ const server = createServer(async (req, res) => {
       }
       if (req.method === 'POST' && p === '/api/admin/project-users') return store.setProjectUsers(project.id, body.users ?? []), view();
       if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), view();
+      if (req.method === 'POST' && p === '/api/admin/users/role') {
+        if (running) return busy(res);
+        store.setRole(body.user, !!body.own).forEach(purge);
+        return view();
+      }
       if (req.method === 'POST' && p === '/api/admin/users/delete') {
         if (running) return busy(res);
         store.deleteUser(body.user).forEach(purge);
