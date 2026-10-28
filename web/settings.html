@@ -42,6 +42,10 @@
   .badge.ok { background: #e3f3e6; color: var(--ok); } .badge.bad { background: #fdecea; color: var(--bad); } .badge.warn { background: #fff1d6; color: var(--warn); }
   table { width: 100%; border-collapse: collapse; margin: 8px 0; }
   td, th { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+  #users td { vertical-align: middle; }
+  #users .muted.sm { font-size: 13px; margin-top: 2px; }
+  #users td.act { text-align: right; white-space: nowrap; }
+  #users select.role { width: auto; min-width: 120px; }
   th { font-size: 13px; color: var(--muted); font-weight: 600; }
   .empty { padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
   #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: 90vw; white-space: pre-line; padding: 10px 16px; border-radius: 6px; box-shadow: 0 2px 10px #0003; display: none; z-index: 10; }
@@ -87,9 +91,9 @@
 
   <section class="panel wide" id="p-users" role="tabpanel" aria-labelledby="tab-users" hidden>
     <h2>Tài khoản QC</h2>
-    <p class="muted">Tài khoản dùng chung cho mọi dự án. Tick ô "Được vào dự án này" để cho phép vào dự án <b class="pname"></b>; thay đổi được lưu ngay.</p>
+    <p class="muted">Tài khoản dùng chung cho mọi dự án. <b>User</b> chỉ vào dự án được giao; <b>Admin dự án</b> tự quản lý dự án riêng. Với User, tick ô "Được vào dự án này" để cho phép vào dự án <b class="pname"></b>; thay đổi được lưu ngay.</p>
     <table>
-      <thead><tr><th>Tài khoản</th><th>Được vào dự án này</th><th></th></tr></thead>
+      <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Được vào dự án này</th><th></th></tr></thead>
       <tbody id="users"></tbody>
     </table>
     <form id="fu">
@@ -98,8 +102,8 @@
         <div><label for="uName">Tên đăng nhập</label><input id="uName" autocomplete="off" required></div>
         <div><label for="uPass">Mật khẩu <span class="muted">(tối thiểu 8 ký tự)</span></label><input id="uPass" type="password" autocomplete="new-password"></div>
       </div>
-      <div style="max-width:720px;margin-top:10px"><label for="uRole">Vai trò <span class="muted">(đổi sau ở bảng tài khoản phía trên)</span></label>
-        <select id="uRole"><option value="user">User: chọn dự án, môi trường được giao và chạy kịch bản</option><option value="admin">Admin dự án: tự tạo dự án, môi trường, lịch chạy, AI; không tạo được tài khoản, admin hệ thống không thấy dự án của họ</option></select></div>
+      <div style="max-width:720px;margin-top:10px"><label for="uRole">Vai trò <span class="muted">(đổi sau ở bảng trên)</span></label>
+        <select id="uRole"><option value="user">User: vào dự án được giao, chạy kịch bản</option><option value="admin">Admin dự án: tự quản lý dự án riêng</option></select></div>
       <div class="acts"><button type="submit">Lưu tài khoản</button><span class="muted">Nhập tên đã có để đổi mật khẩu.</span></div>
     </form>
   </section>
@@ -215,10 +219,12 @@ function renderEnvs() {
 }
 
 function renderUsers() {
-  $('#users').innerHTML = view.users.map((u) => `<tr><td>${esc(u.user)} ${u.own ? '<span class="muted">(admin dự án, tự quản lý dự án riêng, admin hệ thống không thấy)</span>' : ''}${u.managed ? '' : '<span class="muted">(tài khoản trong .env, đổi mật khẩu bằng cách sửa .env)</span>'}</td>
-    <td>${u.own ? '' : `<input type="checkbox" value="${esc(u.user)}" aria-label="${esc(u.user)} được vào dự án này" ${u.assigned ? 'checked' : ''}>`}</td>
-    <td style="text-align:right">${u.managed ? `<select class="sm" data-role="${esc(u.user)}" aria-label="Vai trò của ${esc(u.user)}"><option value="user">User</option><option value="admin" ${u.own ? 'selected' : ''}>Admin dự án</option></select> <button type="button" class="danger sm" data-deluser="${esc(u.user)}">Xoá</button>` : ''}</td></tr>`).join('')
-    || '<tr><td colspan="3" class="muted">Chưa có tài khoản QC nào. Thêm bên dưới.</td></tr>';
+  $('#users').innerHTML = view.users.map((u) => `<tr>
+    <td><b>${esc(u.user)}</b>${u.managed ? '' : '<div class="muted sm">Tài khoản .env, đổi mật khẩu trong .env</div>'}</td>
+    <td>${u.managed ? `<select class="role" data-role="${esc(u.user)}" aria-label="Vai trò của ${esc(u.user)}"><option value="user">User</option><option value="admin" ${u.own ? 'selected' : ''}>Admin dự án</option></select>` : '<span class="muted">User</span>'}</td>
+    <td>${u.own ? '<span class="muted">Dự án riêng</span>' : `<input type="checkbox" value="${esc(u.user)}" aria-label="${esc(u.user)} được vào dự án này" ${u.assigned ? 'checked' : ''}>`}</td>
+    <td class="act">${u.managed ? `<button type="button" class="danger sm" data-deluser="${esc(u.user)}">Xoá</button>` : ''}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa có tài khoản QC nào. Thêm bên dưới.</td></tr>';
 }
 
 const DAYS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
