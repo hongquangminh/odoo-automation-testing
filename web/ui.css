@@ -165,6 +165,10 @@ html body.login { margin: 0 auto; padding: 12vh 20px 40px; }
 .run-card .sc.failed { border-left-color: var(--bad); background: #fff; }
 .run-card .sc img { border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
 
+.todo-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); }
+.todo-row .btn { white-space: nowrap; }
+.todo .toolbar { align-items: center; }
+
 /* Màn hình nhỏ: bảng cuộn ngang; bảng kịch bản và lịch sử chạy (trang chủ) thành từng thẻ; nút full-width */
 @media (max-width: 640px) {
   html body { padding: 112px 14px 40px; font-size: 16px; }

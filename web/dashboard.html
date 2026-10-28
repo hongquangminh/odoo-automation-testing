@@ -35,11 +35,12 @@
 </head>
 <body>
 <script src="nav.js"></script>
-<p><a href="./">← Về trang chính</a></p>
-<h1>Dashboard tổng quan</h1>
-<p class="row">Môi trường <select id="env" aria-label="Môi trường"></select>
-  Trong <select id="days" aria-label="Khoảng thời gian"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select>
-  <button type="button" id="export">⬇ Xuất Excel</button></p>
+<header class="pg-head">
+  <div><p class="pg-eyebrow">Quản lý kiểm thử</p><h1>Tổng quan chất lượng</h1><p id="ctx" class="muted"></p></div>
+  <div class="pg-actions"><button type="button" id="export" class="alt">⬇ Xuất Excel</button></div>
+</header>
+<p class="row"><label>Khoảng thời gian <select id="days" aria-label="Khoảng thời gian"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></label>
+  <label>Môi trường <select id="env" aria-label="Môi trường"></select></label></p>
 <div id="msg" role="status"></div>
 <div id="out" class="muted">Đang tải…</div>
 
@@ -59,9 +60,17 @@ async function load() {
   const d = await r.json();
   if (!r.ok) { $('#out').textContent = ''; return msg(d.errors.join('\n')); }
   msg('');
+  $('#ctx').textContent = `${$('#env').selectedOptions[0]?.textContent || ''} · ${$('#days').selectedOptions[0].textContent}`;
   const rows = (list, cols, empty) => list.length ? `<table>${list.map(cols).join('')}</table>` : `<p class="muted">${empty}</p>`;
   $('#out').className = '';
+  const todo = [...d.failing.map((t) => ({ ...t, kind: 'failed' })), ...d.flakyList.map((t) => ({ ...t, kind: 'flaky' }))];
   $('#out').innerHTML = `
+  <section class="panel todo" aria-label="Cần xử lý">
+    <div class="toolbar"><div><h2 style="margin:0">Cần xử lý</h2><span class="muted">Kết quả lần chạy gần nhất trong khoảng thời gian và môi trường đã chọn, lỗi ưu tiên trước</span></div><span class="status ${todo.length ? 'bad' : ''}">${todo.length} mục</span></div>
+    ${todo.length ? todo.slice(0, 8).map((t) => `<div class="todo-row"><div><span class="status ${t.kind === 'failed' ? 'bad' : 'wait'}">${t.kind === 'failed' ? '✘ Đang lỗi' : '⚠ Chập chờn'}</span> <b>${esc(t.title)}</b>
+      <div class="muted">${shown(t.file)}${t.kind === 'failed' ? ` · ${time(t.at)}<br><span class="bad">${esc(t.error)}</span> · Bước: ${esc(t.step || '(không rõ)')}` : ' · lúc đạt lúc lỗi trong 10 lần chạy gần nhất'}</div></div>
+      ${t.kind === 'failed' ? `<a class="btn alt" href="results?run=${t.runId}">Kiểm tra lỗi →</a>` : ''}</div>`).join('') + (todo.length > 8 ? `<p class="muted" style="padding:0 18px">Còn ${todo.length - 8} mục, xem bảng bên dưới.</p>` : '') : '<p class="empty muted">Không có kịch bản nào cần xử lý 🎉</p>'}
+  </section>
   <div class="tiles">
     <div class="tile"><b class="${d.passRate === null ? '' : d.passRate >= 90 ? 'ok' : d.passRate >= 70 ? 'warn' : 'bad'}">${rate(d.passRate)}</b>Tỷ lệ đạt (${d.passed}/${d.passed + d.failed} lượt chạy kịch bản)</div>
     <div class="tile"><b>${d.runs}</b>Lần chạy</div>
