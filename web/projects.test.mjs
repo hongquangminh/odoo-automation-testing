@@ -129,14 +129,14 @@ test('đổi vai trò tài khoản đã tạo', () => {
   store.setProjectUsers('default', ['an']);
   store.setRole('an', true);
   assert.ok(store.selfManaged('an'));
-  assert.deepEqual(store.db.users.an.projects, []); // thôi được giao dự án chung
-  const own = store.visible('qc', 'an');
+  const own = store.visible('qc', 'an').filter((x) => x.owner);
   assert.deepEqual(own.map((x) => x.owner), ['an']);
+  assert.deepEqual(store.visible('qc', 'an').map((x) => x.id), ['default', own[0].id]); // vẫn vào dự án chung đã giao + dự án riêng
   store.setRole('an', true); // đổi lại cùng vai trò không tạo thêm dự án
-  assert.equal(store.visible('qc', 'an').length, 1);
+  assert.equal(store.visible('qc', 'an').length, 2);
   store.setRole('an', false); // về User: dự án riêng thành dự án chung, vẫn giao cho họ
   assert.equal(store.project(own[0].id).owner, undefined);
-  assert.deepEqual(store.visible('qc', 'an').map((x) => x.id), [own[0].id]);
+  assert.deepEqual(store.visible('qc', 'an').map((x) => x.id), ['default', own[0].id]);
   assert.deepEqual(store.visible('qc', 'qc'), []); // người khác không được giao nên không thấy
   assert.throws(() => store.setRole('qc', true), Invalid);
 });

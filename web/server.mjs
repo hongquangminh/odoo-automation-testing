@@ -360,6 +360,7 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && p === '/api/admin/project') return view();
       if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
       if (req.method === 'POST' && p === '/api/admin/project/delete') {
+        if (self && project.owner !== session.user) return json(res, { errors: ['Chỉ admin hệ thống xoá được dự án chung'] }, 403);
         // body.id phải khớp dự án đang chọn để không xoá nhầm khi trang cũ còn mở dự án khác
         if (body.id !== project.id) return json(res, { errors: ['Dự án đang chọn đã đổi, tải lại trang rồi thử lại'] }, 409);
         if (running) return busy(res);
