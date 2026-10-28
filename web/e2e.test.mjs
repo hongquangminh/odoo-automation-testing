@@ -159,3 +159,39 @@ test('Sinh AI: phải tích đã xem cảnh báo mới lưu được, ghi đè h
   assert.equal(await page.innerText('#state'), 'Bản nháp, chưa lưu');
   assert.equal(runs, 0);
 });
+
+const aiDraft = async (page) => {
+  await page.route('**/api/generate?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Sinh 1 kịch bản', notes: [], warnings: [], feature: FEATURE('AI'), file: 'bao-gia.txt', menusKnown: true }) }));
+  await page.goto(BASE + '/generate');
+  await page.fill('#paste', 'TC-01');
+  await page.click('#gen');
+  await page.waitForSelector('#out:not([hidden])');
+  await page.fill('#name', 'sinh-ai-cham');
+};
+
+test('Sinh AI: sửa tiếp trong lúc chờ lưu thì không báo Đã lưu cho bản đã sửa', async () => {
+  const page = await newPage();
+  await aiDraft(page);
+  let release; const gate = new Promise((ok) => (release = ok));
+  let sent;
+  await page.route('**/api/save?**', async (r) => { sent = r.request().postData(); await gate; await r.continue(); });
+  await page.click('#save');
+  while (sent === undefined) await page.waitForTimeout(50);
+  await page.fill('#text', FEATURE('AI bản B'));
+  release();
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bản trước'));
+  assert.match(sent, /Tính năng: AI\n/);
+  assert.equal(await page.innerText('#state'), 'Bản nháp, chưa lưu');
+});
+
+test('Sinh AI: kiểm tra file đã có bị lỗi 500 thì không lưu', async () => {
+  const page = await newPage();
+  await aiDraft(page);
+  let saves = 0;
+  await page.route('**/api/file?**', (r) => r.fulfill({ status: 500, body: 'lỗi' }));
+  await page.route('**/api/save?**', (r) => (saves++, r.abort()));
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('không kiểm tra được file đã có'));
+  assert.equal(saves, 0);
+  assert.equal(await page.innerText('#state'), 'Bản nháp, chưa lưu');
+});

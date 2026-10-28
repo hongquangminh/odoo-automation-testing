@@ -125,20 +125,27 @@ $('#gen').onclick = async () => {
   }
 };
 
+let saving = false;
 async function save() {
+  if (saving) return null; // chặn bấm lưu song song
   let n = $('#name').value.trim().replace(/^features\//, '');
   if (!n) { msg('Nhập tên file trước khi lưu'); return null; }
   if (!n.endsWith('.feature')) n += '.feature';
-  const path = `features/${project}/${n}`;
+  const path = `features/${project}/${n}`, name = $('#name').value, body = $('#text').value; // gửi đúng bản này; sửa tiếp trong lúc chờ thì vẫn là bản nháp
+  saving = true;
   let r;
   try {
-    if ((await fetch('api/file?path=' + encodeURIComponent(path))).ok && !await ask({ title: `Ghi đè ${n}?`, text: 'Dự án đã có file này. Ghi đè sẽ thay nội dung cũ bằng bản nháp hiện tại.', ok: 'Ghi đè' })) return null;
-    r = await (await fetch('api/save?path=' + encodeURIComponent(path), { method: 'POST', body: $('#text').value })).json();
-  } catch (e) { msg('Chưa lưu được, không kết nối được máy chủ. Bản nháp vẫn còn ở đây, thử lại.\n' + e.message); return null; }
+    const exists = await fetch('api/file?path=' + encodeURIComponent(path));
+    if (exists.ok) {
+      if (!await ask({ title: `Ghi đè ${n}?`, text: 'Dự án đã có file này. Ghi đè sẽ thay nội dung cũ bằng bản nháp hiện tại.', ok: 'Ghi đè' })) return null;
+    } else if (exists.status !== 404) { msg(`Chưa lưu: không kiểm tra được file đã có (HTTP ${exists.status}). Bản nháp vẫn còn ở đây, thử lại hoặc đăng nhập lại.`); return null; }
+    r = await (await fetch('api/save?path=' + encodeURIComponent(path), { method: 'POST', body })).json();
+  } catch (e) { msg('Chưa lưu được (lỗi kết nối hoặc máy chủ). Bản nháp vẫn còn ở đây, thử lại.\n' + e.message); return null; } finally { saving = false; }
   if (r.errors.length) { msg('Chưa lưu được:\n' + r.errors.join('\n')); return null; }
-  setState(true);
-  msg('Đã lưu ' + r.path + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length ? 'warn' : 'info');
-  return r.path;
+  const same = $('#text').value === body && $('#name').value === name;
+  if (same) setState(true);
+  msg((same ? 'Đã lưu ' : 'Đã lưu bản trước khi bạn sửa tiếp vào ') + r.path + (same ? '' : '. Bản hiện tại trên màn hình chưa lưu.') + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length || !same ? 'warn' : 'info');
+  return same ? r.path : null; // đã sửa tiếp thì không chuyển trang, tránh mất phần sửa
 }
 $('#save').onclick = save;
 $('#edit').onclick = async () => { const p = await save(); if (p) location.href = 'editor?path=' + encodeURIComponent(p); };
