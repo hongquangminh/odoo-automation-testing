@@ -15,7 +15,7 @@ import { Invalid, openStore, slug } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
 import { CHANNEL_INFO, dueSlot, runMessage, sendNotify } from './schedule.mjs';
-import { dashboard, histories } from './stats.mjs';
+import { dashboard, forEnv, histories } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -342,7 +342,7 @@ const server = createServer(async (req, res) => {
         role, user: session.user, aiEnabled: aiReady(aiOf(project)), running, canConfig: role === 'admin' || store.selfManaged(session.user),
         projects: visible.map(({ id, name, owner }) => ({ id, name, private: !!owner })), project: project && { id: project.id, name: project.name },
         envs: project?.envs.map(({ id, name, url, roles = [] }) => ({ id, name, url, roles: roles.map((r) => r.name) })) ?? [], env: env?.id ?? null,
-        cases: project ? listCases(project.id) : [], runs, hist: histories(runs),
+        cases: project ? listCases(project.id) : [], runs, hist: histories(forEnv(project ? listRuns(project.id, 200) : [], env?.id)), // lịch sử theo môi trường đang chọn
         owners: Object.fromEntries(visible.filter((x) => x.owner).map((x) => [x.id, x.owner])), // admin hệ thống thấy dự án riêng: nhãn "riêng của ..."
       });
     }
@@ -434,6 +434,11 @@ const server = createServer(async (req, res) => {
         const labels = async (f) => ({ hint: await labelHint(conn, f), warnings: await labelWarnings(conn, f, file) });
         return { ...(await aiGenerate({ source, name: file, ai, menus, roles: conn.odooRoles?.length > 1 ? conn.odooRoles.map(({ name, slug }) => ({ name, slug })) : [], labels })), file, menusKnown: menus.length > 0 };
       });
+    }
+    if (req.method === 'GET' && p === '/api/run-detail') { // 1 lần chạy theo id (deep link từ Tổng quan, kể cả lần cũ hơn 50 lần gần nhất)
+      const id = q('id'), m = /^\d{8}-\d{6}$/.test(id) ? readMeta(id) : null;
+      if (!m || !ids.includes(m.projectId)) return json(res, { errors: ['Không có lần chạy này hoặc bạn không được xem'] }, 404);
+      return json(res, { run: withTests(m) });
     }
     if (req.method === 'GET' && p === '/api/dashboard') {
       if (!project) return noProject();

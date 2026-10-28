@@ -47,6 +47,7 @@ const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
 const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
 const want = new URLSearchParams(location.search).get('run'); // ?run=<id>: mở sẵn và cuộn tới lần chạy này
 let focused = false;
+let extra = null; // lần chạy được mở bằng ?run= nhưng cũ hơn 50 lần gần nhất: tải riêng
 
 function result(m) {
   if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
@@ -70,9 +71,15 @@ function details(m) {
 
 async function refresh() {
   const st = await (await fetch('api/state')).json();
+  if (want && !extra && !st.runs.some((m) => m.id === want)) {
+    const r = await fetch('api/run-detail?id=' + encodeURIComponent(want)), d = await r.json().catch(() => ({}));
+    if (d.run) { extra = d.run; msg('Lần chạy này cũ hơn 50 lần gần nhất nên được hiện riêng ở đầu danh sách.', 'info'); }
+    else msg((d.errors || ['Không tải được lần chạy này']).join('\n'));
+  }
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
-  $('#runs').innerHTML = st.runs.map((m) => `<tr id="r-${m.id}" class="${m.status === 'failed' ? 'failed' : ''}">
+  const list = extra ? [extra, ...st.runs] : st.runs;
+  $('#runs').innerHTML = list.map((m) => `<tr id="r-${m.id}" class="${m.status === 'failed' ? 'failed' : ''}">
     <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td>
     <td>${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
     <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`

@@ -4,6 +4,9 @@ const TZ = 'Asia/Ho_Chi_Minh'; // shortcut: múi giờ cố định cho ngày tr
 export const fmtTime = (t) => (t ? new Date(t).toLocaleString('vi-VN', { timeZone: TZ }) : '');
 const day = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: TZ }); // YYYY-MM-DD
 
+/** Lần chạy của 1 môi trường (không có envId thì giữ tất cả): lịch sử/kết quả gần nhất phải tính theo môi trường đang chọn, không trộn kết quả của môi trường khác */
+export const forEnv = (runs, envId) => (envId ? runs.filter((m) => m.envId === envId) : runs);
+
 /** Chập chờn: có lần chỉ đạt ở lần chạy lại, hoặc đổi qua lại đạt ↔ lỗi từ 2 lần trở lên (lỗi rồi sửa xong thì không tính) */
 export function isFlaky(h) {
   const flips = h.filter((x, i) => i && (x.status === 'failed') !== (h[i - 1].status === 'failed')).length;

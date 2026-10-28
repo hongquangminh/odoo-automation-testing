@@ -11,6 +11,7 @@
   button:disabled { opacity: .5; cursor: not-allowed; }
   button.link { background: none; color: var(--bad); padding: 0; }
   .muted { color: var(--muted); font-size: 13px; }
+  #selInfo.warn { color: #7a5200; font-weight: 600; }
   .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .run { color: #b7791f; font-weight: 600; }
   #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
@@ -85,6 +86,7 @@ let aiEnabled = false;
 let envName = '';
 let last = null; // lần /api/state gần nhất, để lọc lại ngay không cần gọi server
 let appNow = ''; // phân hệ đang lọc ('' = tất cả)
+let visibleNow = []; // các file đang hiện sau bộ lọc: "Chọn tất cả" chỉ áp dụng cho tập này
 const aiCheck = (path) => askAi($('#ai'), `api/ai?path=${encodeURIComponent(path)}`, '');
 
 async function api(path, opts) {
@@ -124,7 +126,7 @@ function render() {
   if (!st) return;
   const all = st.cases;
   const kw = $('#q').value.trim().toLowerCase(), fr = $('#fres').value;
-  const shownCases = all.filter((c) => (!appNow || c.app === appNow) && (!kw || c.path.toLowerCase().includes(kw)) && (!fr || lastOf(st.hist[c.path]) === fr));
+  const shownCases = visibleNow = all.filter((c) => (!appNow || c.app === appNow) && (!kw || c.path.toLowerCase().includes(kw)) && (!fr || lastOf(st.hist[c.path]) === fr));
   const groups = {};
   shownCases.forEach((c) => (groups[c.app] ||= []).push(c));
   $('#cases').innerHTML = Object.keys(groups).sort().map((app) => {
@@ -147,7 +149,11 @@ function render() {
   $('#chips').innerHTML = apps.length > 1 ? [['', `Tất cả · ${all.length}`], ...apps.map((a) => [a, `${esc(a)} · ${all.filter((c) => c.app === a).length}`])]
     .map(([a, l]) => `<button type="button" class="chip" data-app="${esc(a)}" aria-pressed="${a === appNow}">${l}</button>`).join('') : '';
   const sel = [...checked].filter((n) => known.has(n)).length;
-  $('#selInfo').textContent = `Đã chọn ${sel}/${all.length} file${envLabel ? ` · sẽ chạy trên ${envLabel}` : ''}`;
+  const inView = visibleNow.filter((c) => checked.has(c.path)).length, hidden = sel - inView;
+  $('#all').checked = !!inView && inView === visibleNow.length;
+  $('#all').indeterminate = inView > 0 && inView < visibleNow.length;
+  $('#selInfo').textContent = `Đã chọn ${sel}/${all.length} file${envLabel ? ` · sẽ chạy trên ${envLabel}` : ''}${hidden ? ` · ${hidden} file đang bị bộ lọc ẩn vẫn sẽ chạy` : ''}`;
+  $('#selInfo').classList.toggle('warn', hidden > 0);
   $('#run').disabled = !!st.running || !sel;
 }
 
@@ -183,7 +189,7 @@ $('#cases').addEventListener('change', (e) => {
   render();
 });
 $('#cases').addEventListener('toggle', (e) => { const id = e.target.dataset.case; if (id) e.target.open ? caseOpen.add(id) : caseOpen.delete(id); }, true);
-$('#all').addEventListener('change', (e) => { checked.clear(); if (e.target.checked) known.forEach((n) => checked.add(n)); render(); });
+$('#all').addEventListener('change', (e) => { visibleNow.forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path))); render(); });
 $('#q').oninput = $('#fres').onchange = render;
 $('#chips').onclick = (e) => { const b = e.target.closest('[data-app]'); if (b) { appNow = b.dataset.app; render(); } };
 $('#cases').addEventListener('click', async (e) => {

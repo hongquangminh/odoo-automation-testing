@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { exportRuns } from './export.mjs';
-import { dashboard, histories, isFlaky } from './stats.mjs';
+import { dashboard, forEnv, histories, isFlaky } from './stats.mjs';
 
 const t = (file, title, status, extra = {}) => ({ file, title, status, tags: [], ...extra });
 /** newest first */
@@ -48,4 +48,14 @@ test('xuất Excel: 2 sheet, lỗi tiếng Việt, phân hệ', async () => {
   assert.equal(rows.length, 1 + 3 + 2 + 2);
   assert.deepEqual([rows[1][0], rows[1][3], rows[1][5], rows[1][7], rows[1][8], rows[1][9]], ['r3', 'Sales', 'A', 'Lỗi', 'Khi X', 'boom']);
   assert.equal(wb.getWorksheet('Các lần chạy').getRow(2).getCell(7).value, 'Lỗi');
+});
+
+test('lịch sử theo môi trường: cùng file lỗi ở UAT, đạt ở Dev thì UAT vẫn lỗi', () => {
+  const runs = [ // mới nhất trước
+    { id: '2', envId: 'dev', startedAt: '2026-10-28T02:00:00Z', tests: [t('a.feature', 'A', 'passed')] },
+    { id: '1', envId: 'uat', startedAt: '2026-10-28T01:00:00Z', tests: [t('a.feature', 'A', 'failed')] },
+  ];
+  assert.equal(histories(forEnv(runs, 'uat'))['a.feature'].h.at(-1).status, 'failed');
+  assert.equal(histories(forEnv(runs, 'dev'))['a.feature'].h.at(-1).status, 'passed');
+  assert.equal(forEnv(runs, null).length, 2);
 });
