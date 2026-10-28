@@ -68,7 +68,7 @@
 <p class="row">Xuất Excel kết quả từ ngày <input type="date" id="from" aria-label="Từ ngày"> đến ngày <input type="date" id="to" aria-label="Đến ngày">
   <button id="exportRange" type="button">⬇ Xuất Excel</button> <span class="muted">(môi trường đang chọn; mỗi lần chạy có nút Excel riêng)</span></p>
 <table>
-  <thead><tr><th>Thời gian / môi trường</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
+  <thead><tr><th>Thời gian</th><th>Môi trường</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
   <tbody id="runs"></tbody>
 </table>
 
@@ -97,7 +97,7 @@ function result(m) {
   if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
   const s = m.stats || {};
   const detail = s.passed !== undefined ? ` — đạt ${s.passed}, lỗi ${s.failed}${s.skipped ? `, bỏ qua ${s.skipped}` : ''}` : '';
-  const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "log" để xem lỗi';
+  const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "Log" để xem lỗi';
   return m.status === 'passed' ? `<span class="ok">✔ Đạt${detail}</span>` : `<span class="bad">✘ Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
 }
 
@@ -156,10 +156,10 @@ async function refresh() {
   $('#bytag').hidden = !tags.length;
   $('#runtag').disabled = !!st.running;
   $('#runs').innerHTML = st.runs.map((m) => `<tr>
-    <td>${time(m.startedAt)}${m.envName ? `<br><span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td><td>${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
-    <td>${m.status === 'running' ? `<a href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
-      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a> <a href="runs/${m.id}/log.txt" target="_blank" class="muted">log</a> <button type="button" class="link ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')
-    || '<tr><td colspan="4" class="muted">Chưa chạy lần nào.</td></tr>';
+    <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td><td>${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
+    <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
+      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a><button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">Chưa chạy lần nào.</td></tr>';
   $('#admin').hidden = !st.canConfig;
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = !st.project ? 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.'
