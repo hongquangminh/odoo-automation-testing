@@ -29,3 +29,7 @@ test('"kiểm tra dòng" thiếu "> tên cột" bị báo trước khi chạy', 
   assert.deepEqual(f('kiểm tra dòng "Mực in > Quantity" là "3"'), []);
   assert.match(f('sửa dòng "Mực in" là "3"')[0], /chữ trên dòng/);
 });
+
+test('từ khóa vai trò và kiểm tra không thấy chữ hợp lệ', () => {
+  assert.deepEqual(checkFeature('Tính năng: A\n\n  @vai-tro-ke-toan\n  Kịch bản: B\n    Khi đăng nhập với vai trò "Kế toán"\n    Thì kiểm tra không thấy chữ "Quotations"\n'), []);
+});

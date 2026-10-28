@@ -127,6 +127,8 @@ Tính năng: Bán hàng
     <tr><td><b>Kiểm tra trường</b></td><td><code>kiểm tra trường "&lt;nhãn ô&gt;" là "&lt;giá trị&gt;"</code></td><td><code>kiểm tra trường "Customer" là "Công ty TNHH Demo An Phát"</code></td></tr>
     <tr><td><b>Kiểm tra dòng</b></td><td><code>kiểm tra dòng "&lt;chữ trên dòng&gt; &gt; &lt;tên cột&gt;" là "&lt;giá trị&gt;"</code></td><td><code>kiểm tra dòng "Mực in (hộp) &gt; Quantity" là "5"</code></td></tr>
     <tr><td><b>Kiểm tra thấy chữ</b></td><td><code>kiểm tra thấy chữ "..."</code></td><td><code>kiểm tra thấy chữ "Quotation sent"</code></td></tr>
+    <tr><td><b>Kiểm tra không thấy chữ</b> (test phân quyền)</td><td><code>kiểm tra không thấy chữ "..."</code></td><td><code>kiểm tra không thấy chữ "Quotations"</code></td></tr>
+    <tr><td><b>Đăng nhập với vai trò</b></td><td><code>đăng nhập với vai trò "&lt;tên vai trò&gt;"</code></td><td><code>đăng nhập với vai trò "Kế toán"</code></td></tr>
     <tr><td><b>Mở quầy</b></td><td><code>mở quầy "&lt;tên cửa hàng&gt;"</code></td><td><code>mở quầy "Cửa Hàng POS"</code></td></tr>
     <tr><td><b>Chọn sản phẩm</b></td><td><code>chọn sản phẩm "&lt;tên&gt;" số lượng "&lt;n&gt;"</code></td><td><code>chọn sản phẩm "Mực in (hộp)" số lượng "2"</code></td></tr>
     <tr><td><b>Thanh toán</b></td><td><code>thanh toán bằng "&lt;phương thức&gt;"</code></td><td><code>thanh toán bằng "Cash"</code></td></tr>
@@ -139,6 +141,18 @@ Tính năng: Bán hàng
   <li>Hộp thoại xác nhận bật lên (vd khi Hủy đơn, hỏi tạo phiếu còn lại) cũng bấm bằng <b>bấm nút</b> như nút thường, vd <code>bấm nút "Ok"</code>.</li>
   <li>Cần hành động chưa có trong bảng (vd chọn ngày)? Báo nhóm dev bổ sung.</li>
 </ul>
+
+<h3 id="vai-tro">Chạy bằng vai trò Odoo khác (test phân quyền)</h3>
+<p>Mặc định mọi kịch bản chạy bằng <b>tài khoản test chính</b> của môi trường (vai trò <b>Mặc định</b>). Để bắt lỗi phân quyền, admin khai báo thêm các vai trò (Sales, Kế toán, Kho...) trên môi trường (xem <a href="#admin-env">Tab Môi trường</a>), mỗi vai trò là một tài khoản Odoo có quyền tương ứng. Có 2 cách chọn vai trò cho kịch bản:</p>
+<ul>
+  <li><b>Gắn tag</b> <code>@vai-tro-&lt;tên viết liền không dấu&gt;</code> ngay trên dòng <code>Kịch bản:</code> (hoặc <code>Tính năng:</code> để áp cho cả file). Vd vai trò "Kế toán" có tag <code>@vai-tro-ke-toan</code>. Tag ở kịch bản thắng tag ở tính năng. Trong Excel: dòng Hành động <code>Tag</code>, cột Đối tượng <code>vai-tro-ke-toan</code>. Tên chính xác của tag hiện trên thẻ môi trường ở trang Cấu hình.</li>
+  <li><b>Đổi giữa chừng</b> bằng bước <code>đăng nhập với vai trò "Kế toán"</code> (đăng xuất rồi đăng nhập lại bằng tài khoản đó). Dùng khi một kịch bản có nhiều người làm nối tiếp, vd Sales tạo đơn rồi Kế toán xuất hóa đơn.</li>
+</ul>
+<pre>  @vai-tro-ke-toan
+  Kịch bản: Kế toán không được thấy báo giá
+    Khi mở menu "Invoicing"
+    Thì kiểm tra không thấy chữ "Quotations"</pre>
+<div class="note">Vai trò chưa khai báo trên môi trường đang chọn thì kịch bản <b>lỗi ngay</b> kèm danh sách vai trò hiện có. Bước <code>kiểm tra không thấy chữ</code> đạt khi chữ đó không hiện trên màn hình lúc kiểm tra, nên đặt sau bước mở menu/màn hình cần kiểm.</div>
 
 <h3>Cách 2: Viết bằng Excel rồi upload</h3>
 <ol>
@@ -244,6 +258,9 @@ Tính năng: Bán hàng
 </ol>
 <figure><img src="huong-dan/img/13-sua-moi-truong.png" alt="Sửa môi trường và dữ liệu cho bộ test mẫu" loading="lazy"><figcaption>Mục <b>Dữ liệu cho bộ test mẫu</b>: điền tên khách hàng, nhà cung cấp, sản phẩm có thật trên Odoo của môi trường này.</figcaption></figure>
 <p>Bộ test mẫu viết bằng dữ liệu demo (chữ mờ trong mỗi ô). Điền tên đúng trên Odoo của môi trường rồi khi QC bấm <b>Dùng bộ này</b>, hệ thống tự thay tên trong kịch bản chép ra. Ô trống = giữ dữ liệu demo. Chỉ áp dụng cho bộ chép <b>sau này</b>; kịch bản đã chép thì sửa trong trang Soạn kịch bản.</p>
+
+<h4>Nhiều vai trò trên một môi trường</h4>
+<p>Mở mục <b>Vai trò Odoo khác</b> trong form môi trường, bấm <b>+ Thêm vai trò</b> và nhập <b>tên vai trò</b> (vd Kế toán), <b>tài khoản Odoo</b>, <b>mật khẩu</b> (mã hóa như mật khẩu chính; để trống khi sửa = giữ nguyên). Tài khoản chính ở trên là vai trò <b>Mặc định</b> (không đặt trùng tên này). Bấm <b>Kiểm tra kết nối</b> để thử đăng nhập từng vai trò. Cách QC dùng xem <a href="#vai-tro">phần 4</a>. Mỗi vai trò nên là một user Odoo riêng có đúng nhóm quyền cần test.</p>
 
 <h3>Tab "Tài khoản QC"</h3>
 <figure><img src="huong-dan/img/14-tai-khoan-qc.png" alt="Tab Tài khoản QC" loading="lazy"></figure>
