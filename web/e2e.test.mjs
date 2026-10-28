@@ -236,3 +236,22 @@ test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi
   await page.click('#dlgYes');
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 file'));
 });
+
+test('Kết quả chạy: mất mạng khi So sánh hoặc Chạy lại thì báo lỗi, không văng lỗi trang', async () => {
+  const page = await newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  await page.route('**/api/compare?**', (r) => r.abort());
+  await page.route('**/api/run?retry=**', (r) => r.abort());
+  await page.goto(BASE + '/results');
+  await page.waitForSelector('#runs input[data-pick]');
+  await page.check('[data-pick="20261101-000001"]');
+  await page.check('[data-pick="20261101-000002"]');
+  await page.click('#compare');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Không kết nối được máy chủ'));
+  assert.equal(await page.isDisabled('#compare'), false); // mở lại để thử lại
+  await page.click('[data-retry="20261101-000002"]');
+  await page.click('#dlgYes');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Lần chạy lại có thể đã bắt đầu'));
+  assert.deepEqual(errs, []);
+});

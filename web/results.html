@@ -60,8 +60,13 @@ const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
 const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
 const want = new URLSearchParams(location.search).get('run'); // ?run=<id>: mở sẵn và cuộn tới lần chạy này
 let focused = false;
+/** fetch + parse JSON; lỗi mạng hoặc phản hồi không phải JSON trả { errors, net } thay vì ném lỗi */
+async function api(url, opts) {
+  try { return await (await fetch(url, opts)).json(); } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'], net: true }; }
+}
 const picked = new Set(); // lần chạy được tích để so sánh
 let running = null;
+let retrying = false;
 function ask({ title, text, ok }) {
   $('#dlgTitle').textContent = title; $('#dlgText').textContent = text; $('#dlgYes').textContent = ok;
   const d = $('#dlg'); d.returnValue = ''; d.showModal(); $('#dlgNo').focus();
@@ -90,9 +95,10 @@ function details(m) {
 }
 
 async function refresh() {
-  const st = await (await fetch('api/state')).json();
+  const st = await api('api/state');
+  if (st.errors) return; // mất mạng thoáng qua: giữ nguyên danh sách, lần cập nhật sau tự thử lại
   if (want && !extra && !st.runs.some((m) => m.id === want)) {
-    const r = await fetch('api/run-detail?id=' + encodeURIComponent(want)), d = await r.json().catch(() => ({}));
+    const d = await api('api/run-detail?id=' + encodeURIComponent(want));
     if (d.run) { extra = d.run; msg('Lần chạy này cũ hơn 50 lần gần nhất nên được hiện riêng ở đầu danh sách.', 'info'); }
     else msg((d.errors || ['Không tải được lần chạy này']).join('\n'));
   }
@@ -129,8 +135,13 @@ $('#runs').addEventListener('click', async (e) => {
   const m = [extra, ...(window.lastRuns || [])].find((x) => x?.id === id);
   const files = [...new Set(m.tests.filter((t) => t.status === 'failed').map((t) => t.file))];
   if (!await ask({ title: `Chạy lại ${files.length} file lỗi?`, text: `Môi trường ${m.envName}, dùng phiên bản kịch bản hiện tại. Kết quả và báo cáo của lần chạy gốc giữ nguyên. Kịch bản đã bị xoá sẽ bị bỏ qua. Chạy theo file, nên cả file sẽ chạy lại kể cả kịch bản đã đạt.`, ok: 'Chạy lại' })) return;
-  const d = await (await fetch('api/run?retry=' + encodeURIComponent(id), { method: 'POST' })).json().catch(() => ({ errors: ['Không kết nối được máy chủ'] }));
-  if (d.errors) return msg(d.errors.join('\n'));
+  if (retrying) return;
+  retrying = true; e.target.disabled = true;
+  const d = await api('api/run?retry=' + encodeURIComponent(id), { method: 'POST' });
+  retrying = false;
+  // mất phản hồi: server có thể đã nhận và bắt đầu chạy, nên làm mới danh sách trước khi cho bấm lại
+  if (d.net) { msg('Không nhận được phản hồi từ máy chủ. Lần chạy lại có thể đã bắt đầu, kiểm tra đầu danh sách trước khi bấm lại.'); return refresh(); }
+  if (d.errors) { e.target.disabled = false; return msg(d.errors.join('\n')); }
   msg(`Đã bắt đầu chạy lại ${d.files} file${d.gone ? `, bỏ qua ${d.gone} file đã bị xoá` : ''}. Kết quả hiện ở đầu danh sách.`, 'info');
   refresh();
 });
@@ -149,7 +160,9 @@ $('#runs').addEventListener('change', (e) => {
 const items = (list) => `<ul class="cmp-list">${list.map((t) => `<li><b>${esc(t.title)}</b> <span class="muted">${shown(t.file)}</span>${t.reason ? `<div class="muted">${esc(t.reason)}</div>` : t.step ? `<div>Bước lỗi: ${esc(t.step)}</div>` : ''}</li>`).join('')}</ul>`;
 $('#compare').onclick = async () => {
   const [a, b] = [...picked];
-  const d = await (await fetch(`api/compare?a=${a}&b=${b}`)).json().catch(() => ({ errors: ['Không kết nối được máy chủ'] }));
+  $('#compare').disabled = true;
+  const d = await api(`api/compare?a=${a}&b=${b}`);
+  syncPick();
   if (d.errors) { $('#cmp').hidden = true; return msg(d.errors.join('\n')); }
   msg('');
   const sec = (label, cls, list) => (list.length ? `<h3 class="${cls}">${label} (${list.length})</h3>${items(list)}` : '');
