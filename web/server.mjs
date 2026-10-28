@@ -55,13 +55,13 @@ const aiOf = (p) => ({
   provider: p?.ai.provider || PE.AI_PROVIDER || 'anthropic', baseUrl: p?.ai.baseUrl || PE.AI_BASE_URL || '',
   apiKey: store.unseal(p?.ai.apiKey) || PE.AI_API_KEY || PE.ANTHROPIC_API_KEY || '', model: p?.ai.model || PE.AI_MODEL || '',
 });
-const adminView = (p) => ({
+const adminView = (p, listUsers) => ({
   id: p.id, name: p.name, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
   envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password) })),
   schedules: p.schedules ?? [], tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
   channels: CHANNEL_INFO, notify: { baseUrl: p.notify?.baseUrl ?? '', values: Object.fromEntries(CHANNEL_INFO.flatMap((c) => c.fields.map((f) => [f.key, f.secret ? !!store.unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? '']))) }, // ô bí mật chỉ báo đã có hay chưa
-  users: Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, assigned: u.projects.includes(p.id) })),
+  users: listUsers ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
 });
 
 async function testOdoo(s) {
@@ -261,6 +261,12 @@ function tickSchedules() {
   }
 }
 
+/** Xoá dữ liệu trên đĩa của dự án (lịch sử chạy, kịch bản); cấu hình trong projects.json do store lo */
+function purge(id) {
+  for (const d of readdirSync(RUNS)) if (readMeta(d)?.projectId === id) rmSync(join(RUNS, d), { recursive: true, force: true });
+  for (const d of ['testcases', 'features', 'features/_excel']) rmSync(join(ROOT, d, id), { recursive: true, force: true });
+}
+
 const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);
 
 /** Chèn giao diện chung (ui.css) sau <style> của trang để đè lên kiểu riêng; ?v= để Cloudflare không giữ bản CSS cũ */
@@ -315,21 +321,23 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/api/state') {
       const runs = project ? listRuns(project.id) : [];
       return json(res, {
-        role, user: session.user, aiEnabled: aiReady(aiOf(project)), running,
+        role, user: session.user, aiEnabled: aiReady(aiOf(project)), running, canConfig: role === 'admin' || store.selfManaged(session.user),
         projects: visible.map(({ id, name }) => ({ id, name })), project: project && { id: project.id, name: project.name },
         envs: project?.envs.map(({ id, name, url }) => ({ id, name, url })) ?? [], env: env?.id ?? null,
         cases: project ? listCases(project.id) : [], runs, hist: histories(runs),
       });
     }
     if (p.startsWith('/api/admin/')) {
-      if (role !== 'admin') return json(res, { errors: ['Chỉ tài khoản admin được xem và sửa cấu hình'] }, 403);
+      const self = store.selfManaged(session.user); // tài khoản tự quản lý: chỉ cấu hình dự án riêng của mình (visible đã lọc), không quản lý tài khoản
+      if (role !== 'admin' && !self) return json(res, { errors: ['Chỉ tài khoản admin được xem và sửa cấu hình'] }, 403);
       if (req.method === 'POST' && p === '/api/admin/projects') {
         const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
-        return json(res, { id: store.createProject(body.name) });
+        return json(res, { id: store.createProject(body.name, self ? session.user : undefined) });
       }
+      if (self && /^\/api\/admin\/(users|project-users)/.test(p)) return json(res, { errors: ['Chỉ tài khoản admin được quản lý tài khoản'] }, 403);
       if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);
       const body = req.method === 'POST' ? JSON.parse((await readBody(req)).toString('utf8') || '{}') : {};
-      const view = () => json(res, adminView(project));
+      const view = () => json(res, adminView(project, !self));
       if (req.method === 'GET' && p === '/api/admin/project') return view();
       if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
       if (req.method === 'POST' && p === '/api/admin/project/delete') {
@@ -337,9 +345,7 @@ const server = createServer(async (req, res) => {
         if (body.id !== project.id) return json(res, { errors: ['Dự án đang chọn đã đổi, tải lại trang rồi thử lại'] }, 409);
         if (running) return busy(res);
         store.deleteProject(project.id);
-        const id = project.id;
-        for (const d of readdirSync(RUNS)) if (readMeta(d)?.projectId === id) rmSync(join(RUNS, d), { recursive: true, force: true });
-        for (const d of ['testcases', 'features', 'features/_excel']) rmSync(join(ROOT, d, id), { recursive: true, force: true });
+        purge(project.id);
         return json(res, { ok: true });
       }
       if (req.method === 'POST' && p === '/api/admin/env') return store.saveEnv(project.id, body), view();
@@ -366,8 +372,12 @@ const server = createServer(async (req, res) => {
         }
       }
       if (req.method === 'POST' && p === '/api/admin/project-users') return store.setProjectUsers(project.id, body.users ?? []), view();
-      if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password), view();
-      if (req.method === 'POST' && p === '/api/admin/users/delete') return store.deleteUser(body.user), view();
+      if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), view();
+      if (req.method === 'POST' && p === '/api/admin/users/delete') {
+        if (running) return busy(res);
+        store.deleteUser(body.user).forEach(purge);
+        return view();
+      }
     }
     if (req.method === 'POST' && p === '/api/ai') {
       const ai = aiOf(project);
