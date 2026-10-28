@@ -18,6 +18,13 @@
   details summary { cursor: pointer; font-size: 13px; }
   .sc img { max-width: 100%; }
   .sc pre { white-space: pre-wrap; font-size: 12px; background: #f7f7f7; padding: 6px; }
+  .cmp-sum span { display: inline-block; margin-right: 16px; font-weight: 600; }
+  .cmp-list { margin: 4px 0 12px; padding-left: 20px; }
+  td.pick { width: 28px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  dialog { border: 1px solid var(--line); border-radius: 8px; padding: 20px; max-width: 440px; }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -32,9 +39,15 @@
   <div class="row">Xuất Excel kết quả từ ngày <input type="date" id="from" aria-label="Từ ngày"> đến ngày <input type="date" id="to" aria-label="Đến ngày">
     <button id="exportRange" type="button" class="alt">⬇ Xuất Excel</button> <span class="muted">Môi trường đang chọn; mỗi lần chạy có nút Excel riêng.</span></div>
 </div>
+<dialog id="dlg"><form method="dialog">
+  <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
+  <div class="acts"><button type="button" id="dlgNo" class="alt">Thôi</button><button type="submit" id="dlgYes" value="yes"></button></div>
+</form></dialog>
+<div class="panel" id="cmp" hidden></div>
 <div class="panel">
+  <div class="row"><button type="button" id="compare" class="alt" disabled>So sánh 2 lần đã chọn</button><span class="muted" id="pickHint">Tích chọn 2 lần chạy cùng môi trường để xem lỗi mới, đã hết lỗi và còn lỗi.</span></div>
   <table>
-    <thead><tr><th>Thời gian</th><th>Môi trường</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
+    <thead><tr><th><span class="sr-only">Chọn</span></th><th>Thời gian</th><th>Môi trường</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
     <tbody id="runs" aria-live="polite"></tbody>
   </table>
 </div>
@@ -47,6 +60,18 @@ const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
 const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
 const want = new URLSearchParams(location.search).get('run'); // ?run=<id>: mở sẵn và cuộn tới lần chạy này
 let focused = false;
+/** fetch + parse JSON; lỗi mạng hoặc phản hồi không phải JSON trả { errors, net } thay vì ném lỗi */
+async function api(url, opts) {
+  try { return await (await fetch(url, opts)).json(); } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'], net: true }; }
+}
+const picked = new Set(); // lần chạy được tích để so sánh
+let running = null;
+let retrying = false;
+function ask({ title, text, ok }) {
+  $('#dlgTitle').textContent = title; $('#dlgText').textContent = text; $('#dlgYes').textContent = ok;
+  const d = $('#dlg'); d.returnValue = ''; d.showModal(); $('#dlgNo').focus();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); $('#dlgNo').onclick = () => d.close('no'); });
+}
 let extra = null; // lần chạy được mở bằng ?run= nhưng cũ hơn 50 lần gần nhất: tải riêng
 
 function result(m) {
@@ -70,21 +95,27 @@ function details(m) {
 }
 
 async function refresh() {
-  const st = await (await fetch('api/state')).json();
+  const st = await api('api/state');
+  if (st.errors) return; // mất mạng thoáng qua: giữ nguyên danh sách, lần cập nhật sau tự thử lại
   if (want && !extra && !st.runs.some((m) => m.id === want)) {
-    const r = await fetch('api/run-detail?id=' + encodeURIComponent(want)), d = await r.json().catch(() => ({}));
+    const d = await api('api/run-detail?id=' + encodeURIComponent(want));
     if (d.run) { extra = d.run; msg('Lần chạy này cũ hơn 50 lần gần nhất nên được hiện riêng ở đầu danh sách.', 'info'); }
     else msg((d.errors || ['Không tải được lần chạy này']).join('\n'));
   }
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
+  running = st.running;
+  window.lastRuns = st.runs;
   const list = extra ? [extra, ...st.runs] : st.runs;
+  for (const id of [...picked]) if (!list.some((m) => m.id === id && m.status !== 'running')) picked.delete(id);
+  syncPick();
   $('#runs').innerHTML = list.map((m) => `<tr id="r-${m.id}" class="${m.status === 'failed' ? 'failed' : ''}">
+    <td class="pick">${m.status === 'running' ? '' : `<input type="checkbox" data-pick="${m.id}" aria-label="Chọn lần chạy ${esc(time(m.startedAt))} để so sánh" ${picked.has(m.id) ? 'checked' : ''}>`}</td>
     <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td>
-    <td>${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
+    <td>${m.retryOf ? `<span class="tag" title="Chạy lại các file lỗi của lần chạy ${esc(m.retryOf)}">↻ chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
     <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
-      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a><button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')
-    || '<tr><td colspan="5" class="muted">Chưa chạy lần nào.</td></tr>';
+      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a> <button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>${m.tests?.some((t) => t.status === 'failed') ? `<button type="button" class="alt" data-retry="${m.id}" ${running ? 'disabled title="Đang có lần chạy khác"' : ''}>Chạy lại lỗi</button>` : ''}`}</td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">Chưa chạy lần nào.</td></tr>';
   if (want && !focused && document.getElementById('r-' + want)) { focused = true; document.getElementById('r-' + want).scrollIntoView({ block: 'center' }); }
 }
 
@@ -97,7 +128,50 @@ $('#exportRange').onclick = async () => {
   if (!$('#from').value || !$('#to').value) return msg('Chọn đủ từ ngày và đến ngày');
   await exportXlsx('api/export?' + new URLSearchParams({ from: iso($('#from').value, 0), to: iso($('#to').value, 1) }));
 };
-$('#runs').addEventListener('click', (e) => { if (e.target.dataset.export) exportXlsx(`api/export?run=${e.target.dataset.export}`); });
+$('#runs').addEventListener('click', async (e) => {
+  if (e.target.dataset.export) return exportXlsx(`api/export?run=${e.target.dataset.export}`);
+  const id = e.target.dataset.retry;
+  if (!id) return;
+  const m = [extra, ...(window.lastRuns || [])].find((x) => x?.id === id);
+  const files = [...new Set(m.tests.filter((t) => t.status === 'failed').map((t) => t.file))];
+  if (!await ask({ title: `Chạy lại ${files.length} file lỗi?`, text: `Môi trường ${m.envName}, dùng phiên bản kịch bản hiện tại. Kết quả và báo cáo của lần chạy gốc giữ nguyên. Kịch bản đã bị xoá sẽ bị bỏ qua. Chạy theo file, nên cả file sẽ chạy lại kể cả kịch bản đã đạt.`, ok: 'Chạy lại' })) return;
+  if (retrying) return;
+  retrying = true; e.target.disabled = true;
+  const d = await api('api/run?retry=' + encodeURIComponent(id), { method: 'POST' });
+  retrying = false;
+  // mất phản hồi: server có thể đã nhận và bắt đầu chạy, nên làm mới danh sách trước khi cho bấm lại
+  if (d.net) { msg('Không nhận được phản hồi từ máy chủ. Lần chạy lại có thể đã bắt đầu, kiểm tra đầu danh sách trước khi bấm lại.'); return refresh(); }
+  if (d.errors) { e.target.disabled = false; return msg(d.errors.join('\n')); }
+  msg(`Đã bắt đầu chạy lại ${d.files} file${d.gone ? `, bỏ qua ${d.gone} file đã bị xoá` : ''}. Kết quả hiện ở đầu danh sách.`, 'info');
+  refresh();
+});
+
+function syncPick() {
+  $('#compare').disabled = picked.size !== 2;
+  $('#pickHint').textContent = picked.size === 2 ? 'Đã chọn 2 lần chạy.' : `Đã chọn ${picked.size}/2. Tích chọn 2 lần chạy cùng môi trường để xem lỗi mới, đã hết lỗi và còn lỗi.`;
+}
+$('#runs').addEventListener('change', (e) => {
+  const id = e.target.dataset.pick;
+  if (!id) return;
+  if (e.target.checked && picked.size >= 2) { e.target.checked = false; return msg('Chỉ so sánh được 2 lần chạy một lúc, bỏ chọn bớt 1 lần.'); }
+  e.target.checked ? picked.add(id) : picked.delete(id);
+  syncPick();
+});
+const items = (list) => `<ul class="cmp-list">${list.map((t) => `<li><b>${esc(t.title)}</b> <span class="muted">${shown(t.file)}</span>${t.reason ? `<div class="muted">${esc(t.reason)}</div>` : t.step ? `<div>Bước lỗi: ${esc(t.step)}</div>` : ''}</li>`).join('')}</ul>`;
+$('#compare').onclick = async () => {
+  const [a, b] = [...picked];
+  $('#compare').disabled = true;
+  const d = await api(`api/compare?a=${a}&b=${b}`);
+  syncPick();
+  if (d.errors) { $('#cmp').hidden = true; return msg(d.errors.join('\n')); }
+  msg('');
+  const sec = (label, cls, list) => (list.length ? `<h3 class="${cls}">${label} (${list.length})</h3>${items(list)}` : '');
+  $('#cmp').hidden = false;
+  $('#cmp').innerHTML = `<h2>So sánh ${esc(time(d.older.at))} → ${esc(time(d.newer.at))}</h2><p class="muted">Môi trường ${esc(d.env)}. Theo từng kịch bản (file + tên kịch bản), lần chạy cũ hơn là mốc.</p>
+    <p class="cmp-sum"><span class="bad">Lỗi mới ${d.new.length}</span><span class="ok">Đã hết lỗi ${d.fixed.length}</span><span class="bad">Còn lỗi ${d.still.length}</span><span>Không đổi ${d.same}</span><span class="run">Chưa đủ dữ liệu ${d.unknown.length}</span></p>
+    ${sec('Lỗi mới', 'bad', d.new)}${sec('Đã hết lỗi', 'ok', d.fixed)}${sec('Còn lỗi', 'bad', d.still)}${sec('Chưa đủ dữ liệu (thiếu hoặc bị bỏ qua, không coi là đã hết lỗi)', 'run', d.unknown)}`;
+  $('#cmp').scrollIntoView({ block: 'nearest' });
+};
 refresh();
 setInterval(refresh, 4000);
 </script>

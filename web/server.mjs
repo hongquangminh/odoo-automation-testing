@@ -15,7 +15,7 @@ import { Invalid, openStore, slug } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
 import { CHANNEL_INFO, dueSlot, runMessage, sendNotify } from './schedule.mjs';
-import { dashboard, forEnv, histories } from './stats.mjs';
+import { compareRuns, dashboard, forEnv, histories, retryFiles } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -212,11 +212,11 @@ function logReason(log) {
 }
 
 /** `by` = ghi chú ai bấm chạy (lịch); `onDone(meta)` gọi sau khi lần chạy kết thúc */
-function startRun(files, tag, project, target, { by, onDone } = {}) {
+function startRun(files, tag, project, target, { by, retryOf, onDone } = {}) {
   const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const dir = join(RUNS, id);
   mkdirSync(dir);
-  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString(), ...(by && { by }) };
+  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString(), ...(by && { by }), ...(retryOf && { retryOf }) };
   writeMeta(id, meta);
   running = id;
   // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
@@ -444,6 +444,14 @@ const server = createServer(async (req, res) => {
       if (m.projectId !== project?.id) return json(res, { errors: ['Lần chạy này thuộc dự án khác, hãy đổi dự án ở thanh trên cùng rồi mở lại'] }, 404);
       return json(res, { run: withTests(m) });
     }
+    if (req.method === 'GET' && p === '/api/compare') { // so sánh 2 lần chạy xong, cùng dự án và môi trường; server tự xếp cũ → mới
+      const get = (id) => { const m = /^\d{8}-\d{6}$/.test(id) ? readMeta(id) : null; return m && m.projectId === project?.id && m.status !== 'running' ? withTests(m) : null; };
+      const x = get(q('a')), y = get(q('b'));
+      if (!x || !y || x.id === y.id) return json(res, { errors: ['Chọn 2 lần chạy khác nhau, đã chạy xong, thuộc dự án đang chọn'] }, 400);
+      if (x.envId !== y.envId) return json(res, { errors: [`Hai lần chạy khác môi trường (${x.envName} và ${y.envName}), không so sánh được`] }, 400);
+      const [older, newer] = x.startedAt <= y.startedAt ? [x, y] : [y, x];
+      return json(res, { older: { id: older.id, at: older.startedAt }, newer: { id: newer.id, at: newer.startedAt }, env: newer.envName, ...compareRuns(older, newer) });
+    }
     if (req.method === 'GET' && p === '/api/dashboard') {
       if (!project) return noProject();
       const envId = q('env') === 'all' ? null : q('env') || env?.id;
@@ -530,6 +538,17 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/api/run') {
       if (running) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
       if (!project) return noProject();
+      if (q('retry')) { // chạy lại các file lỗi của 1 lần chạy, trên đúng môi trường của lần đó, với phiên bản kịch bản hiện tại
+        const from = q('retry'), m = /^\d{8}-\d{6}$/.test(from) ? readMeta(from) : null;
+        if (!m || m.projectId !== project.id || m.status === 'running') return json(res, { errors: ['Không có lần chạy đã xong này trong dự án đang chọn'] }, 404);
+        const target = project.envs.find((e) => e.id === m.envId);
+        if (!target) return json(res, { errors: [`Môi trường "${m.envName}" của lần chạy này đã bị xoá nên không chạy lại được`] }, 400);
+        const c = store.conn(target);
+        if (!c.odooUrl || !c.odooUser || !c.odooPassword) return json(res, { errors: [`Môi trường "${target.name}" chưa đủ thông tin kết nối Odoo`] }, 400);
+        const { files, gone } = retryFiles(withTests(m), (f) => existsSync(join(ROOT, f)));
+        if (!files.length) return json(res, { errors: [gone ? `Cả ${gone} file lỗi đã bị xoá khỏi dự án, không còn gì để chạy lại` : 'Lần chạy này không có kịch bản lỗi nào'] }, 400);
+        return json(res, { id: startRun(files, undefined, project, target, { retryOf: from }), files: files.length, gone });
+      }
       if (!conn.odooUrl || !conn.odooUser || !conn.odooPassword) return json(res, { errors: [env ? `Môi trường "${env.name}" chưa đủ thông tin: admin vào ⚙ Cấu hình dự án, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu` : 'Dự án chưa có môi trường Odoo nào: admin vào ⚙ Cấu hình dự án để thêm'] }, 400);
       const tag = q('tag');
       const files = tag ? listCases(project.id).filter((c) => c.tags.includes(tag)).map((c) => c.path)
