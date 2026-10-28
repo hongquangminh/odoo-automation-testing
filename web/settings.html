@@ -25,8 +25,9 @@
   .tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin: 16px 0; overflow-x: auto; }
   .tabs button { background: none; color: var(--muted); border-radius: 6px 6px 0 0; padding: 10px 18px; margin-bottom: -2px; border-bottom: 2px solid transparent; white-space: nowrap; }
   .tabs button[aria-selected=true] { color: var(--brand); font-weight: 600; border-bottom-color: var(--brand); }
-  .panel { max-width: 720px; }
-  .panel.wide { max-width: none; }
+  .pane { max-width: 720px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; margin-bottom: 18px; }
+  .pane.wide { max-width: none; }
+  .pane > h2:first-child { margin-top: 0; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 12px 0; align-items: start; }
   form.card { grid-column: 1 / -1; max-width: 560px; }
   .card { border: 1px solid var(--line); border-radius: 8px; padding: 14px; background: var(--bg); }
@@ -58,23 +59,23 @@
 </head>
 <body>
 <script src="nav.js"></script>
-<h1>Cấu hình dự án: <span id="title"></span></h1>
-<p class="muted">Đang sửa dự án chọn ở thanh trên cùng.</p>
+<header class="pg-head">
+  <div><p class="pg-eyebrow">Quản trị dự án</p><h1>Cấu hình dự án</h1><p class="muted">Quản lý kết nối, quyền truy cập và AI cho <b id="title"></b>. Chỉ áp dụng cho dự án đang chọn ở thanh trên.</p></div>
+  <span class="status bad" id="dirtyBadge" role="status" hidden>● Chưa lưu thay đổi</span>
+</header>
 <div id="page" hidden>
   <div class="tabs" role="tablist">
     <button type="button" role="tab" id="tab-project" aria-controls="p-project" data-tab="project">Dự án</button>
     <button type="button" role="tab" id="tab-env" aria-controls="p-env" data-tab="env">Môi trường <span class="badge" id="envCount"></span></button>
-    <button type="button" role="tab" id="tab-users" aria-controls="p-users" data-tab="users">Tài khoản QC</button>
-    <button type="button" role="tab" id="tab-schedule" aria-controls="p-schedule" data-tab="schedule">Lịch chạy <span class="badge" id="schCount"></span></button>
+    <button type="button" role="tab" id="tab-users" aria-controls="p-users" data-tab="users">Quyền truy cập</button>
     <button type="button" role="tab" id="tab-ai" aria-controls="p-ai" data-tab="ai">AI kiểm tra</button>
+    <button type="button" role="tab" id="tab-schedule" aria-controls="p-schedule" data-tab="schedule">Lịch chạy <span class="badge" id="schCount"></span></button>
+    <button type="button" role="tab" id="tab-notify" aria-controls="p-notify" data-tab="notify">Thông báo</button>
   </div>
 
-  <section class="panel" id="p-project" role="tabpanel" aria-labelledby="tab-project">
-    <h2>Tạo dự án mới</h2>
-    <p class="muted">Mỗi dự án (vd mỗi khách hàng) có kịch bản, môi trường Odoo và lịch sử chạy riêng.</p>
-    <div class="acts"><button type="button" class="newProject">+ Tạo dự án mới</button></div>
-    <h2 style="margin-top:32px">Tên dự án</h2>
-    <p class="muted">Tên hiện ở thanh trên cùng cho QC chọn (vd tên khách hàng).</p>
+  <section class="pane" id="p-project" role="tabpanel" aria-labelledby="tab-project">
+    <h2>Thông tin dự án</h2>
+    <p class="muted">Mỗi dự án có bộ kịch bản, môi trường và lịch sử chạy riêng. Tên hiện ở thanh trên để QC chọn (vd tên khách hàng). Tạo dự án mới bằng nút ＋ Tạo dự án ở thanh trên.</p>
     <form id="fp">
       <input id="name" aria-label="Tên dự án" required>
       <div class="acts"><button type="submit">Lưu tên dự án</button></div>
@@ -84,36 +85,29 @@
     <div class="acts"><button type="button" class="danger" id="delProject">Xoá dự án này</button></div>
   </section>
 
-  <section class="panel wide" id="p-env" role="tabpanel" aria-labelledby="tab-env" hidden>
+  <section class="pane wide" id="p-env" role="tabpanel" aria-labelledby="tab-env" hidden>
     <div class="bar"><div><h2>Môi trường Odoo</h2><span class="muted">Dev, UAT, bản sao Production... QC chọn môi trường ở thanh trên cùng trước khi chạy.</span></div>
       <button type="button" id="addEnv">+ Thêm môi trường</button></div>
     <div class="cards" id="envs"></div>
   </section>
 
-  <section class="panel wide" id="p-users" role="tabpanel" aria-labelledby="tab-users" hidden>
-    <h2>Tài khoản QC</h2>
-    <p class="muted">Tài khoản dùng chung cho mọi dự án. <b>User</b> chỉ chạy kịch bản trong dự án được giao; <b>Admin dự án</b> còn tự cấu hình môi trường, lịch chạy, AI của dự án riêng và dự án được giao. Tick ô "Được vào dự án này" để cho phép vào dự án <b class="pname"></b>; thay đổi được lưu ngay.</p>
+  <section class="pane wide" id="p-users" role="tabpanel" aria-labelledby="tab-users" hidden>
+    <h2>Quyền truy cập dự án</h2>
+    <p class="muted">Tick tài khoản được vào dự án này; lưu ngay khi tick. Thêm tài khoản, đổi vai trò, đổi mật khẩu và xoá tài khoản ở trang <a href="accounts">Tài khoản hệ thống</a>.</p>
     <table>
-      <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Được vào dự án này</th><th></th></tr></thead>
+      <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Được vào dự án này</th></tr></thead>
       <tbody id="users"></tbody>
     </table>
-    <form id="fu">
-      <h2 style="margin-top:20px">Thêm tài khoản / đổi mật khẩu</h2>
-      <div class="grid2" style="max-width:720px">
-        <div><label for="uName">Tên đăng nhập</label><input id="uName" autocomplete="off" required></div>
-        <div><label for="uPass">Mật khẩu <span class="muted">(tối thiểu 8 ký tự)</span></label><input id="uPass" type="password" autocomplete="new-password"></div>
-      </div>
-      <div style="max-width:720px;margin-top:10px"><label for="uRole">Vai trò <span class="muted">(đổi sau ở bảng trên)</span></label>
-        <select id="uRole"><option value="user">User: vào dự án được giao, chạy kịch bản</option><option value="admin">Admin dự án: tự cấu hình dự án riêng và dự án được giao</option></select></div>
-      <div class="acts"><button type="submit">Lưu tài khoản</button><span class="muted">Nhập tên đã có để đổi mật khẩu.</span></div>
-    </form>
   </section>
 
-  <section class="panel wide" id="p-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
+  <section class="pane wide" id="p-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
     <div class="bar"><div><h2>Lịch chạy test tự động</h2><span class="muted">Đến giờ hệ thống tự chạy test và gửi kết quả. Giờ Việt Nam. Nếu đang có lần chạy khác thì đợi chạy xong (tối đa 3 giờ).</span></div>
       <button type="button" id="addSch">+ Thêm lịch</button></div>
     <div class="cards" id="schedules"></div>
-    <h2 style="margin-top:28px">Gửi kết quả tới đâu</h2>
+  </section>
+
+  <section class="pane wide" id="p-notify" role="tabpanel" aria-labelledby="tab-notify" hidden>
+    <h2>Nơi nhận thông báo</h2>
     <p class="muted">Dùng chung cho mọi lịch của dự án này. Mở kênh muốn dùng và điền thông tin (có thể dùng nhiều kênh cùng lúc). Bấm Lưu rồi Gửi thử.</p>
     <form id="fn" style="max-width:640px">
       <div id="channels"></div>
@@ -121,7 +115,7 @@
     </form>
   </section>
 
-  <section class="panel" id="p-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
+  <section class="pane" id="p-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
     <h2>AI kiểm tra kịch bản</h2>
     <p class="muted">Riêng cho dự án này; để trống thì dùng mặc định trong .env của server.</p>
     <form id="fa">
@@ -155,9 +149,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 let toastTimer;
 const msg = (text, cls = 'err') => { const t = $('#toast'); clearTimeout(toastTimer); t.textContent = text; t.className = text ? cls : ''; if (text) toastTimer = setTimeout(() => (t.className = ''), 6000); };
 const post = async (url, body = {}) => {
-  const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
-  const d = await r.json();
-  return r.ok ? d : { errors: d.errors || [r.statusText] };
+  try {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    return r.ok ? d : { errors: d.errors || [r.statusText] };
+  } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'] }; }
 };
 /** Hộp thoại xác nhận (hoặc nhập 1 dòng chữ nếu có input); trả về true / chuỗi đã nhập / false khi bấm Thôi */
 function ask({ title, text = '', ok, danger, input }) {
@@ -175,10 +171,15 @@ const conn = new Map(); // id môi trường → { cls, text } kết quả "Ki�
 const badge = (cls, text) => `<span class="badge ${cls}">${esc(text)}</span>`;
 const aiForm = () => ({ provider: $('#aiProvider').value, baseUrl: $('#aiBaseUrl').value, apiKey: $('#aiApiKey').value, model: $('#aiModel').value });
 
+const TABS = ['project', 'env', 'users', 'ai', 'schedule', 'notify'];
+let dirty = false; // có ô nhập đã sửa mà chưa lưu thành công
+let current = 'project';
 function showTab(name) {
-  if (!['project', 'env', 'users', 'schedule', 'ai'].includes(name)) name = 'project';
+  if (!TABS.includes(name)) name = 'project';
   for (const b of document.querySelectorAll('[data-tab]')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
-  for (const n of ['project', 'env', 'users', 'schedule', 'ai']) $('#p-' + n).hidden = n !== name;
+  for (const n of TABS) $('#p-' + n).hidden = n !== name;
+  $('#dirtyBadge').hidden = !dirty;
+  current = name;
   try { history.replaceState(null, '', '#' + name); } catch {}
 }
 
@@ -227,11 +228,10 @@ function renderEnvs() {
 
 function renderUsers() {
   $('#users').innerHTML = view.users.map((u) => `<tr>
-    <td><b>${esc(u.user)}</b>${u.managed ? '' : '<div class="muted sm">Tài khoản .env, đổi mật khẩu trong .env</div>'}</td>
-    <td>${u.managed ? `<select class="role" data-role="${esc(u.user)}" aria-label="Vai trò của ${esc(u.user)}"><option value="user">User</option><option value="admin" ${u.own ? 'selected' : ''}>Admin dự án</option></select>` : '<span class="muted">User</span>'}</td>
-    <td><input type="checkbox" value="${esc(u.user)}" aria-label="${esc(u.user)} được vào dự án này" ${u.assigned ? 'checked' : ''}></td>
-    <td class="act">${u.managed ? `<button type="button" class="danger sm" data-deluser="${esc(u.user)}">Xoá</button>` : ''}</td></tr>`).join('')
-    || '<tr><td colspan="4" class="muted">Chưa có tài khoản QC nào. Thêm bên dưới.</td></tr>';
+    <td><b>${esc(u.user)}</b>${u.managed ? '' : '<div class="muted sm">Tài khoản .env</div>'}</td>
+    <td>${u.own ? 'Admin dự án' : 'User'}</td>
+    <td><input type="checkbox" value="${esc(u.user)}" aria-label="${esc(u.user)} được vào dự án này" ${u.assigned ? 'checked' : ''}></td></tr>`).join('')
+    || '<tr><td colspan="3" class="muted">Chưa có tài khoản QC nào. Thêm ở trang Tài khoản hệ thống.</td></tr>';
 }
 
 const DAYS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
@@ -280,6 +280,7 @@ function renderNotify() {
 function show(v) {
   if (v.errors) return msg(v.errors.join('\n'));
   view = v;
+  dirty = false; $('#dirtyBadge').hidden = true;
   $('#page').hidden = false;
   $('#title').textContent = v.name + (v.owner ? ` (riêng của ${v.owner})` : '');
   for (const n of document.querySelectorAll('.pname')) n.textContent = v.name;
@@ -308,10 +309,28 @@ const apply = (ok) => (r) => { if (r.errors) { msg(r.errors.join('\n')); return 
 const aiState = (cls, text) => { const b = $('#aiStatus'); b.hidden = !text; b.className = 'badge ' + cls; b.textContent = text; };
 const result = (r) => (r.ok ? { cls: 'ok', text: '✔ ' + r.message } : { cls: 'bad', text: '✘ ' + (r.message || r.errors.join(' ')) });
 
-document.querySelector('.tabs').onclick = (e) => e.target.dataset.tab && showTab(e.target.dataset.tab);
+/** Trước khi thay/đóng form đang sửa: còn thay đổi chưa lưu thì hỏi bỏ hay ở lại; true = được đi tiếp */
+async function leaveForm() {
+  if (!dirty) return true;
+  if (!await ask({ title: 'Có thay đổi chưa lưu', text: 'Bỏ thay đổi trong form đang mở, hoặc ở lại để bấm Lưu.', ok: 'Bỏ thay đổi' })) return false;
+  dirty = false; $('#dirtyBadge').hidden = true;
+  return true;
+}
+// Chuyển tab khi còn thay đổi chưa lưu: hỏi ở lại hay bỏ (bỏ = vẽ lại form từ dữ liệu đã lưu)
+async function goTab(name) {
+  if (name === current) return;
+  if (dirty) {
+    if (!await ask({ title: 'Có thay đổi chưa lưu', text: 'Bỏ thay đổi để chuyển tab, hoặc ở lại để bấm Lưu.', ok: 'Bỏ thay đổi' })) return;
+    editing = editingSch = undefined; show(view);
+  }
+  showTab(name);
+}
+document.addEventListener('input', (e) => { if (!e.target.closest('#dlg') && e.target.closest('form')) { dirty = true; $('#dirtyBadge').hidden = false; } });
+addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+document.querySelector('.tabs').onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) goTab(t.dataset.tab); };
 document.querySelector('.tabs').onkeydown = (e) => {
   const tabs = [...document.querySelectorAll('[data-tab]')].filter((b) => !b.hidden), i = tabs.indexOf(document.activeElement) + ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? NaN);
-  if (i >= 0) { const t = tabs[(i + tabs.length) % tabs.length]; t.focus(); showTab(t.dataset.tab); }
+  if (i >= 0) { const t = tabs[(i + tabs.length) % tabs.length]; t.focus(); goTab(t.dataset.tab); }
 };
 
 // Tab Dự án: lưu tên, giữ nguyên cấu hình AI đã lưu (API lưu cả hai cùng lúc; apiKey trống = giữ key cũ)
@@ -332,7 +351,7 @@ $('#delProject').onclick = async () => {
 };
 
 // Tab Môi trường
-$('#addEnv').onclick = () => { editing = null; renderEnvs(); };
+$('#addEnv').onclick = async () => { if (await leaveForm()) { editing = null; renderEnvs(); } };
 $('#envs').onclick = async (e) => {
   const act = e.target.dataset.act;
   if (!act) return;
@@ -340,8 +359,8 @@ $('#envs').onclick = async (e) => {
   if (act === 'delRole') return e.target.closest('.role').remove();
   const id = e.target.closest('[data-id]').dataset.id;
   const env = view.envs.find((x) => x.id === id);
-  if (act === 'cancel') { editing = undefined; renderEnvs(); }
-  if (act === 'edit') { editing = id; renderEnvs(); }
+  if (act === 'cancel' && await leaveForm()) { editing = undefined; renderEnvs(); }
+  if (act === 'edit' && await leaveForm()) { editing = id; renderEnvs(); }
   if (act === 'test') {
     setConn(id, { cls: '', text: 'Đang kiểm tra…' });
     setConn(id, result(await post('api/admin/env/test', { ...env, password: '' })));
@@ -371,38 +390,18 @@ $('#envs').onsubmit = async (e) => {
   setConn(saved.id, result(await post('api/admin/env/test', { ...saved, password: '' })));
 };
 
-// Tab Tài khoản QC: tick/bỏ tick lưu ngay
-$('#users').onchange = async (e) => e.target.dataset.role || apply('Đã lưu danh sách tài khoản được vào dự án.')(await post('api/admin/project-users', { users: [...document.querySelectorAll('#users input:checked')].map((i) => i.value) }));
-$('#fu').onsubmit = async (e) => {
-  e.preventDefault();
-  const r = await post('api/admin/users', { user: $('#uName').value, password: $('#uPass').value, own: $('#uRole').value === 'admin' });
-  if (!r.errors) { $('#uName').value = $('#uPass').value = ''; $('#uRole').value = 'user'; }
-  apply('Đã lưu tài khoản. Tick ô "Được vào dự án này" để giao dự án.')(r);
-};
-$('#users').addEventListener('change', async (e) => {
-  const u = e.target.dataset.role;
-  if (!u) return;
-  const own = e.target.value === 'admin';
-  const ok = await ask(own
-    ? { title: `Đổi ${u} thành Admin dự án?`, text: 'Họ có sẵn 1 dự án riêng trống, tự cấu hình được môi trường, lịch chạy, AI của dự án riêng và các dự án chung đã được giao (không xoá được dự án chung, không quản lý được tài khoản).', ok: 'Đổi vai trò' }
-    : { title: `Đổi ${u} về User?`, text: 'Các dự án riêng của họ chuyển thành dự án chung, vẫn giữ nguyên môi trường, kịch bản và lịch sử, và vẫn được giao cho họ. Họ chỉ còn chạy kịch bản, không tự cấu hình được nữa.', ok: 'Đổi vai trò' });
-  if (!ok) return renderUsers();
-  apply(`Đã đổi vai trò của ${u}.`)(await post('api/admin/users/role', { user: u, own }));
-});
-$('#users').onclick = async (e) => {
-  const u = e.target.dataset.deluser;
-  if (u && await ask({ title: `Xoá tài khoản ${u}?`, text: 'Tài khoản này sẽ không đăng nhập được nữa.', ok: 'Xoá tài khoản', danger: true })) apply(`Đã xoá ${u}.`)(await post('api/admin/users/delete', { user: u }));
-};
+// Tab Quyền truy cập: tick/bỏ tick lưu ngay
+$('#users').onchange = async () => apply('Đã lưu danh sách tài khoản được vào dự án.')(await post('api/admin/project-users', { users: [...document.querySelectorAll('#users input:checked')].map((i) => i.value) }));
 
 // Tab Lịch chạy
-$('#addSch').onclick = () => { editingSch = null; renderSchedules(); };
+$('#addSch').onclick = async () => { if (await leaveForm()) { editingSch = null; renderSchedules(); } };
 $('#schedules').onclick = async (e) => {
   const act = e.target.dataset.act;
   if (!act) return;
   const id = e.target.closest('[data-id]').dataset.id;
   const s = view.schedules.find((x) => x.id === id);
-  if (act === 'cancel') { editingSch = undefined; renderSchedules(); }
-  if (act === 'edit') { editingSch = id; renderSchedules(); }
+  if (act === 'cancel' && await leaveForm()) { editingSch = undefined; renderSchedules(); }
+  if (act === 'edit' && await leaveForm()) { editingSch = id; renderSchedules(); }
   if (act === 'del' && await ask({ title: `Xoá lịch ${s.name}?`, text: 'Lịch sẽ không chạy nữa. Lịch sử các lần đã chạy vẫn giữ.', ok: 'Xoá lịch', danger: true })) apply(`Đã xoá lịch ${s.name}.`)(await post('api/admin/schedule/delete', { id }));
 };
 $('#schedules').onsubmit = async (e) => {

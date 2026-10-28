@@ -326,7 +326,7 @@ const server = createServer(async (req, res) => {
     const conn = store.conn(env);
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
-    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/settings': 'settings.html', '/huong-dan': '../docs/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
+    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/settings': 'settings.html', '/accounts': 'accounts.html', '/huong-dan': '../docs/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) {
       // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
       const text = withUi(readFileSync(join(ROOT, 'web', pages[p]), 'utf8')).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
@@ -354,8 +354,22 @@ const server = createServer(async (req, res) => {
         return json(res, { id: store.createProject(body.name, self ? session.user : undefined) });
       }
       if (self && /^\/api\/admin\/(users|project-users)/.test(p)) return json(res, { errors: ['Chỉ tài khoản admin được quản lý tài khoản'] }, 403);
-      if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);
       const body = req.method === 'POST' ? JSON.parse((await readBody(req)).toString('utf8') || '{}') : {};
+      // Trang Tài khoản hệ thống: không phụ thuộc dự án đang chọn nên đứng trước kiểm tra dự án
+      const userRows = () => Object.entries(store.db.users).map(([user, u]) => ({ user, managed: !!u.hash, own: !!u.own, projects: u.projects.length }));
+      if (req.method === 'GET' && p === '/api/admin/users') return json(res, { users: userRows() });
+      if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), json(res, { users: userRows() });
+      if (req.method === 'POST' && p === '/api/admin/users/role') {
+        if (running) return busy(res);
+        store.setRole(body.user, !!body.own);
+        return json(res, { users: userRows() });
+      }
+      if (req.method === 'POST' && p === '/api/admin/users/delete') {
+        if (running) return busy(res);
+        store.deleteUser(body.user).forEach(purge);
+        return json(res, { users: userRows() });
+      }
+      if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);
       const view = () => json(res, adminView(project, !self));
       if (req.method === 'GET' && p === '/api/admin/project') return view();
       if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
@@ -397,17 +411,6 @@ const server = createServer(async (req, res) => {
         }
       }
       if (req.method === 'POST' && p === '/api/admin/project-users') return store.setProjectUsers(project.id, body.users ?? []), view();
-      if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), view();
-      if (req.method === 'POST' && p === '/api/admin/users/role') {
-        if (running) return busy(res);
-        store.setRole(body.user, !!body.own);
-        return view();
-      }
-      if (req.method === 'POST' && p === '/api/admin/users/delete') {
-        if (running) return busy(res);
-        store.deleteUser(body.user).forEach(purge);
-        return view();
-      }
     }
     if (req.method === 'POST' && p === '/api/ai') {
       const ai = aiOf(project);
