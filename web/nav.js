@@ -72,7 +72,7 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
     const sel = top.querySelector(id);
     sel.setAttribute('aria-label', aria);
     sel.innerHTML = list.length ? list.map((x) => `<option value="${qcEsc(x.id)}" ${x.id === cur ? 'selected' : ''}></option>`).join('') : `<option value="">${empty}</option>`;
-    list.forEach((x, i) => { sel.options[i].textContent = x.name; });
+    list.forEach((x, i) => { sel.options[i].textContent = x.name + (st.owners?.[x.id] && st.owners[x.id] !== st.user ? ` (riêng của ${st.owners[x.id]})` : ''); });
     if (list.length < 2) { sel.disabled = true; sel.title = list.length ? 'Chỉ có 1 lựa chọn, nhờ admin thêm nếu cần' : ''; }
     return sel;
   };
