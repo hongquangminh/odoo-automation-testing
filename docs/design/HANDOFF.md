@@ -1,0 +1,69 @@
+# Bàn giao triển khai UX/UI Odoo QC
+
+## Bắt đầu
+
+Đây là thiết kế đã trao đổi với chủ dự án và prototype để tham chiếu. Triển khai vào ứng dụng hiện có; không thay ứng dụng bằng prototype hoặc coi dữ liệu mô phỏng là kết quả thật.
+
+```bash
+python3 -m http.server 4173 --directory docs/design
+```
+
+Mở `http://localhost:4173/prototype.html`. Không cần cài thư viện để xem bản mẫu. `prototype.html`, `workflow.js` và `evidence-demo.svg` phải ở cùng thư mục.
+
+## Quyết định thiết kế đã thống nhất
+
+- Giữ tiếng Việt, vàng A1 `#ffb700`, chữ `#212121`, nền sáng; ưu tiên rõ thao tác và dễ đọc.
+- Thanh trên: **Dự án → Môi trường | ＋ Tạo dự án**. Hai bộ chọn nằm cạnh nhau; nút tạo ở nhóm riêng, nhìn thấy trực tiếp và chỉ dành cho Admin.
+- Cấu hình dự án chỉ quản lý dự án đang chọn: thông tin, môi trường, quyền truy cập và AI.
+- Tài khoản QC là quản trị toàn hệ thống; cấp quyền QC thuộc từng dự án. Hai phạm vi tách riêng.
+- Bộ test giúp chọn nhóm kịch bản; có bộ mẫu, nhập Excel/Gherkin và trình soạn thảo.
+- Khi chạy: hiện dự án/môi trường, tiến độ, bước hiện tại, khả năng quay lại theo dõi và mở kết quả.
+- Kết quả lỗi: bước thất bại, mong đợi/thực tế, ảnh bằng chứng, gợi ý; log kỹ thuật thu gọn.
+- Cấu hình có trạng thái chưa lưu, lưu thành công/thất bại; cảnh báo khi chuyển trang, tab, môi trường hoặc dự án.
+- Dự án mới đi theo ba bước: thêm môi trường → thêm kịch bản → chạy thử.
+
+## Phạm vi tích hợp
+
+Prototype tập trung vào các luồng chính, không phải danh mục đầy đủ mọi tính năng production. Giữ các chức năng đang có như đăng nhập/đăng xuất, dashboard, xuất Excel, lịch sử/báo cáo/trace, gợi ý từ Odoo, kiểm tra AI, dữ liệu mẫu theo môi trường, lịch chạy và thông báo.
+
+Phiên bản đã khảo sát chức năng lịch chạy/thông báo: `d5894a099cba950c818ccb6eac1906330cf6169b` (PR #36). Nhánh này đã có lịch chạy và thông báo Telegram, Zalo, Teams, webhook. Prototype chưa thiết kế các màn này: đưa chúng vào cấu hình dự án bằng cùng ngôn ngữ thiết kế và giữ nguyên hành vi/backend khi làm lại UI.
+
+Điểm xuất phát trong code: `web/nav.js`, `web/ui.css`, `web/index.html`, `web/dashboard.html`, `web/editor.html`, `web/templates.html`, `web/settings.html`, `web/server.mjs`. Đọc phiên bản mới nhất trên main trước khi sửa. Không copy các handler mô phỏng trong `workflow.js` vào production; file này bổ sung/ghi đè handler của HTML chỉ để thử UX.
+
+## Ánh xạ API để đối chiếu
+
+Các endpoint sau đã thấy trong source lúc khảo sát; kiểm tra lại contract/payload trên main trước khi tích hợp.
+
+| Luồng | Điểm tích hợp |
+| --- | --- |
+| Ngữ cảnh, dữ liệu chạy | `GET /api/state`; header `x-project`, `x-env` trong `web/nav.js` |
+| Tạo/sửa/xóa dự án | `/api/admin/projects`, `/api/admin/project`, `/api/admin/project/delete` |
+| Môi trường và kiểm tra kết nối | `/api/admin/env`, `/api/admin/env/delete`, `/api/admin/env/test` |
+| Tài khoản / quyền | `/api/admin/users`, `/api/admin/users/delete`, `/api/admin/project-users` |
+| Bộ mẫu / nhập | `/api/templates`, `/api/template/use`, `/api/upload` |
+| Soạn / kiểm tra / gợi ý | `/api/file`, `/api/save`, `/api/check`, `/api/keywords`, `/api/suggest` |
+| Chạy và báo cáo | `/api/run`, `/api/state`, `/api/dashboard`, `/api/export` |
+| AI | `/api/ai`, `/api/admin/ai-models`, cấu hình qua `/api/admin/project` |
+
+Nút dừng và tiến độ từng bước trong prototype là đề xuất UX; đối chiếu khả năng backend, bổ sung cơ chế hủy/trạng thái đúng hoặc ghi rõ giới hạn. Không hiển thị tiến độ giả cho test thật.
+
+## Tiêu chí nghiệm thu
+
+- [ ] Admin thấy nút tạo dự án trực tiếp; QC không thấy và server từ chối API quản trị trái quyền.
+- [ ] Chuyển dự án/môi trường đồng bộ dữ liệu; không hiển thị nhầm kết quả cũ trong khi tải; xử lý phản hồi API đến trễ.
+- [ ] Kịch bản dùng chung trong dự án, kết quả tách theo môi trường; đổi tên môi trường không làm mất lịch sử (dùng ID ổn định).
+- [ ] Upload Excel/Gherkin được parse và kiểm tra thật; quy tắc file trùng tên rõ ràng; bộ mẫu không nhân bản ngoài ý muốn.
+- [ ] Lưu cấu hình có validation, pending/success/error; chỉ bỏ trạng thái chưa lưu khi lưu thành công.
+- [ ] Test đang chạy và hoàn tất thể hiện dữ liệu thật; tải lại trang hoặc quay lại không làm mất trạng thái.
+- [ ] Ảnh/log/trace thật thuộc đúng lần chạy và được bảo vệ bởi quyền truy cập.
+- [ ] Không đưa mật khẩu/API key vào localStorage, HTML, log hoặc phản hồi API; dùng cơ chế bảo vệ hiện có của server.
+- [ ] Hỗ trợ bàn phím, focus, nhãn input và trạng thái không chỉ dựa vào màu; desktop 1440px và mobile 390px không tràn toàn trang.
+- [ ] Giữ các tính năng production chưa có trong prototype, đặc biệt lịch chạy/thông báo mới trên main.
+
+## Kiểm chứng và giới hạn
+
+Đã kiểm tra trên Chromium các luồng mô phỏng: chạy/dừng, xem lỗi, bộ mẫu, nhập Gherkin, soạn/lưu, cảnh báo chưa lưu, tạo dự án, chuyển dự án/môi trường, quyền hiển thị và mobile. Chưa kiểm chứng tích hợp API thật. Excel chỉ minh họa bước nhập, hình bằng chứng là SVG minh họa. Dữ liệu nghiệp vụ mới chủ yếu giữ trong phiên và được reset khi tải lại.
+
+Tài liệu và prototype là nguồn tham chiếu hiện tại. File Figma đã tạo nhưng chưa có thiết kế do giới hạn công cụ/kết nối; không dùng file trống đó làm nguồn triển khai.
+
+Nhánh bàn giao được tạo trên main `1825b97c1161a3c0aade75516c925912c9f122ed` (PR #40, ngày 28/10/2026). Main đã có thêm chỉnh sửa bảng tài khoản QC; dev cần đối chiếu những thay đổi này khi tích hợp. PR thiết kế chỉ thêm tài liệu/prototype trong `docs/design/`, không thay code ứng dụng.
