@@ -121,3 +121,20 @@ test('tài khoản tự quản lý: dự án riêng, admin và người khác kh
   assert.deepEqual(store.deleteUser('khach'), [mine[0].id]);
   assert.deepEqual(store.db.projects.map((x) => x.id), ['default']);
 });
+
+test('đổi vai trò tài khoản đã tạo', () => {
+  const store = open(legacyRoot());
+  store.saveUser('an', USERPW);
+  store.setProjectUsers('default', ['an']);
+  assert.deepEqual(store.setRole('an', true), []);
+  assert.ok(store.selfManaged('an'));
+  assert.deepEqual(store.db.users.an.projects, []); // thôi được giao dự án chung
+  const own = store.visible('qc', 'an');
+  assert.deepEqual(own.map((x) => x.owner), ['an']);
+  store.setRole('an', true); // đổi lại cùng vai trò không tạo thêm dự án
+  assert.equal(store.visible('qc', 'an').length, 1);
+  assert.deepEqual(store.setRole('an', false), [own[0].id]);
+  assert.deepEqual(store.db.projects.map((x) => x.id), ['default']);
+  assert.deepEqual(store.visible('qc', 'an'), []);
+  assert.throws(() => store.setRole('qc', true), Invalid);
+});

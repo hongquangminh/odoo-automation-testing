@@ -212,6 +212,18 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       save();
       if (db.users[name].own && !db.projects.some((p) => p.owner === name)) this.createProject(`Dự án của ${name}`, name);
     },
+    /** Đổi vai trò tài khoản đã tạo. Lên admin dự án: thôi được giao dự án chung (chỉ thấy dự án riêng), có sẵn 1 dự án trống.
+     *  Về user: các dự án riêng bị xoá (không ai khác được xem mật khẩu của họ nên không giao lại được); trả về id để nơi gọi xoá dữ liệu trên đĩa */
+    setRole(name, own) {
+      const rec = db.users[name];
+      need(rec?.hash, 'Chỉ đổi được vai trò tài khoản do admin tạo');
+      if (!!rec.own === !!own) return [];
+      let gone = [];
+      if (own) { rec.own = true; rec.projects = []; if (!db.projects.some((p) => p.owner === name)) this.createProject(`Dự án của ${name}`, name); }
+      else { delete rec.own; gone = db.projects.filter((p) => p.owner === name).map((p) => p.id); db.projects = db.projects.filter((p) => p.owner !== name); }
+      save();
+      return gone;
+    },
     /** Xoá tài khoản; trả về các dự án riêng của họ đã bị xoá để nơi gọi xoá dữ liệu trên đĩa */
     deleteUser(name) {
       need(db.users[name]?.hash, 'Chỉ xoá được tài khoản do admin tạo');
