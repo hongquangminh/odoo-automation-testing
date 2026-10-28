@@ -3,74 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chạy test Odoo</title>
+<title>Kịch bản kiểm thử</title>
 <style>
-  :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 16px; color: #222; background: #fff; }
-  h1 { color: var(--brand); font-size: 22px; }
-  h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
-  table { width: 100%; border-collapse: collapse; }
-  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  button, .btn { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; text-decoration: none; display: inline-block; }
+  :root { --brand: #ffb700; --ok: #1a7f37; --bad: #c62828; --muted: #5e5e5e; --line: #e4e4e4; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1120px; padding: 16px; color: #222; background: #fff; }
+  button, .btn { background: var(--brand); border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; text-decoration: none; display: inline-block; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   button.link { background: none; color: var(--bad); padding: 0; }
-  button.ai-btn { color: var(--brand); }
   .muted { color: var(--muted); font-size: 13px; }
+  #selInfo.warn { color: #7a5200; font-weight: 600; }
   .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .run { color: #b7791f; font-weight: 600; }
   #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
   #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
   .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .ai { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
+  .ai { background: #fff4d6; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
   .ai.bad { border-color: var(--bad); color: var(--bad); }
   .ai pre { white-space: pre-wrap; background: #fff; padding: 8px; border: 1px solid var(--line); font-size: 13px; }
   .ai ul { margin: 6px 0; padding-left: 20px; }
-  tr.group td { background: #f6f1f5; font-weight: 600; }
-  tr.group button { background: none; color: var(--brand); padding: 0; font-weight: 600; }
+  tr.group td { font-weight: 600; }
+  tr.group button { background: none; padding: 0; font-weight: 600; }
   .tag { background: #eee; border-radius: 10px; padding: 0 8px; font-size: 12px; margin-left: 4px; white-space: nowrap; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 2px; background: var(--ok); }
   .dot.failed { background: var(--bad); } .dot.flaky { background: #e0a800; }
   .flaky { color: #b7791f; font-size: 12px; white-space: nowrap; }
-  details summary { cursor: pointer; color: var(--brand); font-size: 13px; }
+  details summary { cursor: pointer; font-size: 13px; }
   .sc-h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 2px 0; }
-  .sc { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--ok); }
-  .sc.failed { border-color: var(--bad); }
-  .sc img { max-width: 100%; border: 1px solid var(--line); margin-top: 4px; }
-  .sc pre { white-space: pre-wrap; font-size: 12px; background: #f7f7f7; padding: 6px; }
 </style>
 </head>
 <body>
 <script src="nav.js"></script>
-<h1>Chạy test tự động Odoo</h1>
-<p><a href="dashboard">📊 Dashboard tổng quan</a></p>
-<p id="admin" hidden><a href="settings">⚙ Cấu hình dự án, môi trường và tài khoản QC</a></p>
-<p id="ctx" class="muted"></p>
+<header class="pg-head">
+  <div><p class="pg-eyebrow">Kiểm thử tự động</p><h1>Kịch bản kiểm thử</h1><p id="ctx" class="muted"></p></div>
+  <div class="pg-actions">
+    <a class="btn alt" href="mau.xlsx">Tải Excel mẫu</a>
+    <div class="menu">
+      <button type="button" id="addBtn" class="primary" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu">＋ Thêm kịch bản</button>
+      <div id="addMenu" class="menu-list" role="menu" hidden>
+        <a role="menuitem" href="editor">Tự soạn bằng Gherkin<small>Viết từng bước, có gợi ý nhãn từ Odoo</small></a>
+        <a role="menuitem" href="templates">Chọn bộ test mẫu<small>Theo phân hệ Odoo, dùng dữ liệu của môi trường</small></a>
+        <label role="menuitem" tabindex="0" for="up">Nhập file Excel / Gherkin<small>File trùng tên sẽ thay file cũ</small></label>
+        <a role="menuitem" href="generate">Sinh bằng AI<small>Từ mô tả hoặc tài liệu, ra bản nháp để duyệt</small></a>
+      </div>
+      <input id="up" type="file" accept=".xlsx,.feature" multiple hidden>
+    </div>
+  </div>
+</header>
 <div id="msg" role="status"></div>
 <div id="ai"></div>
+<div id="banner" class="banner" role="status" hidden></div>
 
-<h2>1. Kịch bản</h2>
-<p class="row">
-  <a class="btn" href="mau.xlsx">Tải file Excel mẫu</a>
-  <label class="btn" for="up">Upload file Excel / Gherkin…</label>
-  <input id="up" type="file" accept=".xlsx,.feature" multiple hidden>
-  <a class="btn" href="templates">📚 Chọn bộ test mẫu theo phân hệ</a>
-  <a class="btn" href="editor">Soạn kịch bản Gherkin mới</a>
-  <span class="muted">Upload file trùng tên sẽ thay file cũ.</span>
-</p>
-<table>
-  <thead><tr><th><input type="checkbox" id="all" checked aria-label="Chọn tất cả"></th><th>File</th><th>10 lần chạy gần nhất</th><th>Sửa lần cuối</th><th></th></tr></thead>
-  <tbody id="cases"></tbody>
-</table>
-<p class="row"><button id="run">▶ Chạy các file đã chọn</button>
-  <span id="bytag" hidden>hoặc chạy bộ <select id="tag" aria-label="Chọn tag"></select> <button id="runtag">▶ Chạy theo tag</button></span></p>
+<section class="stats" id="stats" aria-label="Tóm tắt"></section>
+<div class="chips" id="chips" role="group" aria-label="Lọc theo phân hệ"></div>
 
-<h2>2. Lịch sử chạy</h2>
-<p class="row">Xuất Excel kết quả từ ngày <input type="date" id="from" aria-label="Từ ngày"> đến ngày <input type="date" id="to" aria-label="Đến ngày">
-  <button id="exportRange" type="button">⬇ Xuất Excel</button> <span class="muted">(môi trường đang chọn; mỗi lần chạy có nút Excel riêng)</span></p>
-<table>
-  <thead><tr><th>Thời gian</th><th>Môi trường</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
-  <tbody id="runs"></tbody>
-</table>
+<div class="panel">
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Tìm tên file…" aria-label="Tìm kịch bản">
+    <select id="fres" aria-label="Lọc theo kết quả gần nhất"><option value="">Mọi kết quả</option><option value="passed">Đạt</option><option value="failed">Có lỗi</option><option value="none">Chưa chạy</option></select>
+  </div>
+  <table>
+    <thead><tr><th><input type="checkbox" id="all" checked aria-label="Chọn tất cả"></th><th>File</th><th>Kết quả gần nhất</th><th>10 lần chạy gần nhất</th><th>Sửa lần cuối</th><th></th></tr></thead>
+    <tbody id="cases"></tbody>
+  </table>
+  <div class="selection row">
+    <span id="selInfo" class="muted"></span>
+    <span class="row"><span id="bytag" hidden>Chạy bộ <select id="tag" aria-label="Chọn tag"></select> <button id="runtag" class="alt">▶ Chạy theo tag</button></span>
+    <button id="run" class="primary">▶ Chạy các file đã chọn</button></span>
+  </div>
+</div>
 
 <script src="ai.js"></script>
 <script>
@@ -84,6 +84,9 @@ let groupsNow = {};
 let known = null;
 let aiEnabled = false;
 let envName = '';
+let last = null; // lần /api/state gần nhất, để lọc lại ngay không cần gọi server
+let appNow = ''; // phân hệ đang lọc ('' = tất cả)
+let visibleNow = []; // các file đang hiện sau bộ lọc: "Chọn tất cả" chỉ áp dụng cho tập này
 const aiCheck = (path) => askAi($('#ai'), `api/ai?path=${encodeURIComponent(path)}`, '');
 
 async function api(path, opts) {
@@ -93,29 +96,13 @@ async function api(path, opts) {
   return d;
 }
 
-function result(m) {
-  if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
-  const s = m.stats || {};
-  const detail = s.passed !== undefined ? ` — đạt ${s.passed}, lỗi ${s.failed}${s.skipped ? `, bỏ qua ${s.skipped}` : ''}` : '';
-  const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "Log" để xem lỗi';
-  return m.status === 'passed' ? `<span class="ok">✔ Đạt${detail}</span>` : `<span class="bad">✘ Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
-}
-
 const LABEL = { passed: '✔ Đạt', flaky: '✔ Đạt ở lần chạy lại', failed: '✘ Lỗi', skipped: '– Bỏ qua' };
-const opened = new Set(); // lần chạy đang mở chi tiết, giữ lại khi trang tự cập nhật
-const collapsed = new Set(); // nhóm phân hệ đang thu gọn
-function details(m) {
-  if (!m.tests?.length) return '';
-  const sc = m.tests.map((t) => `<div class="sc ${t.status === 'failed' ? 'failed' : ''}">
-    <b class="${t.status === 'failed' ? 'bad' : 'ok'}">${LABEL[t.status]}</b> ${esc(t.title)} <span class="muted">${shown(t.file)}</span>
-    ${t.status === 'failed' ? `<div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div><div class="bad">${esc(t.error)}</div>
-      ${t.shot ? `<a href="runs/${m.id}/${t.shot}" target="_blank"><img src="runs/${m.id}/${t.shot}" alt="Màn hình lúc lỗi: ${esc(t.title)}" loading="lazy"></a>` : ''}
-      <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
-  return `<details data-run="${m.id}" ${opened.has(m.id) ? 'open' : ''}><summary>Chi tiết ${m.tests.length} kịch bản</summary>${sc}</details>`;
-}
 const dots = (h) => h.map((x) => `<span class="dot ${x.status}" title="${time(x.at)}: ${LABEL[x.status]}"></span>`).join('') || '<span class="muted">chưa chạy</span>';
 const flakyMark = '<span class="flaky" title="Lúc đạt lúc lỗi, có thể do Odoo chậm hoặc kịch bản chưa chắc chắn">⚠ chập chờn</span>';
+const lastOf = (f) => (f?.h.length ? (f.h.at(-1).status === 'failed' ? 'failed' : 'passed') : 'none');
+const STATUS = { passed: '<span class="status ok">✔ Đạt</span>', failed: '<span class="status bad">✘ Có lỗi</span>', none: '<span class="status wait">– Chưa chạy</span>' };
 const caseOpen = new Set(); // file đang mở lịch sử từng kịch bản
+const collapsed = new Set(); // nhóm phân hệ đang thu gọn
 /** Lịch sử 10 lần chạy gần nhất của từng kịch bản trong file */
 function scenarios(path, f) {
   const list = Object.entries(f?.scenarios || {});
@@ -128,9 +115,46 @@ function caseRow(c, st) {
   return `<tr>
     <td><input type="checkbox" data-name="${esc(c.path)}" ${checked.has(c.path) ? 'checked' : ''} aria-label="Chọn ${esc(c.path)}"></td>
     <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}">${shown(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${c.tags.map((t) => `<span class="tag">@${esc(t)}</span>`).join('')}${scenarios(c.path, f)}</td>
+    <td>${STATUS[lastOf(f)]}</td>
     <td>${dots(f?.h || [])}${f?.flaky ? ' ' + flakyMark : ''}</td>
     <td class="muted">${time(c.mtime)}</td>
     <td>${st.aiEnabled ? `<button class="link ai-btn" data-ai="${esc(c.path)}">AI kiểm tra</button> · ` : ''}${c.path.endsWith('.feature') ? `<a href="editor?path=${encodeURIComponent(c.path)}">Sửa</a> · ` : ''}<button class="link" data-del="${esc(c.path)}" ${st.running ? 'disabled' : ''}>Xóa</button></td></tr>`;
+}
+
+function render() {
+  const st = last;
+  if (!st) return;
+  const all = st.cases;
+  const kw = $('#q').value.trim().toLowerCase(), fr = $('#fres').value;
+  const shownCases = visibleNow = all.filter((c) => (!appNow || c.app === appNow) && (!kw || c.path.toLowerCase().includes(kw)) && (!fr || lastOf(st.hist[c.path]) === fr));
+  const groups = {};
+  shownCases.forEach((c) => (groups[c.app] ||= []).push(c));
+  $('#cases').innerHTML = Object.keys(groups).sort().map((app) => {
+    const cs = groups[app];
+    const allIn = cs.every((c) => checked.has(c.path));
+    return `<tr class="group"><td><input type="checkbox" data-group="${esc(app)}" ${allIn ? 'checked' : ''} aria-label="Chọn cả nhóm ${esc(app)}"></td>
+      <td colspan="5"><button type="button" data-fold="${esc(app)}" aria-expanded="${!collapsed.has(app)}">${collapsed.has(app) ? '▸' : '▾'} ${esc(app)}</button> <span class="muted">${cs.length} file</span></td></tr>`
+      + (collapsed.has(app) ? '' : cs.map((c) => caseRow(c, st)).join(''));
+  }).join('')
+    || `<tr><td colspan="6" class="muted">${all.length ? 'Không có kịch bản khớp bộ lọc.' : 'Chưa có kịch bản. Bấm ＋ Thêm kịch bản để soạn, chọn bộ mẫu, nhập file hoặc sinh bằng AI.'}</td></tr>`;
+  groupsNow = groups;
+  // số liệu theo trạng thái lần chạy gần nhất của từng file, trong môi trường đang chọn
+  const cnt = { passed: 0, failed: 0, none: 0 };
+  all.forEach((c) => cnt[lastOf(st.hist[c.path])]++);
+  const envLabel = st.envs.find((e) => e.id === st.env)?.name || 'môi trường đang chọn';
+  $('#stats').innerHTML = [[all.length, 'file kịch bản', 'Trong dự án đang chọn', ''], [cnt.passed, 'đạt', `Trên ${esc(envLabel)}`, 'ok'], [cnt.failed, 'có lỗi', 'Kết quả gần nhất', 'bad'], [cnt.none, 'chưa chạy', 'Trên môi trường đang chọn', '']]
+    .map(([n, l, s, c]) => `<div><b class="${c}">${n}</b> ${l}<small>${s}</small></div>`).join('');
+  const apps = [...new Set(all.map((c) => c.app))].sort();
+  if (appNow && !apps.includes(appNow)) appNow = '';
+  $('#chips').innerHTML = apps.length > 1 ? [['', `Tất cả · ${all.length}`], ...apps.map((a) => [a, `${esc(a)} · ${all.filter((c) => c.app === a).length}`])]
+    .map(([a, l]) => `<button type="button" class="chip" data-app="${esc(a)}" aria-pressed="${a === appNow}">${l}</button>`).join('') : '';
+  const sel = [...checked].filter((n) => known.has(n)).length;
+  const inView = visibleNow.filter((c) => checked.has(c.path)).length, hidden = sel - inView;
+  $('#all').checked = !!inView && inView === visibleNow.length;
+  $('#all').indeterminate = inView > 0 && inView < visibleNow.length;
+  $('#selInfo').textContent = `Đã chọn ${sel}/${all.length} file${envLabel ? ` · sẽ chạy trên ${envLabel}` : ''}${hidden ? ` · ${hidden} file đang bị bộ lọc ẩn vẫn sẽ chạy` : ''}`;
+  $('#selInfo').classList.toggle('warn', hidden > 0);
+  $('#run').disabled = !!st.running || !sel;
 }
 
 async function refresh() {
@@ -138,36 +162,22 @@ async function refresh() {
   if (!known) st.cases.forEach((c) => checked.add(c.path));
   else st.cases.forEach((c) => { if (!known.has(c.path)) checked.add(c.path); });
   known = new Set(st.cases.map((c) => c.path));
-  // nhóm theo phân hệ Odoo (app trong bước "mở menu" đầu tiên)
-  const groups = {};
-  st.cases.forEach((c) => (groups[c.app] ||= []).push(c));
-  $('#cases').innerHTML = Object.keys(groups).sort().map((app) => {
-    const cs = groups[app];
-    const all = cs.every((c) => checked.has(c.path));
-    return `<tr class="group"><td><input type="checkbox" data-group="${esc(app)}" ${all ? 'checked' : ''} aria-label="Chọn cả nhóm ${esc(app)}"></td>
-      <td colspan="4"><button type="button" data-fold="${esc(app)}" aria-expanded="${!collapsed.has(app)}">${collapsed.has(app) ? '▸' : '▾'} ${esc(app)}</button> <span class="muted">${cs.length} file</span></td></tr>`
-      + (collapsed.has(app) ? '' : cs.map((c) => caseRow(c, st)).join(''));
-  }).join('')
-    || '<tr><td colspan="5" class="muted">Chưa có kịch bản. Tải file Excel mẫu rồi upload, hoặc soạn Gherkin mới.</td></tr>';
-  groupsNow = groups;
+  last = st;
+  render();
   const tags = [...new Set(st.cases.flatMap((c) => c.tags))].sort();
   const cur = $('#tag').value;
   $('#tag').innerHTML = tags.map((t) => `<option value="${esc(t)}" ${t === cur ? 'selected' : ''}>@${esc(t)} (${st.cases.filter((c) => c.tags.includes(t)).length} file)</option>`).join('');
   $('#bytag').hidden = !tags.length;
   $('#runtag').disabled = !!st.running;
-  $('#runs').innerHTML = st.runs.map((m) => `<tr>
-    <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td><td>${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
-    <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
-      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a><button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')
-    || '<tr><td colspan="5" class="muted">Chưa chạy lần nào.</td></tr>';
-  $('#admin').hidden = !st.canConfig;
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = !st.project ? 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.'
-    : `Dự án ${st.project.name}: kịch bản bên dưới sẽ chạy trên môi trường ${envNow ? `${envNow.name} (${envNow.url})` : '(chưa có, admin thêm trong Cấu hình dự án)'}. ${st.projects.length > 1 || st.envs.length > 1 ? 'Đổi dự án/môi trường ở thanh trên cùng.' : 'Tài khoản này chỉ có 1 dự án và 1 môi trường; muốn thêm thì nhờ admin.'}`;
+    : `Chọn kịch bản, kiểm tra môi trường và bắt đầu chạy trên ${envNow ? `${envNow.name} (${envNow.url})` : '(chưa có môi trường, admin thêm trong Cấu hình dự án)'}.`;
   envName = envNow?.name || '';
   aiEnabled = st.aiEnabled;
-  $('#run').disabled = !!st.running;
-  $('#run').textContent = st.running ? '⏳ Đang chạy… (trang tự cập nhật)' : '▶ Chạy các file đã chọn';
+  const b = $('#banner'), runNow = st.runs.find((m) => m.status === 'running');
+  b.hidden = !st.running;
+  if (st.running) b.innerHTML = `⏳ Đang có lần chạy${runNow ? ` trên ${esc(runNow.envName || envName)}` : ''}. Trang tự cập nhật. <a href="results${runNow ? `?run=${runNow.id}` : ''}">Theo dõi kết quả →</a>`;
+  $('#run').textContent = st.running ? '⏳ Đang chạy…' : '▶ Chạy các file đã chọn';
   $('#up').disabled = !!st.running;
 }
 
@@ -175,29 +185,29 @@ $('#cases').addEventListener('change', (e) => {
   const n = e.target.dataset.name;
   if (n) e.target.checked ? checked.add(n) : checked.delete(n);
   const g = e.target.dataset.group;
-  if (g) { groupsNow[g].forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path))); refresh(); }
+  if (g) groupsNow[g].forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path)));
+  render();
 });
-$('#runs').addEventListener('toggle', (e) => { const id = e.target.dataset.run; if (id) e.target.open ? opened.add(id) : opened.delete(id); }, true);
 $('#cases').addEventListener('toggle', (e) => { const id = e.target.dataset.case; if (id) e.target.open ? caseOpen.add(id) : caseOpen.delete(id); }, true);
-const exportXlsx = async (url) => { const err = await qcDownload(url); msg(err || 'Đã tải file Excel.', err ? 'err' : 'info'); };
-const iso = (d, plusDay) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + plusDay); return x.toISOString(); }; // ngày theo giờ máy người dùng
-const day = (offset) => { const x = new Date(); x.setDate(x.getDate() + offset); return x.toLocaleDateString('sv-SE'); };
-$('#from').value = day(-30); $('#to').value = day(0);
-$('#exportRange').onclick = async () => {
-  if (!$('#from').value || !$('#to').value) return msg('Chọn đủ từ ngày và đến ngày');
-  await exportXlsx('api/export?' + new URLSearchParams({ from: iso($('#from').value, 0), to: iso($('#to').value, 1) }));
-};
-$('#runs').addEventListener('click', (e) => { if (e.target.dataset.export) exportXlsx(`api/export?run=${e.target.dataset.export}`); });
-$('#all').addEventListener('change', (e) => { checked.clear(); if (e.target.checked) known.forEach((n) => checked.add(n)); refresh(); });
+$('#all').addEventListener('change', (e) => { visibleNow.forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path))); render(); });
+$('#q').oninput = $('#fres').onchange = render;
+$('#chips').onclick = (e) => { const b = e.target.closest('[data-app]'); if (b) { appNow = b.dataset.app; render(); } };
 $('#cases').addEventListener('click', async (e) => {
   if (e.target.dataset.ai) return aiCheck(e.target.dataset.ai);
   const f = e.target.dataset.fold;
-  if (f) { collapsed.has(f) ? collapsed.delete(f) : collapsed.add(f); return refresh(); }
+  if (f) { collapsed.has(f) ? collapsed.delete(f) : collapsed.add(f); return render(); }
   const n = e.target.dataset.del;
   if (!n || !confirm(`Xóa file ${n}?`)) return;
   try { await api(`api/delete?path=${encodeURIComponent(n)}`); checked.delete(n); msg(''); } catch (err) { msg(err.message); }
   refresh();
 });
+// Menu "Thêm kịch bản": mở/đóng bằng nút, Esc hoặc bấm ra ngoài; chọn mục thì đóng
+const menu = (open) => { $('#addMenu').hidden = !open; $('#addBtn').setAttribute('aria-expanded', open); if (!open) $('#addBtn').focus({ preventScroll: true }); };
+$('#addBtn').onclick = () => menu($('#addMenu').hidden);
+$('#addMenu').addEventListener('click', () => { $('#addMenu').hidden = true; $('#addBtn').setAttribute('aria-expanded', false); });
+$('#addMenu label').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#up').click(); } };
+document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('#addMenu').hidden && menu(false));
+document.addEventListener('click', (e) => { if (!$('#addMenu').hidden && !e.target.closest('.menu')) menu(false); });
 $('#up').addEventListener('change', async (e) => {
   const errors = [];
   const warnings = [];
@@ -217,12 +227,12 @@ $('#up').addEventListener('change', async (e) => {
 });
 $('#run').addEventListener('click', async () => {
   const files = [...checked].filter((n) => known.has(n));
-  try { await api('api/run?' + new URLSearchParams(files.map((n) => ['file', n]))); msg(`Đã bắt đầu chạy trên ${envName}. Kết quả hiện ở mục Lịch sử.`, 'info'); }
+  try { await api('api/run?' + new URLSearchParams(files.map((n) => ['file', n]))); msg(`Đã bắt đầu chạy trên ${envName}. Xem tiến trình ở trang Kết quả chạy.`, 'info'); }
   catch (err) { msg(err.message); }
   refresh();
 });
 $('#runtag').addEventListener('click', async () => {
-  try { await api('api/run?' + new URLSearchParams({ tag: $('#tag').value })); msg(`Đã bắt đầu chạy trên ${envName}. Kết quả hiện ở mục Lịch sử.`, 'info'); }
+  try { await api('api/run?' + new URLSearchParams({ tag: $('#tag').value })); msg(`Đã bắt đầu chạy trên ${envName}. Xem tiến trình ở trang Kết quả chạy.`, 'info'); }
   catch (err) { msg(err.message); }
   refresh();
 });
