@@ -87,3 +87,13 @@ Nhánh bàn giao được tạo trên main `1825b97c1161a3c0aade75516c925912c9f1
 - Công cụ “Thử tình huống UX” minh họa loading, offline, save error, hết phiên và chưa được giao dự án. Loading/hết phiên khóa tương tác nội dung; chưa có dự án hiện trạng thái trống. Lưu thất bại giữ form và dirty state; khôi phục phiên không xóa dữ liệu đang nhập. Đây là công cụ review, không đưa bộ chọn tình huống vào production.
 
 Bổ sung `experience.js` vào cùng thư mục. Chạy `python3 docs/design/build-preview.py` để tạo `prototype-preview.html` độc lập mỗi khi thay thiết kế. Không chỉnh trực tiếp bản HTML đóng gói. Nội dung đang nhập chỉ giữ trong phiên trang, không qua reload; không lưu thông tin bí mật vào storage.
+
+## Luồng xử lý test số lượng lớn
+
+Bổ sung `triage.js` sau `experience.js`; bản đóng gói đã chứa cả hai.
+
+- So sánh hai run hoàn tất cùng dự án/môi trường, theo ID kịch bản ổn định: passed→failed là lỗi mới, failed→passed là đã hết, failed→failed là còn lỗi. Thiếu/skip/pending là chưa đủ dữ liệu, không tự đánh dấu đã hết lỗi. Seed #127/#128 minh họa một lỗi mới và một lỗi đã hết. Kiểm tra thứ tự thời gian từ server khi tích hợp.
+- Chạy lại lỗi xác nhận số lượng, môi trường, nguồn run và dùng phiên bản kịch bản hiện tại; giữ snapshot/bằng chứng gốc. Kịch bản đã xóa bị loại và hiển thị số lượng; không chạy khi không còn mục hợp lệ hoặc có run đang chạy. Run mới có retryOf. Production cần API và quan hệ này, không coi nó là tính năng backend đã có.
+- Bộ lọc lưu điều kiện tên/từ khóa, suite, phân hệ, tag, kết quả và envId; cá nhân theo tài khoản + dự án. Không lưu tập kết quả cố định. Thêm/xóa bộ lọc trong phiên; môi trường đã xóa có phản hồi. Tag demo chỉ gán cho seed, production lấy tags thật. Backend/persistence chưa tích hợp.
+- Ticket liên kết theo dự án/envId/caseId, dùng lại giữa các run; chỉ http/https không có credentials. Không gửi thông báo, tạo ticket hoặc đồng bộ trạng thái với tracker. Tóm tắt lỗi và link evidence có thể sao chép; fallback chọn text khi clipboard bị từ chối. Link run mới chỉ tồn tại trong phiên; production cần permalink và kiểm tra quyền server, không dùng URL prototype làm link bàn giao thật.
+- [USABILITY-TEST.md](USABILITY-TEST.md) có nhiệm vụ QC/Admin và cách ghi nhận. Chưa có buổi thử với người dùng thật, không suy luận kết quả từ kiểm tra tự động.
