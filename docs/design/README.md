@@ -38,3 +38,9 @@ Chromium ở desktop 1440px và mobile 390px: chạy hoàn tất/dừng, hiển 
 Lịch không thực thi theo thời gian; AI trả bản nháp cố định; không gửi thông báo hoặc kết nối Odoo. Dashboard chỉ tổng hợp các lần chạy mẫu, chưa dựng biểu đồ theo ngày/flaky. Trường dữ liệu bộ mẫu minh họa cách trình bày, chưa thay placeholder khi sao chép mẫu.
 
 Kiểm tra bổ sung ngày 28/10: Chromium desktop 1440px/mobile 390px; lịch thêm/sửa/bật/tắt/xóa, validation ngày, lưu trước chuyển tab, xóa môi trường kèm lịch; thông báo thiếu cấu hình/lưu/gửi thử; phân tách dự án theo ba vai trò; xác nhận đổi vai trò/xóa tài khoản; AI chuyển editor/lưu; chạy hoàn tất và bằng chứng lỗi. Không ghi nhận lỗi JavaScript ở các luồng này.
+
+## Vòng cải tiến trải nghiệm
+
+Dashboard có Cần xử lý và mở đúng lỗi; nhãn dự án chung/riêng; lịch hiển thị lần tiếp theo và tóm tắt trước lưu; AI có nguồn, xác nhận duyệt và trạng thái; menu Thêm kịch bản và menu mobile. Mở “Thử tình huống UX” ở cuối trang để trải nghiệm loading/mất kết nối/lưu lỗi/hết phiên/chưa được giao dự án, hoặc trạng thái chờ/thất bại của lịch đã tạo.
+
+Giữ thêm `experience.js` cạnh HTML. File xem nhanh độc lập: `prototype-preview.html`. Tạo lại bằng `python3 docs/design/build-preview.py`.

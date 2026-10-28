@@ -77,3 +77,13 @@ Nút dừng và tiến độ từng bước trong prototype là đề xuất UX;
 Tài liệu và prototype là nguồn tham chiếu hiện tại. File Figma đã tạo nhưng chưa có thiết kế do giới hạn công cụ/kết nối; không dùng file trống đó làm nguồn triển khai.
 
 Nhánh bàn giao được tạo trên main `1825b97c1161a3c0aade75516c925912c9f122ed` (PR #40, ngày 28/10/2026). Main đã có thêm chỉnh sửa bảng tài khoản QC; dev cần đối chiếu những thay đổi này khi tích hợp. PR thiết kế chỉ thêm tài liệu/prototype trong `docs/design/`, không thay code ứng dụng.
+
+## Cải tiến UX đã duyệt — vòng tiếp theo
+
+- Dashboard đặt Cần xử lý trước số liệu: phân loại lỗi lần gần nhất/lặp lại theo môi trường và kịch bản, mở đúng run + evidence. Thiếu lịch sử phải ghi rõ, không khẳng định lỗi mới phát sinh. Lịch thất bại dẫn tới cấu hình lịch. Production phải lọc lịch theo cùng khoảng thời gian/môi trường và chỉ cho người có quyền cấu hình mở trang quản trị; User xem kết quả hoặc thông báo liên hệ admin.
+- Nhãn Dự án chung/Riêng tư cạnh tên dự án; vai trò ở hồ sơ. Nút Thêm kịch bản tập hợp tự soạn, bộ mẫu, nhập file và AI. Mobile dùng menu có trạng thái mở/đóng, Escape và tự đóng khi chọn.
+- Lịch hiện lần tiếp theo UTC+7, gần nhất, nơi nhận; form có tóm tắt trước lưu. Prototype tự tính lần tiếp theo để xem UX, production ưu tiên lịch và trạng thái server, xử lý queue/chờ quá hạn. Công cụ xem thử có trạng thái chờ/lỗi/đạt.
+- AI có nguồn đầu vào, checklist cảnh báo và xác nhận đã xem; trạng thái bản nháp/đã lưu/chạy mô phỏng tách biệt. Production chỉ ghi đã kiểm chứng sau run thật; lỗi save không được chuyển trạng thái thành đã lưu.
+- Công cụ “Thử tình huống UX” minh họa loading, offline, save error, hết phiên và chưa được giao dự án. Loading/hết phiên khóa tương tác nội dung; chưa có dự án hiện trạng thái trống. Lưu thất bại giữ form và dirty state; khôi phục phiên không xóa dữ liệu đang nhập. Đây là công cụ review, không đưa bộ chọn tình huống vào production.
+
+Bổ sung `experience.js` vào cùng thư mục. Chạy `python3 docs/design/build-preview.py` để tạo `prototype-preview.html` độc lập mỗi khi thay thiết kế. Không chỉnh trực tiếp bản HTML đóng gói. Nội dung đang nhập chỉ giữ trong phiên trang, không qua reload; không lưu thông tin bí mật vào storage.
