@@ -22,6 +22,14 @@
   .box { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
   .box.warn { background: #fff6e0; border-color: #e0a800; }
   .box ul { margin: 6px 0; padding-left: 20px; }
+  .box label.chk { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 6px 0; cursor: pointer; }
+  .box label.chk input { margin-top: 4px; flex: none; }
+  #state { font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: #fff6e0; color: #7a5200; display: inline-block; }
+  #state.saved { background: #eef6ee; color: var(--ok); }
+  #todo { font-size: 13px; color: #7a5200; font-weight: 600; }
+  dialog { border: 1px solid var(--line); border-radius: 8px; padding: 20px; max-width: 420px; }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -34,21 +42,48 @@
 <label for="paste">Hoặc dán nội dung test case</label>
 <textarea id="paste" rows="8" placeholder="vd: TC-01 Tạo báo giá cho khách A, 2 sản phẩm B, xác nhận. Kết quả: đơn chuyển sang Sales Order."></textarea>
 <div class="row"><button id="gen" disabled>🤖 Sinh kịch bản</button><span class="muted" id="hint">AI có thể mất 1–3 phút với file dài.</span></div>
+<dialog id="dlg"><form method="dialog">
+  <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
+  <div class="acts"><button type="button" id="dlgNo" class="alt">Thôi</button><button type="submit" id="dlgYes" value="yes"></button></div>
+</form></dialog>
 <div id="out" hidden>
+  <p><span id="state" role="status">Bản nháp, chưa lưu</span> <span class="muted" id="source"></span></p>
   <div id="summary" class="box"></div>
   <div id="notes" class="box" hidden></div>
   <div id="warns" class="box warn" hidden></div>
+  <p id="todo" role="status" hidden></p>
   <label for="name">Lưu thành file</label>
   <input id="name" type="text" placeholder="vd: bao-gia.feature">
   <label for="text">Bản nháp (sửa được)</label>
   <textarea id="text" rows="26" spellcheck="false"></textarea>
   <div class="row"><button id="save">Lưu vào dự án</button><button id="edit" class="alt">Lưu và mở trong trình soạn thảo</button></div>
+  <p class="muted">Lưu chỉ thêm file vào dự án, không tự chạy. Chạy ở trang Kịch bản kiểm thử sau khi bạn kiểm tra.</p>
 </div>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const msg = (t, k = 'err') => { $('#msg').textContent = t; $('#msg').className = t ? k : ''; };
 const list = (items) => `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+const checklist = (items) => items.map((x) => `<label class="chk"><input type="checkbox" data-seen> <span>${esc(x)}</span></label>`).join('');
+/** Hộp thoại xác nhận trong trang (thay confirm() của trình duyệt); true khi bấm nút chính */
+function ask({ title, text, ok }) {
+  $('#dlgTitle').textContent = title; $('#dlgText').textContent = text; $('#dlgYes').textContent = ok;
+  const d = $('#dlg'); d.returnValue = ''; d.showModal(); $('#dlgNo').focus();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); $('#dlgNo').onclick = () => d.close('no'); });
+}
+let saved = true; // false = có bản nháp chưa lưu
+const setState = (isSaved) => { saved = isSaved; $('#state').textContent = isSaved ? 'Đã lưu vào dự án' : 'Bản nháp, chưa lưu'; $('#state').className = isSaved ? 'saved' : ''; };
+/** Phải tích "đã xem" hết các ghi chú và cảnh báo thì mới lưu được */
+function updateSave() {
+  const left = document.querySelectorAll('[data-seen]:not(:checked)').length;
+  $('#save').disabled = $('#edit').disabled = left > 0;
+  $('#todo').hidden = left === 0;
+  $('#todo').textContent = `Còn ${left} mục chưa xem, tích từng mục sau khi bạn đã đọc để mở nút Lưu.`;
+}
+document.addEventListener('change', (e) => e.target.matches('[data-seen]') && updateSave());
+$('#text').addEventListener('input', () => setState(false));
+$('#name').addEventListener('input', () => setState(false));
+addEventListener('beforeunload', (e) => { if (!saved) e.preventDefault(); });
 let project = '';
 fetch('api/state').then((r) => r.json()).then((st) => {
   project = st.project?.id || '';
@@ -74,9 +109,11 @@ $('#gen').onclick = async () => {
     if (d.errors) return msg(d.errors.join('\n'));
     $('#summary').innerHTML = `<b>🤖 ${esc(d.summary)}</b>${d.menusKnown ? '' : '<p class="muted">Chưa đọc được menu từ Odoo (kiểm tra môi trường trong Cấu hình) nên AI không đối chiếu được tên menu.</p>'}`;
     $('#notes').hidden = !d.notes.length;
-    $('#notes').innerHTML = `<b>Cần bạn xem:</b>${list(d.notes)}`;
+    $('#notes').innerHTML = `<b>Cần bạn xem:</b>${checklist(d.notes)}`;
     $('#warns').hidden = !d.warnings.length;
-    $('#warns').innerHTML = `<b>⚠ Máy kiểm tra thấy:</b>${list(d.warnings)}`;
+    $('#warns').innerHTML = `<b>⚠ Máy kiểm tra thấy:</b>${checklist(d.warnings)}`;
+    $('#source').textContent = f ? `Nguồn: file ${f.name}` : 'Nguồn: nội dung bạn dán';
+    setState(false); updateSave();
     $('#text').value = d.feature;
     $('#name').value = d.file.replace(/\.[^.]+$/, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() + '.feature';
     $('#out').hidden = false;
@@ -93,9 +130,13 @@ async function save() {
   if (!n) { msg('Nhập tên file trước khi lưu'); return null; }
   if (!n.endsWith('.feature')) n += '.feature';
   const path = `features/${project}/${n}`;
-  if ((await fetch('api/file?path=' + encodeURIComponent(path))).ok && !confirm(`Đã có file ${n} trong dự án. Ghi đè?`)) return null;
-  const r = await (await fetch('api/save?path=' + encodeURIComponent(path), { method: 'POST', body: $('#text').value })).json();
+  let r;
+  try {
+    if ((await fetch('api/file?path=' + encodeURIComponent(path))).ok && !await ask({ title: `Ghi đè ${n}?`, text: 'Dự án đã có file này. Ghi đè sẽ thay nội dung cũ bằng bản nháp hiện tại.', ok: 'Ghi đè' })) return null;
+    r = await (await fetch('api/save?path=' + encodeURIComponent(path), { method: 'POST', body: $('#text').value })).json();
+  } catch (e) { msg('Chưa lưu được, không kết nối được máy chủ. Bản nháp vẫn còn ở đây, thử lại.\n' + e.message); return null; }
   if (r.errors.length) { msg('Chưa lưu được:\n' + r.errors.join('\n')); return null; }
+  setState(true);
   msg('Đã lưu ' + r.path + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length ? 'warn' : 'info');
   return r.path;
 }

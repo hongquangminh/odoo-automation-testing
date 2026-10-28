@@ -32,7 +32,7 @@ before(async () => {
   mkdirSync(join(root, 'runs/20260901-000000'), { recursive: true });
   meta('20260901-000000', { projectId: 'khong-ton-tai' });
 
-  server = spawn('node', ['web/server.mjs'], { cwd: root, env: { ...process.env, ODOO_URL: '', ODOO19E_URL: '', PORT, WEB_PASSWORD: 'x', ADMIN_PASSWORD: 'y', SECRET_KEY: 'z' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  server = spawn('node', ['web/server.mjs'], { cwd: root, env: { ...process.env, ODOO_URL: '', ODOO19E_URL: '', AI_API_KEY: 'khoa-gia', PORT, WEB_PASSWORD: 'x', ADMIN_PASSWORD: 'y', SECRET_KEY: 'z' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, fail) => { server.stdout.on('data', (d) => /Web QC/.test(d) && ok()); server.on('exit', () => fail(new Error('server thoát sớm'))); });
   const r = await fetch(`${BASE}/api/login`, { method: 'POST', body: JSON.stringify({ user: 'admin', password: 'y' }) });
   cookie = r.headers.get('set-cookie').split(';')[0];
@@ -130,4 +130,32 @@ test('Cấu hình: chỉ xoá một vai trò Odoo cũng là thay đổi chưa l�
   await page.click('[data-tab=env]');
   await page.locator('#envs [data-id]', { hasText: 'Co-vai-tro' }).locator('[data-act=edit]').first().click();
   assert.equal(await page.locator('#roles .role').count(), 1);
+});
+
+test('Sinh AI: phải tích đã xem cảnh báo mới lưu được, ghi đè hỏi trong trang, không tự chạy', async () => {
+  const page = await newPage();
+  let runs = 0;
+  await page.route('**/api/run?**', (r) => (runs++, r.abort()));
+  await page.route('**/api/generate?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Sinh 1 kịch bản', notes: ['Bước gửi email để Bỏ qua'], warnings: ['Không thấy menu "Sales > Abc"'], feature: FEATURE('AI'), file: 'bao-gia.txt', menusKnown: true }) }));
+  await page.goto(BASE + '/generate');
+  await page.fill('#paste', 'TC-01 Tạo báo giá');
+  await page.click('#gen');
+  await page.waitForSelector('#out:not([hidden])');
+  assert.match(await page.innerText('#source'), /nội dung bạn dán/);
+  assert.equal(await page.isDisabled('#save'), true);
+  assert.match(await page.innerText('#todo'), /Còn 2 mục/);
+  await page.check('[data-seen] >> nth=0');
+  assert.equal(await page.isDisabled('#save'), true);
+  await page.check('[data-seen] >> nth=1');
+  assert.equal(await page.isDisabled('#save'), false);
+  await page.fill('#name', 'sinh-ai-test');
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#state').textContent.includes('Đã lưu'));
+  await page.click('#save'); // file đã có → hỏi ghi đè
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgNo');
+  assert.equal(await page.innerText('#state'), 'Đã lưu vào dự án');
+  await page.fill('#text', FEATURE('AI sửa')); // sửa sau khi lưu → lại là bản nháp
+  assert.equal(await page.innerText('#state'), 'Bản nháp, chưa lưu');
+  assert.equal(runs, 0);
 });
