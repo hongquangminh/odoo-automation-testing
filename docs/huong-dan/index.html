@@ -5,24 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hướng dẫn sử dụng</title>
 <style>
-  :root { --brand: #ffb700; --line: #e4e4e4; --muted: #5e5e5e; }
-  body { font: 15px/1.6 system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 16px; color: #212121; background: #f6f6f6; }
-  h2 { margin-top: 40px; padding-top: 8px; font-size: 19px; }
-  h3 { margin: 24px 0 6px; font-size: 16px; }
+  /* Màu, chữ, bảng, nút lấy từ ui.css (server chèn sau <style> này); ở đây chỉ có kiểu riêng của trang hướng dẫn và chỉ dùng token của ui.css */
+  h2 { margin-top: 40px; padding-top: 8px; font-size: 18px; }
+  h3 { margin: 24px 0 6px; font-size: 16px; font-weight: 600; }
   figure { margin: 12px 0 20px; }
-  figure img { max-width: 100%; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 6px #2121211a; background: #fff; }
+  figure img { max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); background: var(--surface); }
   figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
-  .note, .warn, .tip { border-left: 4px solid #e0a800; background: #fff4d6; padding: 8px 14px; border-radius: 8px; margin: 12px 0; }
-  .warn { border-color: #c62828; background: #fdecea; } .tip { border-color: #1a7f37; background: #eef6ee; }
-  .toc { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; columns: 2; column-gap: 32px; }
+  .note, .warn, .tip { border-left: 4px solid var(--brand); background: var(--brand-l); padding: 8px 14px; border-radius: 8px; margin: 12px 0; }
+  .warn { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
+  .tip { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
+  .toc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px 20px; columns: 2; column-gap: 32px; }
   .toc li { margin: 4px 0; break-inside: avoid; }
-  table.kw { width: 100%; font-size: 14px; }
-  table.kw td, table.kw th, table.xl td, table.xl th { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  table.xl { font-size: 14px; } table.xl th { background: #714b67; color: #fff; text-transform: none; font-size: 14px; letter-spacing: 0; }
-  code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 13px; }
-  pre { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; overflow-x: auto; font-size: 13px; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #1a7f37; vertical-align: middle; }
-  .dot.r { background: #c62828; } .dot.y { background: #e0a800; }
+  table.kw, table.xl { width: 100%; font-size: 14px; }
+  table.kw td, table.kw th, table.xl td, table.xl th { text-align: left; vertical-align: top; }
+  table.xl { width: auto; min-width: 60%; }
+  table.xl th { background: var(--brand); color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 14px; }
+  code { background: var(--brand-l); border: 1px solid #ffe19a; border-radius: 4px; padding: 0 5px; font-size: 13px; color: var(--ink); }
+  pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; overflow-x: auto; font-size: 13px; box-shadow: var(--shadow); }
+  /* cùng màu chấm với trang Chạy test: xanh = đạt, đỏ = lỗi, vàng = chập chờn */
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); vertical-align: middle; }
+  .dot.r { background: var(--bad); } .dot.y { background: #e0a800; }
   @media (max-width: 640px) { .toc { columns: 1; } }
 </style>
 </head>
