@@ -7,6 +7,37 @@ const day = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: TZ }); //
 /** Lần chạy của 1 môi trường (không có envId thì giữ tất cả): lịch sử/kết quả gần nhất phải tính theo môi trường đang chọn, không trộn kết quả của môi trường khác */
 export const forEnv = (runs, envId) => (envId ? runs.filter((m) => m.envId === envId) : runs);
 
+const passedLike = (s) => s === 'passed' || s === 'flaky'; // flaky = đạt ở lần chạy lại
+
+/**
+ * So sánh 2 lần chạy hoàn tất (a cũ hơn b) theo (file, tên kịch bản):
+ * đạt→lỗi = mới, lỗi→đạt = đã hết, lỗi→lỗi = còn lỗi, đạt→đạt = không đổi.
+ * Thiếu ở 1 bên hoặc bị bỏ qua thì chưa đủ dữ liệu: không tự coi là đã hết lỗi.
+ */
+export function compareRuns(a, b) {
+  const index = (m) => new Map((m.tests || []).map((t) => [`${t.file}\0${t.title}`, t]));
+  const ia = index(a), ib = index(b);
+  const out = { new: [], fixed: [], still: [], same: 0, unknown: [] };
+  for (const key of new Set([...ia.keys(), ...ib.keys()])) {
+    const x = ia.get(key), y = ib.get(key), t = y || x;
+    const item = { file: t.file, title: t.title, step: y?.step, error: y?.error };
+    if (!x || !y) out.unknown.push({ ...item, reason: x ? 'Không có trong lần chạy sau' : 'Không có trong lần chạy trước' });
+    else if (x.status === 'skipped' || y.status === 'skipped') out.unknown.push({ ...item, reason: 'Bị bỏ qua ở ít nhất một lần chạy' });
+    else if (passedLike(x.status) && y.status === 'failed') out.new.push(item);
+    else if (x.status === 'failed' && passedLike(y.status)) out.fixed.push(item);
+    else if (x.status === 'failed') out.still.push(item);
+    else out.same++;
+  }
+  return out;
+}
+
+/** File cần chạy lại từ 1 lần chạy: các file có kịch bản lỗi và còn tồn tại; `gone` = số file đã bị xoá nên bị loại */
+export function retryFiles(m, exists) {
+  const failed = [...new Set((m.tests || []).filter((t) => t.status === 'failed').map((t) => t.file))];
+  const files = failed.filter(exists);
+  return { files, gone: failed.length - files.length };
+}
+
 /** Chập chờn: có lần chỉ đạt ở lần chạy lại, hoặc đổi qua lại đạt ↔ lỗi từ 2 lần trở lên (lỗi rồi sửa xong thì không tính) */
 export function isFlaky(h) {
   const flips = h.filter((x, i) => i && (x.status === 'failed') !== (h[i - 1].status === 'failed')).length;

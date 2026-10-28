@@ -195,3 +195,44 @@ test('Sinh AI: kiểm tra file đã có bị lỗi 500 thì không lưu', async 
   assert.equal(saves, 0);
   assert.equal(await page.innerText('#state'), 'Bản nháp, chưa lưu');
 });
+
+test('So sánh run và chạy lại lỗi: API kiểm tra đúng dự án, môi trường, trạng thái', async () => {
+  const run = (id, over) => { mkdirSync(join(root, 'runs', id), { recursive: true }); meta(id, over); };
+  const T = (title, status) => ({ file: 'features/default/kho/a.feature', title, status, step: 'Bấm OK', error: 'x' });
+  run('20261101-000001', { envId: 'e1', envName: 'UAT', startedAt: '2026-11-01T00:00:01Z', tests: [T('A', 'passed'), T('B', 'failed')], status: 'failed' });
+  run('20261101-000002', { envId: 'e1', envName: 'UAT', startedAt: '2026-11-01T00:00:02Z', tests: [T('A', 'failed'), T('B', 'passed')], status: 'failed' });
+  run('20261101-000003', { envId: 'e2', envName: 'Dev', startedAt: '2026-11-01T00:00:03Z' });
+  run('20261101-000004', { envId: 'e1', envName: 'UAT', startedAt: '2026-11-01T00:00:04Z', status: 'running', tests: undefined });
+  // truyền ngược thứ tự vẫn so cũ → mới
+  const ok = (await get('/api/compare?a=20261101-000002&b=20261101-000001')).body;
+  assert.equal(ok.older.id, '20261101-000001');
+  assert.deepEqual([ok.new.map((x) => x.title), ok.fixed.map((x) => x.title)], [['A'], ['B']]);
+  assert.equal((await get('/api/compare?a=20261101-000001&b=20261101-000003')).status, 400); // khác môi trường
+  assert.equal((await get('/api/compare?a=20261101-000001&b=20261101-000004')).status, 400); // đang chạy
+  assert.equal((await get('/api/compare?a=20261101-000001&b=20261101-000001')).status, 400); // cùng 1 lần
+  assert.equal((await get('/api/compare?a=20260901-000000&b=20261101-000001')).status, 400); // dự án khác
+  const retry = (id) => fetch(`${BASE}/api/run?retry=${id}`, { method: 'POST', headers: { cookie } });
+  assert.equal((await retry('20261101-000004')).status, 404); // chưa xong
+  assert.equal((await retry('20260901-000000')).status, 404); // dự án khác
+  assert.equal((await retry('20261101-000003')).status, 400); // không có lỗi / môi trường e2 đã xoá
+});
+
+test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi hỏi xác nhận', async () => {
+  const page = await newPage();
+  await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"gone":0}' }));
+  await page.goto(BASE + '/results');
+  await page.waitForSelector('#runs input[data-pick]');
+  assert.equal(await page.isDisabled('#compare'), true);
+  await page.check('[data-pick="20261101-000001"]');
+  await page.check('[data-pick="20261101-000002"]');
+  assert.equal(await page.isDisabled('#compare'), false);
+  await page.click('#compare');
+  await page.waitForSelector('#cmp:not([hidden])');
+  assert.match(await page.innerText('#cmp'), /Lỗi mới 1/);
+  assert.match(await page.innerText('#cmp'), /Đã hết lỗi 1/);
+  await page.click('[data-retry="20261101-000002"]');
+  await page.waitForSelector('#dlg[open]');
+  assert.match(await page.innerText('#dlgTitle'), /Chạy lại 1 file lỗi/);
+  await page.click('#dlgYes');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 file'));
+});

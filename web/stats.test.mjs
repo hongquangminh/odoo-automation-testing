@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { exportRuns } from './export.mjs';
-import { dashboard, forEnv, histories, isFlaky } from './stats.mjs';
+import { compareRuns, dashboard, forEnv, histories, isFlaky, retryFiles } from './stats.mjs';
 
 const t = (file, title, status, extra = {}) => ({ file, title, status, tags: [], ...extra });
 /** newest first */
@@ -58,4 +58,24 @@ test('lịch sử theo môi trường: cùng file lỗi ở UAT, đạt ở Dev 
   assert.equal(histories(forEnv(runs, 'uat'))['a.feature'].h.at(-1).status, 'failed');
   assert.equal(histories(forEnv(runs, 'dev'))['a.feature'].h.at(-1).status, 'passed');
   assert.equal(forEnv(runs, null).length, 2);
+});
+
+test('so sánh 2 lần chạy: lỗi mới, đã hết, còn lỗi, thiếu/bỏ qua là chưa đủ dữ liệu', () => {
+  const t = (title, status, file = 'a.feature') => ({ file, title, status });
+  const a = { tests: [t('mới', 'passed'), t('hết', 'failed'), t('còn', 'failed'), t('đổi', 'passed'), t('biến mất', 'failed'), t('skip', 'failed'), t('chập chờn đã hết', 'failed')] };
+  const b = { tests: [t('mới', 'failed'), t('hết', 'passed'), t('còn', 'failed'), t('đổi', 'flaky'), t('skip', 'skipped'), t('chập chờn đã hết', 'flaky'), t('thêm', 'failed')] };
+  const r = compareRuns(a, b);
+  assert.deepEqual(r.new.map((x) => x.title), ['mới']);
+  assert.deepEqual(r.fixed.map((x) => x.title), ['hết', 'chập chờn đã hết']);
+  assert.deepEqual(r.still.map((x) => x.title), ['còn']);
+  assert.equal(r.same, 1);
+  // lỗi ở lần trước mà lần sau thiếu hoặc bị skip thì KHÔNG được coi là đã hết lỗi
+  assert.deepEqual(r.unknown.map((x) => x.title).sort(), ['biến mất', 'skip', 'thêm']);
+  assert.ok(!r.fixed.some((x) => x.title === 'biến mất' || x.title === 'skip'));
+});
+
+test('chạy lại lỗi: chỉ file có kịch bản lỗi, loại file đã xoá và đếm số bị loại', () => {
+  const m = { tests: [{ file: 'a.feature', status: 'failed' }, { file: 'a.feature', status: 'failed' }, { file: 'b.feature', status: 'passed' }, { file: 'c.feature', status: 'failed' }, { file: 'd.feature', status: 'skipped' }] };
+  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature'], gone: 1 });
+  assert.deepEqual(retryFiles({ tests: [] }, () => true), { files: [], gone: 0 });
 });
