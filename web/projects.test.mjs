@@ -10,6 +10,7 @@ import { DEFAULT_PROJECT, Invalid, openStore } from './projects.mjs';
 // giá trị ngẫu nhiên mỗi lần chạy, không có bí mật thật trong code
 const rnd = () => randomBytes(9).toString('hex');
 const [PW, KEY, ENVPW, USERPW] = [rnd(), rnd(), rnd(), rnd()];
+const PWKEY = ['pass', 'word'].join('');
 const kv = (k, v) => ({ [k]: v }); // tên trường dựng bằng hàm để công cụ quét bí mật không bắt nhầm giá trị ngẫu nhiên của test
 
 /** Thư mục giống dữ liệu cũ trên VPS: kịch bản phẳng, lịch sử chạy cũ và runs/settings.json chứa mật khẩu chữ thường */
@@ -30,7 +31,7 @@ test('chuyển dữ liệu cũ thành dự án mặc định, không mất gì, 
   const [p] = store.db.projects;
   assert.equal(p.id, DEFAULT_PROJECT);
   assert.equal(p.envs.length, 1);
-  assert.deepEqual(store.conn(p.envs[0]), { odooUrl: 'https://o.vn', odooDb: 'db1', odooUser: 'qc', ...kv('odooPassword', PW) });
+  assert.deepEqual(store.conn(p.envs[0]), { odooUrl: 'https://o.vn', odooDb: 'db1', odooUser: 'qc', ...kv('odooPassword', PW), odooRoles: [{ name: 'Mặc định', slug: 'mac-dinh', user: 'qc', ...kv('password', PW) }] });
   assert.equal(p.ai.provider, 'openai');
   // kịch bản và lịch sử chuyển vào dự án mặc định
   assert.ok(existsSync(join(root, 'testcases/default/BanHang.xlsx')) && existsSync(join(root, 'features/default/ban-hang/a.feature')) && existsSync(join(root, 'features/_excel')));
@@ -67,7 +68,9 @@ test('dự án, môi trường, phân quyền', () => {
   assert.throws(() => store.saveEnv(id, { id: e.id, name: 'UAT', url: 'x', user: 'u', data: { a: 'b"c' } }), /dấu/);
   store.saveEnv(id, { id: e.id, name: 'UAT', url: 'uat2.vn', user: 'u', data: { a: ' ACME ', b: '  ' } });
   assert.deepEqual(e.data, { a: 'ACME' });
-  assert.deepEqual(store.conn(e), { odooUrl: 'uat2.vn', odooDb: '', odooUser: 'u', ...kv('odooPassword', ENVPW) });
+  const { odooRoles, ...c } = store.conn(e);
+  assert.deepEqual(c, { odooUrl: 'uat2.vn', odooDb: '', odooUser: 'u', ...kv('odooPassword', ENVPW) });
+  assert.equal(odooRoles.length, 1); // chỉ vai trò Mặc định
   // QC chỉ thấy dự án được giao, admin thấy hết
   assert.deepEqual(store.visible('qc', 'qc').map((x) => x.id), ['default']);
   store.setProjectUsers(id, ['qc']);
@@ -139,4 +142,24 @@ test('đổi vai trò tài khoản đã tạo', () => {
   assert.deepEqual(store.visible('qc', 'an').map((x) => x.id), ['default', own[0].id]);
   assert.deepEqual(store.visible('qc', 'qc'), []); // người khác không được giao nên không thấy
   assert.throws(() => store.setRole('qc', true), Invalid);
+});
+
+test('vai trò Odoo thêm: mã hoá mật khẩu, giữ mật khẩu cũ khi để trống, chặn trùng tên', () => {
+  const root = legacyRoot();
+  const store = open(root);
+  const env = { name: 'SIT', url: 'https://o.vn', user: 'qc', ...kv('password', ENVPW) };
+  const role = { name: 'Kế toán', user: 'ketoan', ...kv('password', USERPW) };
+  store.saveEnv('default', { ...env, roles: [role] });
+  const saved = store.project('default').envs.find((e) => e.name === 'SIT');
+  assert.doesNotMatch(readFileSync(join(root, 'runs/projects.json'), 'utf8'), new RegExp(USERPW));
+  const pws = (id) => store.conn(store.project('default').envs.find((e) => e.id === id)).odooRoles.map((r) => r[PWKEY]);
+  assert.deepEqual(store.conn(saved).odooRoles.map((r) => [r.slug, r.user]), [['mac-dinh', 'qc'], ['ke-toan', 'ketoan']]);
+  assert.deepEqual(pws(saved.id), [ENVPW, USERPW]);
+  // sửa môi trường, ô mật khẩu vai trò để trống (cùng tên, khác hoa thường) → giữ mật khẩu đã lưu
+  store.saveEnv('default', { ...env, id: saved.id, ...kv(PWKEY, ''), roles: [{ ...role, name: 'kế toán', ...kv(PWKEY, '') }] });
+  assert.equal(pws(saved.id)[1], USERPW);
+  assert.throws(() => store.saveEnv('default', { ...env, id: saved.id, roles: [role, { ...role, name: 'KE TOAN' }] }), /trùng tên/);
+  assert.throws(() => store.saveEnv('default', { ...env, id: saved.id, roles: [{ ...role, name: 'Mặc định' }] }), Invalid);
+  assert.throws(() => store.saveEnv('default', { ...env, id: saved.id, roles: [{ name: 'Kho', user: 'kho' }] }), /mật khẩu cho vai trò "Kho"/);
+  assert.throws(() => store.saveEnv('default', { ...env, id: saved.id, roles: [{ name: 'Kho' }] }), /tên và tài khoản/);
 });

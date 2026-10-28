@@ -24,6 +24,8 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Kiểm tra trường** | Nhãn ô | Giá trị mong đợi | `Customer` / `Công ty TNHH Demo An Phát` |
 | **Kiểm tra dòng** | `chữ trên dòng > tên cột` | Giá trị mong đợi | `Mực in (hộp) > Quantity` / `5` |
 | **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
+| **Kiểm tra không thấy chữ** | Đoạn chữ không được xuất hiện (test phân quyền) | | `Quotations` |
+| **Đăng nhập với vai trò** | Tên vai trò khai báo trên môi trường | | `Kế toán` |
 | **Mở quầy** | Tên cửa hàng POS | | `Cửa Hàng POS` |
 | **Chọn sản phẩm** | Tên sản phẩm | Số lượng | `Mực in (hộp)` / `2` |
 | **Thanh toán** | Phương thức thanh toán | | `Cash`, `Card` |
@@ -115,6 +117,8 @@ kiểm tra trường "<nhãn ô>" là "<giá trị>"
 kiểm tra dòng "<chữ trên dòng> > <tên cột>" là "<giá trị>"
 kiểm tra thấy chữ "..."
 ```
+
+**Vai trò Odoo (test phân quyền):** môi trường trên web QC có thể khai báo nhiều vai trò, mỗi vai trò một tài khoản Odoo. Gắn tag `@vai-tro-<tên viết liền không dấu>` (vd `@vai-tro-ke-toan` cho vai trò "Kế toán") trên `Kịch bản:` hoặc `Tính năng:` để chạy bằng tài khoản đó (tag kịch bản thắng tag tính năng; Excel dùng dòng `Tag`), hoặc dùng bước `đăng nhập với vai trò "Kế toán"` để đổi giữa chừng. Không gắn thì chạy bằng tài khoản chính (vai trò "Mặc định"). Chạy tay không qua web: đặt biến `ODOO_ROLES` (JSON `[{"name","slug","user","password"}]`).
 
 **Tag trong Gherkin:** ghi `@tên-tag` ở dòng ngay trên `Tính năng:` (áp cho mọi kịch bản trong file) hoặc ngay trên `Kịch bản:`, vd `@smoke @hoi-quy`. Tên tag không có dấu cách.
 

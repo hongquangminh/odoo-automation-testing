@@ -2,6 +2,7 @@ import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
 import { escapeRegex } from '../pages/FormView';
+import { LoginPage } from '../pages/LoginPage';
 import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
 
@@ -10,7 +11,15 @@ import keywords from './keywords.json';
  * Mọi thứ tìm theo chữ hiển thị trên màn hình (menu, nút, nhãn field), không cần tên kỹ thuật.
  * Thêm từ khóa: thêm 1 dòng vào keywords.json và 1 hàm ở đây.
  */
-export const test = bddBase.extend<OdooFixtures>(fixtures as any);
+export const test = bddBase.extend<OdooFixtures & { vaiTro: void }>({
+  ...(fixtures as any),
+  // kịch bản/tính năng gắn tag @vai-tro-<tên> thì chạy bằng tài khoản của vai trò đó thay cho tài khoản chính (tag của kịch bản đứng sau tag của tính năng nên thắng)
+  vaiTro: [async ({ page, $tags }: any, use: () => Promise<void>) => {
+    const tag = ($tags as string[]).filter((t) => t.startsWith('@vai-tro-')).at(-1);
+    if (tag && tag !== '@vai-tro-mac-dinh') await new LoginPage(page).loginAs(tag.slice('@vai-tro-'.length));
+    await use();
+  }, { auto: true }],
+});
 const { Step } = createBdd(test);
 
 type Keyword = keyof typeof keywords;
@@ -88,6 +97,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra thấy chữ': async ({ page }, text) => {
     await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
   },
+
+  // test phân quyền: vai trò này không được thấy menu/nút/ô đó
+  'Kiểm tra không thấy chữ': async ({ page }, text) => {
+    await expect(page.getByText(text).filter({ visible: true })).toHaveCount(0);
+  },
+
+  'Đăng nhập với vai trò': async ({ page }, role) => new LoginPage(page).loginAs(role),
 };
 
 /** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */

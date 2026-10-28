@@ -11,7 +11,7 @@ import { aiGenerate, readSource } from './ai-generate.mjs';
 import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
 import { labelHint, labelWarnings, menuPaths, notJson, suggest, withScheme } from './odoo-labels.mjs';
 import { exportRuns } from './export.mjs';
-import { Invalid, openStore } from './projects.mjs';
+import { Invalid, openStore, slug } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
 import { CHANNEL_INFO, dueSlot, runMessage, sendNotify } from './schedule.mjs';
@@ -59,7 +59,7 @@ const aiOf = (p) => ({
 const adminView = (p, listUsers) => ({
   id: p.id, name: p.name, owner: p.owner ?? null, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
-  envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password) })),
+  envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password), roles: (e.roles ?? []).map((r) => ({ name: r.name, slug: slug(r.name), user: r.user, hasPassword: !!store.unseal(r.password) })) })),
   schedules: p.schedules ?? [], tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
   channels: CHANNEL_INFO, notify: { baseUrl: p.notify?.baseUrl ?? '', values: Object.fromEntries(CHANNEL_INFO.flatMap((c) => c.fields.map((f) => [f.key, f.secret ? !!store.unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? '']))) }, // ô bí mật chỉ báo đã có hay chưa
   users: listUsers && !p.owner ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
@@ -228,7 +228,7 @@ function startRun(files, tag, project, target, { by, onDone } = {}) {
     cwd: ROOT,
     env: {
       ...process.env,
-      ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
+      ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO_ROLES: JSON.stringify(s.odooRoles), ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
       CI: '1', FORCE_COLOR: '0',
       PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',
       PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'),
@@ -341,7 +341,7 @@ const server = createServer(async (req, res) => {
       return json(res, {
         role, user: session.user, aiEnabled: aiReady(aiOf(project)), running, canConfig: role === 'admin' || store.selfManaged(session.user),
         projects: visible.map(({ id, name, owner }) => ({ id, name, private: !!owner })), project: project && { id: project.id, name: project.name },
-        envs: project?.envs.map(({ id, name, url }) => ({ id, name, url })) ?? [], env: env?.id ?? null,
+        envs: project?.envs.map(({ id, name, url, roles = [] }) => ({ id, name, url, roles: roles.map((r) => r.name) })) ?? [], env: env?.id ?? null,
         cases: project ? listCases(project.id) : [], runs, hist: histories(runs),
         owners: Object.fromEntries(visible.filter((x) => x.owner).map((x) => [x.id, x.owner])), // admin hệ thống thấy dự án riêng: nhãn "riêng của ..."
       });
@@ -381,7 +381,12 @@ const server = createServer(async (req, res) => {
         // ô mật khẩu để trống + có id = thử bằng mật khẩu đã lưu
         const saved = project.envs.find((x) => x.id === body.id);
         const pick = (v, dflt) => v?.trim() || dflt || '';
-        return json(res, await testOdoo({ odooUrl: pick(body.url, saved?.url), odooDb: body.db?.trim() ?? saved?.db ?? '', odooUser: pick(body.user, saved?.user), odooPassword: pick(body.password, store.unseal(saved?.password)) }));
+        const s = { odooUrl: pick(body.url, saved?.url), odooDb: body.db?.trim() ?? saved?.db ?? '' };
+        const main = await testOdoo({ ...s, odooUser: pick(body.user, saved?.user), odooPassword: pick(body.password, store.unseal(saved?.password)) });
+        // thử luôn từng vai trò thêm, báo vai trò nào sai tài khoản/mật khẩu
+        const roles = await Promise.all(store.parseRoles(body.roles, saved, true).map(async (r) => [r.name, await testOdoo({ ...s, odooUser: r.user, odooPassword: r.password })]));
+        const bad = roles.filter(([, t]) => !t.ok);
+        return json(res, { ok: main.ok && !bad.length, message: [main.message, ...bad.map(([n, t]) => `vai trò "${n}": ${t.message}`), ...(roles.length && !bad.length ? [`${roles.length} vai trò thêm đăng nhập được`] : [])].join('. ') });
       }
       if (req.method === 'POST' && p === '/api/admin/ai-models') {
         try {
@@ -427,7 +432,7 @@ const server = createServer(async (req, res) => {
         // chưa nối được Odoo thì vẫn sinh, chỉ thiếu danh sách menu thật
         const menus = await menuPaths(conn).catch(() => []);
         const labels = async (f) => ({ hint: await labelHint(conn, f), warnings: await labelWarnings(conn, f, file) });
-        return { ...(await aiGenerate({ source, name: file, ai, menus, labels })), file, menusKnown: menus.length > 0 };
+        return { ...(await aiGenerate({ source, name: file, ai, menus, roles: conn.odooRoles?.length > 1 ? conn.odooRoles.map(({ name, slug }) => ({ name, slug })) : [], labels })), file, menusKnown: menus.length > 0 };
       });
     }
     if (req.method === 'GET' && p === '/api/dashboard') {
