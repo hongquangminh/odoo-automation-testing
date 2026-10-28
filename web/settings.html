@@ -274,7 +274,7 @@ function show(v) {
   if (v.errors) return msg(v.errors.join('\n'));
   view = v;
   $('#page').hidden = false;
-  $('#title').textContent = v.name;
+  $('#title').textContent = v.name + (v.owner ? ` (riêng của ${v.owner})` : '');
   for (const n of document.querySelectorAll('.pname')) n.textContent = v.name;
   $('#name').value = v.name;
   $('#aiProvider').innerHTML = Object.entries(v.providers).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');
@@ -285,7 +285,8 @@ function show(v) {
   $('#keyHint').textContent = v.ai.hasKey ? '(đã lưu, để trống nếu không đổi)' : '(chưa có; trống = dùng key mặc định trong .env nếu có, không thì AI kiểm tra tắt)';
   toggleBase();
   renderEnvs();
-  $('#tab-users').hidden = !v.users.length; // tài khoản tự quản lý không có quyền quản lý tài khoản
+  $('#tab-users').hidden = !v.users.length; // tài khoản tự quản lý, hoặc dự án riêng của một tài khoản: không giao người khác được
+  if ($('#tab-users').hidden && location.hash === '#users') showTab('project');
   renderUsers();
   renderSchedules();
   renderNotify();
@@ -375,7 +376,7 @@ $('#users').addEventListener('change', async (e) => {
   const own = e.target.value === 'admin';
   const ok = await ask(own
     ? { title: `Đổi ${u} thành Admin dự án?`, text: 'Họ sẽ chỉ thấy dự án riêng của mình (có sẵn 1 dự án trống), không còn vào các dự án chung đã được giao.', ok: 'Đổi vai trò' }
-    : { title: `Đổi ${u} về User?`, text: 'Toàn bộ dự án riêng của họ (môi trường, kịch bản, lịch sử, lịch chạy) sẽ bị xoá vĩnh viễn. Admin không xem hay giao lại được vì thông tin Odoo là riêng của họ.', ok: 'Đổi và xoá dự án', danger: true });
+    : { title: `Đổi ${u} về User?`, text: 'Các dự án riêng của họ chuyển thành dự án chung, vẫn giữ nguyên môi trường, kịch bản và lịch sử, và vẫn được giao cho họ. Họ chỉ còn chạy kịch bản, không tự cấu hình được nữa.', ok: 'Đổi vai trò' });
   if (!ok) return renderUsers();
   apply(`Đã đổi vai trò của ${u}.`)(await post('api/admin/users/role', { user: u, own }));
 });
