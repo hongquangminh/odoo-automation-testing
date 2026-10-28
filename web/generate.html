@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sinh kịch bản bằng AI</title>
+<style>
+  :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1000px; padding: 16px; color: #222; background: #fff; }
+  h1 { color: var(--brand); font-size: 22px; }
+  button { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; }
+  button.alt { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  textarea { width: 100%; box-sizing: border-box; font: 14px/1.6 ui-monospace, Consolas, monospace; padding: 8px; border: 1px solid var(--line); border-radius: 4px; tab-size: 2; }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: 7px; font-size: 15px; border: 1px solid var(--line); border-radius: 4px; }
+  label { font-weight: 600; display: block; margin: 12px 0 4px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
+  #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
+  .box { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
+  .box.warn { background: #fff6e0; border-color: #e0a800; }
+  .box ul { margin: 6px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<script src="nav.js"></script>
+<h1>Sinh kịch bản bằng AI</h1>
+<p>Tải file test case của bạn (Excel, CSV, văn bản) hoặc dán nội dung. AI đọc menu thật trên môi trường đang chọn rồi viết <b>bản nháp</b> kịch bản dùng đúng bộ từ khóa. Phần AI không làm tự động được (gọi API, gửi email, hệ thống ngoài Odoo...) được ghi thành ghi chú và để ở trạng thái <b>Bỏ qua</b>, không bịa bước. Bạn xem lại và sửa trước khi lưu: AI có thể sai, nhất là thứ tự thao tác và dữ liệu mẫu.</p>
+<div id="msg" role="status"></div>
+<label for="file">File test case (.xlsx, .csv, .txt, .md)</label>
+<input id="file" type="file" accept=".xlsx,.csv,.txt,.md">
+<label for="paste">Hoặc dán nội dung test case</label>
+<textarea id="paste" rows="8" placeholder="vd: TC-01 Tạo báo giá cho khách A, 2 sản phẩm B, xác nhận. Kết quả: đơn chuyển sang Sales Order."></textarea>
+<div class="row"><button id="gen" disabled>🤖 Sinh kịch bản</button><span class="muted" id="hint">AI có thể mất 1–3 phút với file dài.</span></div>
+<div id="out" hidden>
+  <div id="summary" class="box"></div>
+  <div id="notes" class="box" hidden></div>
+  <div id="warns" class="box warn" hidden></div>
+  <label for="name">Lưu thành file</label>
+  <input id="name" type="text" placeholder="vd: bao-gia.feature">
+  <label for="text">Bản nháp (sửa được)</label>
+  <textarea id="text" rows="26" spellcheck="false"></textarea>
+  <div class="row"><button id="save">Lưu vào dự án</button><button id="edit" class="alt">Lưu và mở trong trình soạn thảo</button></div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const msg = (t, k = 'err') => { $('#msg').textContent = t; $('#msg').className = t ? k : ''; };
+const list = (items) => `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+let project = '';
+fetch('api/state').then((r) => r.json()).then((st) => {
+  project = st.project?.id || '';
+  if (!st.aiEnabled) msg('Chưa bật AI cho dự án này. Admin nhập API key ở trang Cấu hình rồi quay lại.');
+  else if (!project) msg('Chưa có dự án nào.');
+  else $('#gen').disabled = false;
+});
+
+$('#gen').onclick = async () => {
+  const f = $('#file').files[0];
+  const text = $('#paste').value.trim();
+  if (!f && !text) return msg('Chọn file hoặc dán nội dung test case trước');
+  msg('');
+  $('#out').hidden = true;
+  $('#gen').disabled = true;
+  $('#hint').textContent = '🤖 AI đang đọc test case và đối chiếu menu trên Odoo…';
+  const name = f ? f.name : 'dan-noi-dung.txt';
+  try {
+    const r = await fetch('api/generate?name=' + encodeURIComponent(name), { method: 'POST', body: f || text });
+    const body = await r.text();
+    let d;
+    try { d = JSON.parse(body); } catch { d = { errors: [`Máy chủ trả về trang lỗi (HTTP ${r.status}). Thử lại; nếu vẫn lỗi, đăng nhập lại hoặc báo admin.`] }; }
+    if (d.errors) return msg(d.errors.join('\n'));
+    $('#summary').innerHTML = `<b>🤖 ${esc(d.summary)}</b>${d.menusKnown ? '' : '<p class="muted">Chưa đọc được menu từ Odoo (kiểm tra môi trường trong Cấu hình) nên AI không đối chiếu được tên menu.</p>'}`;
+    $('#notes').hidden = !d.notes.length;
+    $('#notes').innerHTML = `<b>Cần bạn xem:</b>${list(d.notes)}`;
+    $('#warns').hidden = !d.warnings.length;
+    $('#warns').innerHTML = `<b>⚠ Máy kiểm tra thấy:</b>${list(d.warnings)}`;
+    $('#text').value = d.feature;
+    $('#name').value = d.file.replace(/\.[^.]+$/, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() + '.feature';
+    $('#out').hidden = false;
+  } catch (e) {
+    msg('Không kết nối được máy chủ: ' + e.message);
+  } finally {
+    $('#gen').disabled = false;
+    $('#hint').textContent = 'AI có thể mất 1–3 phút với file dài.';
+  }
+};
+
+async function save() {
+  let n = $('#name').value.trim().replace(/^features\//, '');
+  if (!n) { msg('Nhập tên file trước khi lưu'); return null; }
+  if (!n.endsWith('.feature')) n += '.feature';
+  const path = `features/${project}/${n}`;
+  if ((await fetch('api/file?path=' + encodeURIComponent(path))).ok && !confirm(`Đã có file ${n} trong dự án. Ghi đè?`)) return null;
+  const r = await (await fetch('api/save?path=' + encodeURIComponent(path), { method: 'POST', body: $('#text').value })).json();
+  if (r.errors.length) { msg('Chưa lưu được:\n' + r.errors.join('\n')); return null; }
+  msg('Đã lưu ' + r.path + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length ? 'warn' : 'info');
+  return r.path;
+}
+$('#save').onclick = save;
+$('#edit').onclick = async () => { const p = await save(); if (p) location.href = 'editor?path=' + encodeURIComponent(p); };
+</script>
+</body>
+</html>

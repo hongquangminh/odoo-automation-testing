@@ -7,10 +7,8 @@ import { checkFeature } from '../scripts/check-feature.mjs';
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 const keywords = readFileSync(new URL('../src/bdd/keywords.json', import.meta.url), 'utf8');
 
-const SYSTEM = `Bạn là QC lead kiểm tra kịch bản test tự động Odoo 19 do QC (không biết code) viết bằng Gherkin tiếng Việt.
-Mỗi dòng bước bắt đầu bằng một từ nối Gherkin: Biết / Khi / Thì / Và (hoặc *). Từ nối chỉ là tiền tố, KHÔNG thuộc về bước, nên "Biết mở menu ..." và "Và mở menu ..." đều hợp lệ; tuyệt đối không coi tiền tố là lỗi.
-Hệ thống đã tự kiểm tra cú pháp từng dòng bằng máy trước khi gửi cho bạn (kết quả ở cuối tin nhắn). Đừng nhắc lại lỗi cú pháp, chỉ đánh giá ý nghĩa nghiệp vụ, nhãn Odoo, thứ tự và độ đầy đủ.
-Bộ máy chỉ hiểu đúng các bước sau (tên hành động → mẫu câu, {string} là chữ trong dấu ""):
+/** Phần mô tả cách bộ máy chạy, dùng chung cho AI kiểm tra và AI sinh kịch bản */
+export const ENGINE = `Bộ máy chỉ hiểu đúng các bước sau (tên hành động → mẫu câu, {string} là chữ trong dấu ""):
 ${keywords}
 Ví dụ đúng cho từng bước (bỏ tiền tố Biết/Khi/Thì/Và):
 - mở menu "Sales > Orders > Quotations"
@@ -29,7 +27,12 @@ Cách bộ máy chạy:
 - "nhập" với field liên kết (many2one) sẽ chọn gợi ý khớp; dữ liệu phải có sẵn trong Odoo.
 - "kiểm tra trạng thái" đọc thanh trạng thái (statusbar) của form, vd "Quotation", "Sales Order".
 - Nếu có danh sách "Nhãn thật đọc từ Odoo" kèm theo, dùng nó để kiểm tra menu/ô/nút/trạng thái; nhãn ngoài danh sách có thể vẫn đúng nếu nằm trong cửa sổ bật lên.
-- Mỗi Kịch bản chạy độc lập từ đầu (đã đăng nhập), nên phải tự mở menu trước khi thao tác.
+- Mỗi Kịch bản chạy độc lập từ đầu (đã đăng nhập), nên phải tự mở menu trước khi thao tác.`;
+
+const SYSTEM = `Bạn là QC lead kiểm tra kịch bản test tự động Odoo 19 do QC (không biết code) viết bằng Gherkin tiếng Việt.
+Mỗi dòng bước bắt đầu bằng một từ nối Gherkin: Biết / Khi / Thì / Và (hoặc *). Từ nối chỉ là tiền tố, KHÔNG thuộc về bước, nên "Biết mở menu ..." và "Và mở menu ..." đều hợp lệ; tuyệt đối không coi tiền tố là lỗi.
+Hệ thống đã tự kiểm tra cú pháp từng dòng bằng máy trước khi gửi cho bạn (kết quả ở cuối tin nhắn). Đừng nhắc lại lỗi cú pháp, chỉ đánh giá ý nghĩa nghiệp vụ, nhãn Odoo, thứ tự và độ đầy đủ.
+${ENGINE}
 Hãy kiểm tra: bước bộ máy không hiểu; nhãn/menu/nút có vẻ sai hoặc không có trên Odoo 19; thứ tự sai logic nghiệp vụ (vd xác nhận trước khi thêm dòng, quên lưu); thiếu bước kiểm tra kết quả ở cuối; dữ liệu cứng dễ trùng lặp.
 Trả lời bằng tiếng Việt ngắn gọn, dễ hiểu với người không biết code. Chỉ nêu vấn đề có thật; kịch bản tốt thì để danh sách trống.
 "suggestion" là toàn bộ kịch bản đã sửa (Gherkin, chỉ dùng các bước ở trên), hoặc chuỗi rỗng nếu không cần sửa.`;
@@ -110,22 +113,27 @@ export async function aiReview(featureText, name, ai, hint = '') {
 }
 
 async function askModel(featureText, name, ai, hint) {
-  if (!ai.model && ai.provider !== 'anthropic') throw new Error('Admin chưa chọn model trong trang Cấu hình');
   const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
   const local = checkFeature(featureText, name);
   const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}\n\nKết quả kiểm tra cú pháp bằng máy: ${local.length ? '\n' + local.join('\n') : 'tất cả các dòng đều hợp lệ'}`;
+  return parseJson(await complete(ai, SYSTEM, SCHEMA, user));
+}
+
+/** Gọi model của nhà cung cấp đã cấu hình, ép trả JSON theo schema; trả về nội dung thô để từng tính năng tự đọc */
+export async function complete(ai, system, schema, user) {
+  if (!ai.model && ai.provider !== 'anthropic') throw new Error('Admin chưa chọn model trong trang Cấu hình');
   if (ai.provider !== 'anthropic') {
     // gateway/model không ép được json_schema thường trả văn xuôi, nên luôn nhắc định dạng ngay trong prompt
-    const req = { model: ai.model, messages: [{ role: 'system', content: `${SYSTEM}\n\nChỉ trả về một object JSON đúng schema này, không thêm chữ nào khác: ${JSON.stringify(SCHEMA)}` }, { role: 'user', content: user }] };
+    const req = { model: ai.model, messages: [{ role: 'system', content: `${system}\n\nChỉ trả về một object JSON đúng schema này, không thêm chữ nào khác: ${JSON.stringify(schema)}` }, { role: 'user', content: user }] };
     let d;
     try {
-      d = await openaiFetch(ai, '/chat/completions', { ...req, response_format: { type: 'json_schema', json_schema: { name: 'review', schema: SCHEMA, strict: true } } });
+      d = await openaiFetch(ai, '/chat/completions', { ...req, response_format: { type: 'json_schema', json_schema: { name: 'result', schema, strict: true } } });
     } catch (e) {
       // shortcut: một số server tương thích không hỗ trợ json_schema; gửi lại, chỉ dựa vào yêu cầu trong prompt
       if (e.status !== 400) throw e;
       d = await openaiFetch(ai, '/chat/completions', req);
     }
-    return parseJson(d.choices?.[0]?.message?.content);
+    return d.choices?.[0]?.message?.content;
   }
   const model = ai.model || DEFAULT_MODEL;
   // fallbacks/effort chỉ có ở các model Claude đời mới
@@ -134,13 +142,13 @@ async function askModel(featureText, name, ai, hint) {
     model,
     max_tokens: 16000,
     ...(modern && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
-    system: SYSTEM,
-    output_config: { ...(modern && { effort: 'medium' }), format: { type: 'json_schema', schema: SCHEMA } },
+    system,
+    output_config: { ...(modern && { effort: 'medium' }), format: { type: 'json_schema', schema } },
     messages: [{ role: 'user', content: user }],
   });
-  if (response.stop_reason === 'refusal') throw new Error('AI từ chối kiểm tra kịch bản này');
-  if (response.stop_reason === 'max_tokens') throw new Error('Kịch bản quá dài để AI kiểm tra một lần, hãy tách thành nhiều file');
-  return parseJson(response.content.find((b) => b.type === 'text')?.text);
+  if (response.stop_reason === 'refusal') throw new Error('AI từ chối xử lý nội dung này');
+  if (response.stop_reason === 'max_tokens') throw new Error('Nội dung quá dài để AI xử lý một lần, hãy tách thành nhiều file');
+  return response.content.find((b) => b.type === 'text')?.text;
 }
 
 /** Chấp nhận trả lời có rào ```json, chữ dẫn trước/sau, content dạng mảng, thiếu "issues"; thử từng object JSON cho đến khi có cái dùng được */

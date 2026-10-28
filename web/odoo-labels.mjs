@@ -208,6 +208,11 @@ export async function labelWarnings(s, text, name = 'kịch bản') {
   }
 }
 
+/** Mọi đường dẫn menu mở được trên Odoo, để AI sinh kịch bản chỉ chọn menu có thật */
+export async function menuPaths(s) {
+  return [...(await menus(client(s))).keys()];
+}
+
 /** Nhãn thật cho các menu dùng trong kịch bản, gửi kèm cho AI kiểm tra */
 export async function labelHint(s, text) {
   try {

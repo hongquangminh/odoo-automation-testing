@@ -7,8 +7,9 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { checkFeature } from '../scripts/check-feature.mjs';
+import { aiGenerate, readSource } from './ai-generate.mjs';
 import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
-import { labelHint, labelWarnings, notJson, suggest, withScheme } from './odoo-labels.mjs';
+import { labelHint, labelWarnings, menuPaths, notJson, suggest, withScheme } from './odoo-labels.mjs';
 import { exportRuns } from './export.mjs';
 import { Invalid, openStore } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
@@ -126,6 +127,23 @@ const listCases = (id) => [...walk(`testcases/${id}`), ...walk(`features/${id}`)
 const asGherkin = (path) => path.endsWith('.xlsx')
   ? execFileSync('node', ['scripts/excel-to-feature.mjs', join(ROOT, path)], { cwd: ROOT, encoding: 'utf8' })
   : readFileSync(join(ROOT, path), 'utf8');
+
+/**
+ * Chạy việc AI rồi trả JSON. AI có thể mất hơn 100 giây; Cloudflare cắt (524, trang HTML) nếu chưa có phản hồi nào. Gửi header ngay và dấu cách giữ kết nối,
+ * rồi JSON ở cuối (khoảng trắng đầu JSON vẫn hợp lệ). Vì đã gửi 200 nên lỗi nằm trong { errors } như các API khác.
+ */
+async function streamAi(res, what, work) {
+  res.writeHead(200, { 'content-type': 'application/json' }).flushHeaders();
+  const keepAlive = setInterval(() => res.write(' '), 15_000);
+  try {
+    res.end(JSON.stringify(await work()));
+  } catch (e) {
+    console.error(e);
+    res.end(JSON.stringify({ errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI ${what} lỗi: ${e.message}`] }));
+  } finally {
+    clearInterval(keepAlive);
+  }
+}
 
 /** Kiểm tra trước khi nhận file; trả về danh sách lỗi (rỗng = hợp lệ) */
 function check(path, buf) {
@@ -302,7 +320,7 @@ const server = createServer(async (req, res) => {
     const conn = store.conn(env);
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
-    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/editor': 'editor.html', '/templates': 'templates.html', '/settings': 'settings.html', '/huong-dan': '../docs/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
+    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/settings': 'settings.html', '/huong-dan': '../docs/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) {
       // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
       const text = withUi(readFileSync(join(ROOT, 'web', pages[p]), 'utf8')).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
@@ -376,21 +394,24 @@ const server = createServer(async (req, res) => {
       const path = qc(q('path'));
       const body = (await readBody(req)).toString('utf8');
       if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
-      // AI có thể mất hơn 100 giây; Cloudflare cắt (524, trang HTML) nếu chưa có phản hồi nào. Gửi header ngay và dấu cách giữ kết nối,
-      // rồi JSON ở cuối (khoảng trắng đầu JSON vẫn hợp lệ). Vì đã gửi 200 nên lỗi nằm trong { errors } như các API khác.
-      res.writeHead(200, { 'content-type': 'application/json' }).flushHeaders();
-      const keepAlive = setInterval(() => res.write(' '), 15_000);
-      try {
-        const file = basename(path || q('path') || 'kịch bản');
+      const file = basename(path || q('path') || 'kịch bản');
+      return streamAi(res, 'kiểm tra', async () => {
         const text = body || asGherkin(path);
-        res.end(JSON.stringify({ ...(await aiReview(text, file, ai, await labelHint(conn, text))), file }));
-      } catch (e) {
-        console.error(e);
-        res.end(JSON.stringify({ errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI kiểm tra lỗi: ${e.message}`] }));
-      } finally {
-        clearInterval(keepAlive);
-      }
-      return;
+        return { ...(await aiReview(text, file, ai, await labelHint(conn, text))), file };
+      });
+    }
+    if (req.method === 'POST' && p === '/api/generate') {
+      const ai = aiOf(project);
+      if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
+      const file = basename(String(q('name') || 'test-case.txt'));
+      let source;
+      try { source = await readSource(file, await readBody(req)); } catch (e) { return json(res, { errors: [e.message] }, 400); }
+      return streamAi(res, 'sinh kịch bản', async () => {
+        // chưa nối được Odoo thì vẫn sinh, chỉ thiếu danh sách menu thật
+        const menus = await menuPaths(conn).catch(() => []);
+        const labels = async (f) => ({ hint: await labelHint(conn, f), warnings: await labelWarnings(conn, f, file) });
+        return { ...(await aiGenerate({ source, name: file, ai, menus, labels })), file, menusKnown: menus.length > 0 };
+      });
     }
     if (req.method === 'GET' && p === '/api/dashboard') {
       if (!project) return noProject();
