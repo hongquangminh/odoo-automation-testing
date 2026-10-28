@@ -103,3 +103,21 @@ test('xoá dự án: gỡ quyền, không xoá dự án cuối cùng', () => {
   assert.throws(() => store.deleteProject(id), /Không có dự án/);
   assert.throws(() => store.deleteProject('default'), /cuối cùng/);
 });
+
+test('tài khoản tự quản lý: dự án riêng, admin và người khác không thấy', () => {
+  const store = open(legacyRoot());
+  store.saveUser('khach', USERPW, true);
+  store.saveUser('khach', ''); // sửa lại không bỏ cờ tự quản lý, không tạo thêm dự án
+  assert.ok(store.selfManaged('khach') && !store.selfManaged('qc'));
+  const mine = store.visible('qc', 'khach');
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].owner, 'khach');
+  assert.deepEqual(store.visible('admin', 'admin').map((x) => x.id), ['default']);
+  assert.deepEqual(store.visible('qc', 'qc').map((x) => x.id), ['default']);
+  const id = store.createProject('Dự án 2', 'khach');
+  assert.equal(store.visible('qc', 'khach').length, 2);
+  store.deleteProject(id);
+  assert.throws(() => store.deleteProject(mine[0].id), /cuối cùng/); // dự án cuối của chính họ
+  assert.deepEqual(store.deleteUser('khach'), [mine[0].id]);
+  assert.deepEqual(store.db.projects.map((x) => x.id), ['default']);
+});

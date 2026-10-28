@@ -32,11 +32,11 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
   const links = [['/', 'Chạy test', '<polygon points="6 3 20 12 6 21"/>'], ['/dashboard', 'Dashboard', '<path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-8"/>'],
     ['/templates', 'Bộ test mẫu', '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'], ['/editor', 'Soạn kịch bản', '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'],
     ['/huong-dan', 'Hướng dẫn', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h0"/>'],
-    ...(st.role === 'admin' ? [['/settings', 'Cấu hình', '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>']] : [])];
+    ...(st.canConfig ? [['/settings', 'Cấu hình', '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>']] : [])];
   bar.innerHTML = `<a class="qc-brand" href="/">Odoo QC</a>
     <span class="qc-links">${links.map(([href, name, d]) => `<a href="${href}" ${location.pathname === href ? 'aria-current="page"' : ''}>${icon(d)}${name}</a>`).join('')}</span>
     <span class="qc-ctx"><span>Dự án <select id="navProject" aria-label="Dự án"></select></span> <span>Môi trường <select id="navEnv" aria-label="Môi trường"></select></span>
-    <span><b></b> (${st.role === 'admin' ? 'admin' : 'QC'}) <button type="button">Đăng xuất</button></span></span>`;
+    <span><b></b> (${st.role === 'admin' ? 'admin' : st.canConfig ? 'pilot' : 'QC'}) <button type="button">Đăng xuất</button></span></span>`;
   bar.querySelector('b').textContent = st.user;
   const fill = (id, list, cur, empty) => {
     const sel = bar.querySelector(id);

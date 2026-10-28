@@ -105,17 +105,19 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
   return {
     db, seal, unseal,
     project,
-    /** Dự án mà tài khoản được vào (admin: tất cả) */
-    visible: (role, user) => (role === 'admin' ? db.projects : db.projects.filter((p) => db.users[user]?.projects.includes(p.id))),
+    /** Dự án mà tài khoản được vào. Dự án có `owner` là của riêng người đó: admin không thấy, tài khoản khác cũng không */
+    visible: (role, user) => db.projects.filter((p) => (p.owner ? p.owner === user : role === 'admin' || db.users[user]?.projects.includes(p.id))),
+    /** Tài khoản tự quản lý dự án/môi trường của mình (admin tạo với ô "tự quản lý") */
+    selfManaged: (user) => !!db.users[user]?.own,
     conn: (env) => (env ? { odooUrl: env.url, odooDb: env.db, odooUser: env.user, odooPassword: unseal(env.password) } : {}),
 
-    createProject(name) {
+    createProject(name, owner) {
       name = trim(name);
       need(name, 'Nhập tên dự án');
       const base = slug(name) || 'du-an';
       let id = base;
       for (let i = 2; project(id); i++) id = `${base}-${i}`;
-      db.projects.push({ id, name, ai: { provider: '', baseUrl: '', model: '', apiKey: '' }, envs: [] });
+      db.projects.push({ id, name, ...(owner && { owner }), ai: { provider: '', baseUrl: '', model: '', apiKey: '' }, envs: [] });
       save();
       return id;
     },
@@ -129,8 +131,8 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
     },
     /** Xoá dự án khỏi danh sách và khỏi quyền của mọi tài khoản; dữ liệu trên đĩa do nơi gọi xoá. Không xoá dự án cuối cùng */
     deleteProject(id) {
-      must(id);
-      need(db.projects.length > 1, 'Không xoá được dự án cuối cùng, hãy tạo dự án khác trước');
+      const { owner } = must(id);
+      need(db.projects.filter((p) => p.owner === owner).length > 1, 'Không xoá được dự án cuối cùng, hãy tạo dự án khác trước');
       db.projects = db.projects.filter((p) => p.id !== id);
       for (const rec of Object.values(db.users)) rec.projects = rec.projects.filter((x) => x !== id);
       save();
@@ -197,8 +199,8 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       save();
     },
 
-    /** Tài khoản QC do admin tạo (ngoài tài khoản trong .env) */
-    saveUser(name, password) {
+    /** Tài khoản QC do admin tạo (ngoài tài khoản trong .env). `own` (chỉ đặt lúc tạo): tự quản lý dự án/môi trường của mình, có sẵn 1 dự án trống */
+    saveUser(name, password, own) {
       name = trim(name);
       need(/^[\w.@-]{2,40}$/.test(name), 'Tên đăng nhập 2-40 ký tự, chỉ gồm chữ, số, . _ - @');
       need(!reserved.includes(name), 'Tên này đã dùng cho tài khoản trong .env');
@@ -206,10 +208,19 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       need(!rec || rec.hash, 'Tên này đã dùng cho tài khoản trong .env');
       need(rec || password, 'Nhập mật khẩu');
       need(!password || password.length >= 8, 'Mật khẩu tối thiểu 8 ký tự');
-      db.users[name] = { projects: rec?.projects ?? [], hash: password ? hashPw(password) : rec.hash };
+      db.users[name] = { projects: rec?.projects ?? [], hash: password ? hashPw(password) : rec.hash, ...((rec ? rec.own : own) && { own: true }) };
       save();
+      if (db.users[name].own && !db.projects.some((p) => p.owner === name)) this.createProject(`Dự án của ${name}`, name);
     },
-    deleteUser(name) { need(db.users[name]?.hash, 'Chỉ xoá được tài khoản do admin tạo'); delete db.users[name]; save(); },
+    /** Xoá tài khoản; trả về các dự án riêng của họ đã bị xoá để nơi gọi xoá dữ liệu trên đĩa */
+    deleteUser(name) {
+      need(db.users[name]?.hash, 'Chỉ xoá được tài khoản do admin tạo');
+      delete db.users[name];
+      const gone = db.projects.filter((p) => p.owner === name).map((p) => p.id);
+      db.projects = db.projects.filter((p) => p.owner !== name);
+      save();
+      return gone;
+    },
     /** Đăng nhập bằng tài khoản do admin tạo */
     verify(user, password) { const h = db.users[user]?.hash; return !!h && checkPw(password, h); },
   };

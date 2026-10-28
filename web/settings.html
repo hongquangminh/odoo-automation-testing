@@ -98,6 +98,7 @@
         <div><label for="uName">Tên đăng nhập</label><input id="uName" autocomplete="off" required></div>
         <div><label for="uPass">Mật khẩu <span class="muted">(tối thiểu 8 ký tự)</span></label><input id="uPass" type="password" autocomplete="new-password"></div>
       </div>
+      <label style="display:block;margin-top:10px"><input type="checkbox" id="uOwn"> Tự quản lý dự án và môi trường của mình <span class="muted">(dành cho người ngoài công ty: họ tự nhập thông tin Odoo, admin không xem và không sửa được. Chỉ chọn được lúc tạo tài khoản.)</span></label>
       <div class="acts"><button type="submit">Lưu tài khoản</button><span class="muted">Nhập tên đã có để đổi mật khẩu.</span></div>
     </form>
   </section>
@@ -213,8 +214,8 @@ function renderEnvs() {
 }
 
 function renderUsers() {
-  $('#users').innerHTML = view.users.map((u) => `<tr><td>${esc(u.user)} ${u.managed ? '' : '<span class="muted">(tài khoản trong .env, đổi mật khẩu bằng cách sửa .env)</span>'}</td>
-    <td><input type="checkbox" value="${esc(u.user)}" aria-label="${esc(u.user)} được vào dự án này" ${u.assigned ? 'checked' : ''}></td>
+  $('#users').innerHTML = view.users.map((u) => `<tr><td>${esc(u.user)} ${u.own ? '<span class="muted">(tự quản lý dự án riêng, admin không thấy)</span>' : ''}${u.managed ? '' : '<span class="muted">(tài khoản trong .env, đổi mật khẩu bằng cách sửa .env)</span>'}</td>
+    <td>${u.own ? '' : `<input type="checkbox" value="${esc(u.user)}" aria-label="${esc(u.user)} được vào dự án này" ${u.assigned ? 'checked' : ''}>`}</td>
     <td style="text-align:right">${u.managed ? `<button type="button" class="danger sm" data-deluser="${esc(u.user)}">Xoá</button>` : ''}</td></tr>`).join('')
     || '<tr><td colspan="3" class="muted">Chưa có tài khoản QC nào. Thêm bên dưới.</td></tr>';
 }
@@ -277,6 +278,7 @@ function show(v) {
   $('#keyHint').textContent = v.ai.hasKey ? '(đã lưu, để trống nếu không đổi)' : '(chưa có; trống = dùng key mặc định trong .env nếu có, không thì AI kiểm tra tắt)';
   toggleBase();
   renderEnvs();
+  $('#tab-users').hidden = !v.users.length; // tài khoản tự quản lý không có quyền quản lý tài khoản
   renderUsers();
   renderSchedules();
   renderNotify();
@@ -293,7 +295,7 @@ const result = (r) => (r.ok ? { cls: 'ok', text: '✔ ' + r.message } : { cls: '
 
 document.querySelector('.tabs').onclick = (e) => e.target.dataset.tab && showTab(e.target.dataset.tab);
 document.querySelector('.tabs').onkeydown = (e) => {
-  const tabs = [...document.querySelectorAll('[data-tab]')], i = tabs.indexOf(document.activeElement) + ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? NaN);
+  const tabs = [...document.querySelectorAll('[data-tab]')].filter((b) => !b.hidden), i = tabs.indexOf(document.activeElement) + ({ ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? NaN);
   if (i >= 0) { const t = tabs[(i + tabs.length) % tabs.length]; t.focus(); showTab(t.dataset.tab); }
 };
 
@@ -356,8 +358,8 @@ $('#envs').onsubmit = async (e) => {
 $('#users').onchange = async () => apply('Đã lưu danh sách tài khoản được vào dự án.')(await post('api/admin/project-users', { users: [...document.querySelectorAll('#users input:checked')].map((i) => i.value) }));
 $('#fu').onsubmit = async (e) => {
   e.preventDefault();
-  const r = await post('api/admin/users', { user: $('#uName').value, password: $('#uPass').value });
-  if (!r.errors) $('#uName').value = $('#uPass').value = '';
+  const r = await post('api/admin/users', { user: $('#uName').value, password: $('#uPass').value, own: $('#uOwn').checked });
+  if (!r.errors) { $('#uName').value = $('#uPass').value = ''; $('#uOwn').checked = false; }
   apply('Đã lưu tài khoản. Tick ô "Được vào dự án này" để giao dự án.')(r);
 };
 $('#users').onclick = async (e) => {
