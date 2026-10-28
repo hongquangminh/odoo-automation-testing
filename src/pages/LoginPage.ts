@@ -29,7 +29,15 @@ export class LoginPage {
   }
 
   async expectLoggedIn() {
-    await expect(this.page.locator('.o_main_navbar')).toBeVisible();
+    const navbar = this.page.locator('.o_main_navbar');
+    const error = this.page.locator('.oe_login_form .alert-danger');
+    // máy chủ chậm có thể mất cả phút để nạp giao diện sau đăng nhập; gặp thông báo lỗi của Odoo thì dừng ngay và nói rõ nguyên nhân
+    try {
+      await expect(navbar.or(error).first()).toBeVisible({ timeout: 60_000 });
+    } catch {
+      throw new Error(`Đăng nhập Odoo không vào được màn hình chính sau 60 giây (đang ở ${this.page.url()}). Kiểm tra lại đường dẫn Odoo, tên database và tài khoản ở Cấu hình dự án > Môi trường, hoặc tài khoản có đang bật xác thực 2 bước không.`);
+    }
+    if (await error.isVisible()) throw new Error(`Odoo từ chối đăng nhập: "${(await error.innerText()).trim()}". Kiểm tra lại tài khoản/mật khẩu và tên database ở Cấu hình dự án > Môi trường.`);
   }
 
   async expectError() {
