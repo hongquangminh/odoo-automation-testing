@@ -32,7 +32,12 @@
   <div class="row">Xuất Excel kết quả từ ngày <input type="date" id="from" aria-label="Từ ngày"> đến ngày <input type="date" id="to" aria-label="Đến ngày">
     <button id="exportRange" type="button" class="alt">⬇ Xuất Excel</button> <span class="muted">Môi trường đang chọn; mỗi lần chạy có nút Excel riêng.</span></div>
 </div>
-<div id="runs" class="runs" aria-live="polite"></div>
+<div class="panel">
+  <table>
+    <thead><tr><th>Thời gian</th><th>Môi trường</th><th>File</th><th>Kết quả</th><th></th></tr></thead>
+    <tbody id="runs" aria-live="polite"></tbody>
+  </table>
+</div>
 
 <script>
 const $ = (s) => document.querySelector(s);
@@ -47,7 +52,7 @@ function result(m) {
   if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
   const s = m.stats || {};
   const detail = s.passed !== undefined ? ` — đạt ${s.passed}, lỗi ${s.failed}${s.skipped ? `, bỏ qua ${s.skipped}` : ''}` : '';
-  const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "log" để xem lỗi';
+  const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "Log" để xem lỗi';
   return m.status === 'passed' ? `<span class="ok">✔ Đạt${detail}</span>` : `<span class="bad">✘ Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
 }
 
@@ -67,15 +72,12 @@ async function refresh() {
   const st = await (await fetch('api/state')).json();
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
-  $('#runs').innerHTML = st.runs.map((m) => `<article class="run-card ${m.status === 'running' ? 'running' : m.status === 'passed' ? 'passed' : 'failed'}" id="r-${m.id}">
-    <div class="run-head">
-      <div><b>${time(m.startedAt)}</b>${m.envName ? ` <span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}${m.by ? ` <span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span>` : ''}${m.tag ? ` <span class="tag">@${esc(m.tag)}</span>` : ''}
-        <div class="muted">${m.files.map(shown).join(' · ')}</div></div>
-      <div class="run-act">${m.status === 'running' ? `<a href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
-        : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a> <a href="runs/${m.id}/log.txt" target="_blank" class="muted">log</a> <button type="button" class="link" data-export="${m.id}">Excel</button>`}</div>
-    </div>
-    <div>${result(m)}</div>${details(m)}</article>`).join('')
-    || '<p class="empty muted">Chưa chạy lần nào. Vào Kịch bản kiểm thử, chọn kịch bản rồi bấm Chạy.</p>';
+  $('#runs').innerHTML = st.runs.map((m) => `<tr id="r-${m.id}" class="${m.status === 'failed' ? 'failed' : ''}">
+    <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td>
+    <td>${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
+    <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
+      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a><button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">Chưa chạy lần nào.</td></tr>';
   if (want && !focused && document.getElementById('r-' + want)) { focused = true; document.getElementById('r-' + want).scrollIntoView({ block: 'center' }); }
 }
 

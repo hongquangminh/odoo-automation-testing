@@ -33,6 +33,13 @@ button.link, button.ai-btn, tr.group button, details summary, .tabs button[aria-
 button.alt, .btn.alt { box-shadow: none; }
 button.link { font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 button.link:hover { filter: none; text-decoration-thickness: 2px; }
+/* Lịch sử chạy: cột thời gian không xuống dòng lẻ; ba nút Xem báo cáo / Log / Excel cùng cỡ, thẳng hàng */
+td.nw { white-space: nowrap; }
+td.acts { white-space: nowrap; text-align: right; }
+td.acts > * { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 6px 12px; font-size: 13px; text-decoration: none; box-sizing: border-box; }
+td.acts > .btn:not(.alt) { padding: 6px 14px; }
+td.acts > .alt { background: var(--surface); border: 1px solid #d6d6d6; border-radius: 10px; }
+td.acts > .alt:hover { border-color: var(--ink); }
 
 /* Ô nhập */
 :where(input, select, textarea) { font-family: inherit; color: var(--text); border: 1px solid #d6d6d6; border-radius: 10px; background: #fff; }
@@ -156,14 +163,10 @@ html body.login { margin: 0 auto; padding: 12vh 20px 40px; }
 .menu-list > * { display: block; padding: 10px 12px; border-radius: 8px; color: var(--text); font-weight: 600; text-decoration: none; cursor: pointer; }
 .menu-list > *:hover, .menu-list > *:focus-visible { background: var(--brand-l); }
 .menu-list small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
-.runs { display: grid; gap: 12px; }
-.run-card { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 18px; }
-.run-card.failed { border-left-color: var(--bad); background: #fffafa; } .run-card.running { border-left-color: #e0a800; }
-.run-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
-.run-act { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.run-card .sc { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 8px; }
-.run-card .sc.failed { border-left-color: var(--bad); background: #fff; }
-.run-card .sc img { border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+tr.failed > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
+.sc { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 8px; background: #fff; }
+.sc.failed { border-left-color: var(--bad); }
+.sc img { border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
 
 .todo-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); }
 .todo-row .btn { white-space: nowrap; }
@@ -196,6 +199,20 @@ html body.login { margin: 0 auto; padding: 12vh 20px 40px; }
   #cases > tr > td:nth-child(6) { grid-column: 2 / -1; white-space: nowrap; }
   #cases > tr.group > td:nth-child(2) { grid-column: 2 / -1; }
   #cases button.link, #cases td a { padding: 6px 2px; }
+  #runs { display: block; }
+  #runs > tr { display: grid; gap: 2px 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  #runs > tr:last-child { border-bottom: 0; }
+  #runs > tr > td { display: block; padding: 0; border: 0; background: none; min-width: 0; text-align: left; }
+  #runs > tr > td:only-child { grid-column: 1 / -1; }
+  /* lịch sử: [giờ chạy] [môi trường] / kết quả / file / nút */
+  #runs > tr { grid-template-columns: auto 1fr; align-items: center; }
+  #runs > tr > td:nth-child(1) { order: 1; font-weight: 600; }
+  #runs > tr > td:nth-child(1) br { display: none; }
+  #runs > tr > td:nth-child(2) { order: 2; }
+  #runs > tr > td:nth-child(4) { order: 3; grid-column: 1 / -1; }
+  #runs > tr > td:nth-child(3) { order: 4; grid-column: 1 / -1; font-size: 13px; color: var(--muted); word-break: break-word; }
+  #runs > tr > td:nth-child(5) { order: 5; grid-column: 1 / -1; text-align: left; margin-top: 6px; }
+  #runs > tr > td.acts > * { margin: 0 6px 0 0; padding: 8px 16px; }
 }
 
 /* Trang đăng nhập: thẻ giữa màn hình */
