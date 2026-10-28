@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kết quả chạy</title>
+<style>
+  :root { --brand: #ffb700; --ok: #1a7f37; --bad: #c62828; --muted: #5e5e5e; --line: #e4e4e4; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1120px; padding: 16px; color: #222; background: #fff; }
+  button, .btn { background: var(--brand); border: 0; border-radius: 4px; padding: 8px 16px; font-size: 15px; cursor: pointer; text-decoration: none; display: inline-block; }
+  button.link { background: none; padding: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .run { color: #b7791f; font-weight: 600; }
+  #msg { white-space: pre-line; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
+  #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .tag { background: #eee; border-radius: 10px; padding: 0 8px; font-size: 12px; margin-left: 4px; white-space: nowrap; }
+  details summary { cursor: pointer; font-size: 13px; }
+  .sc img { max-width: 100%; }
+  .sc pre { white-space: pre-wrap; font-size: 12px; background: #f7f7f7; padding: 6px; }
+</style>
+</head>
+<body>
+<script src="nav.js"></script>
+<header class="pg-head">
+  <div><p class="pg-eyebrow">Báo cáo</p><h1>Kết quả chạy</h1><p id="ctx" class="muted"></p></div>
+  <div class="pg-actions"><a class="btn alt" href="./">← Kịch bản kiểm thử</a></div>
+</header>
+<div id="msg" role="status"></div>
+
+<div class="panel export">
+  <div class="row">Xuất Excel kết quả từ ngày <input type="date" id="from" aria-label="Từ ngày"> đến ngày <input type="date" id="to" aria-label="Đến ngày">
+    <button id="exportRange" type="button" class="alt">⬇ Xuất Excel</button> <span class="muted">Môi trường đang chọn; mỗi lần chạy có nút Excel riêng.</span></div>
+</div>
+<div id="runs" class="runs" aria-live="polite"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const shown = (p) => esc(p.replace(/^(testcases|features)\/[^/]+\//, '$1/')); // bỏ thư mục dự án cho gọn
+const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
+const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
+const want = new URLSearchParams(location.search).get('run'); // ?run=<id>: mở sẵn và cuộn tới lần chạy này
+let focused = false;
+
+function result(m) {
+  if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
+  const s = m.stats || {};
+  const detail = s.passed !== undefined ? ` — đạt ${s.passed}, lỗi ${s.failed}${s.skipped ? `, bỏ qua ${s.skipped}` : ''}` : '';
+  const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "log" để xem lỗi';
+  return m.status === 'passed' ? `<span class="ok">✔ Đạt${detail}</span>` : `<span class="bad">✘ Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
+}
+
+const LABEL = { passed: '✔ Đạt', flaky: '✔ Đạt ở lần chạy lại', failed: '✘ Lỗi', skipped: '– Bỏ qua' };
+const opened = new Set(); // lần chạy đang mở chi tiết, giữ lại khi trang tự cập nhật
+function details(m) {
+  if (!m.tests?.length) return '';
+  const sc = m.tests.map((t) => `<div class="sc ${t.status === 'failed' ? 'failed' : ''}">
+    <b class="${t.status === 'failed' ? 'bad' : 'ok'}">${LABEL[t.status]}</b> ${esc(t.title)} <span class="muted">${shown(t.file)}</span>
+    ${t.status === 'failed' ? `<div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div><div class="bad">${esc(t.error)}</div>
+      ${t.shot ? `<a href="runs/${m.id}/${t.shot}" target="_blank"><img src="runs/${m.id}/${t.shot}" alt="Màn hình lúc lỗi: ${esc(t.title)}" loading="lazy"></a>` : ''}
+      <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
+  return `<details data-run="${m.id}" ${opened.has(m.id) || m.id === want ? 'open' : ''}><summary>Chi tiết ${m.tests.length} kịch bản</summary>${sc}</details>`;
+}
+
+async function refresh() {
+  const st = await (await fetch('api/state')).json();
+  const envNow = st.envs.find((e) => e.id === st.env);
+  $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
+  $('#runs').innerHTML = st.runs.map((m) => `<article class="run-card ${m.status === 'running' ? 'running' : m.status === 'passed' ? 'passed' : 'failed'}" id="r-${m.id}">
+    <div class="run-head">
+      <div><b>${time(m.startedAt)}</b>${m.envName ? ` <span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}${m.by ? ` <span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span>` : ''}${m.tag ? ` <span class="tag">@${esc(m.tag)}</span>` : ''}
+        <div class="muted">${m.files.map(shown).join(' · ')}</div></div>
+      <div class="run-act">${m.status === 'running' ? `<a href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
+        : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a> <a href="runs/${m.id}/log.txt" target="_blank" class="muted">log</a> <button type="button" class="link" data-export="${m.id}">Excel</button>`}</div>
+    </div>
+    <div>${result(m)}</div>${details(m)}</article>`).join('')
+    || '<p class="empty muted">Chưa chạy lần nào. Vào Kịch bản kiểm thử, chọn kịch bản rồi bấm Chạy.</p>';
+  if (want && !focused && document.getElementById('r-' + want)) { focused = true; document.getElementById('r-' + want).scrollIntoView({ block: 'center' }); }
+}
+
+$('#runs').addEventListener('toggle', (e) => { const id = e.target.dataset.run; if (id) e.target.open ? opened.add(id) : opened.delete(id); }, true);
+const exportXlsx = async (url) => { const err = await qcDownload(url); msg(err || 'Đã tải file Excel.', err ? 'err' : 'info'); };
+const iso = (d, plusDay) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + plusDay); return x.toISOString(); }; // ngày theo giờ máy người dùng
+const day = (offset) => { const x = new Date(); x.setDate(x.getDate() + offset); return x.toLocaleDateString('sv-SE'); };
+$('#from').value = day(-30); $('#to').value = day(0);
+$('#exportRange').onclick = async () => {
+  if (!$('#from').value || !$('#to').value) return msg('Chọn đủ từ ngày và đến ngày');
+  await exportXlsx('api/export?' + new URLSearchParams({ from: iso($('#from').value, 0), to: iso($('#to').value, 1) }));
+};
+$('#runs').addEventListener('click', (e) => { if (e.target.dataset.export) exportXlsx(`api/export?run=${e.target.dataset.export}`); });
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>
