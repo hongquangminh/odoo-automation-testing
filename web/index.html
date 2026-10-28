@@ -60,6 +60,9 @@
   <div class="toolbar">
     <input type="search" id="q" placeholder="Tìm tên file…" aria-label="Tìm kịch bản">
     <select id="fres" aria-label="Lọc theo kết quả gần nhất"><option value="">Mọi kết quả</option><option value="passed">Đạt</option><option value="failed">Có lỗi</option><option value="none">Chưa chạy</option></select>
+    <select id="saved" aria-label="Bộ lọc đã lưu"></select>
+    <button type="button" id="saveFilter" class="alt">Lưu bộ lọc này</button>
+    <button type="button" id="delFilter" class="alt" hidden>Xoá bộ lọc</button>
   </div>
   <table>
     <thead><tr><th><input type="checkbox" id="all" checked aria-label="Chọn tất cả"></th><th>File</th><th>Kết quả gần nhất</th><th>10 lần chạy gần nhất</th><th>Sửa lần cuối</th><th></th></tr></thead>
@@ -72,6 +75,11 @@
   </div>
 </div>
 
+<dialog id="dlg"><form method="dialog">
+  <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
+  <input id="dlgInput" aria-label="Tên bộ lọc" maxlength="40" hidden>
+  <div class="acts"><button type="button" id="dlgNo" class="alt">Thôi</button><button type="submit" id="dlgYes" value="yes"></button></div>
+</form></dialog>
 <script src="ai.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -85,8 +93,27 @@ let known = null;
 let aiEnabled = false;
 let envName = '';
 let last = null; // lần /api/state gần nhất, để lọc lại ngay không cần gọi server
+let filterKey = '';
 let appNow = ''; // phân hệ đang lọc ('' = tất cả)
 let visibleNow = []; // các file đang hiện sau bộ lọc: "Chọn tất cả" chỉ áp dụng cho tập này
+/** Hộp thoại xác nhận, hoặc nhập 1 dòng nếu có input; trả về true / chuỗi đã nhập / false khi bấm Thôi */
+function ask({ title, text = '', ok, input }) {
+  $('#dlgTitle').textContent = title; $('#dlgText').textContent = text; $('#dlgYes').textContent = ok;
+  const inp = $('#dlgInput'); inp.hidden = input === undefined; inp.required = input !== undefined; inp.value = ''; inp.placeholder = input ?? '';
+  const d = $('#dlg'); d.returnValue = ''; d.showModal(); (input === undefined ? $('#dlgNo') : inp).focus();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes' ? (input === undefined || inp.value.trim()) : false); $('#dlgNo').onclick = () => d.close('no'); });
+}
+// Bộ lọc đã lưu: chỉ lưu điều kiện lọc (từ khoá, phân hệ, kết quả), không có bí mật; riêng theo tài khoản + dự án, nằm trong trình duyệt này
+// shortcut: localStorage nên không theo người dùng sang máy khác, cần thì chuyển lên server theo tài khoản
+const fkey = () => `qc_filters:${last?.user || ''}:${last?.project?.id || ''}`;
+const MAX_FILTERS = 20;
+const readFilters = () => { try { const l = JSON.parse(localStorage.getItem(fkey())); return Array.isArray(l) ? l.filter((f) => f && typeof f.name === 'string') : []; } catch { return []; } };
+const writeFilters = (l) => { try { localStorage.setItem(fkey(), JSON.stringify(l)); return true; } catch { return false; } };
+function renderFilters(selected = '') {
+  const l = readFilters();
+  $('#saved').innerHTML = `<option value="">Bộ lọc đã lưu${l.length ? ` (${l.length})` : ''}…</option>` + l.map((f) => `<option value="${esc(f.name)}" ${f.name === selected ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
+  $('#delFilter').hidden = !selected;
+}
 const aiCheck = (path) => askAi($('#ai'), `api/ai?path=${encodeURIComponent(path)}`, '');
 
 async function api(path, opts) {
@@ -163,6 +190,7 @@ async function refresh() {
   else st.cases.forEach((c) => { if (!known.has(c.path)) checked.add(c.path); });
   known = new Set(st.cases.map((c) => c.path));
   last = st;
+  if (filterKey !== fkey()) { filterKey = fkey(); renderFilters(); } // đổi tài khoản/dự án thì nạp lại bộ lọc đã lưu
   render();
   const tags = [...new Set(st.cases.flatMap((c) => c.tags))].sort();
   const cur = $('#tag').value;
@@ -190,8 +218,40 @@ $('#cases').addEventListener('change', (e) => {
 });
 $('#cases').addEventListener('toggle', (e) => { const id = e.target.dataset.case; if (id) e.target.open ? caseOpen.add(id) : caseOpen.delete(id); }, true);
 $('#all').addEventListener('change', (e) => { visibleNow.forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path))); render(); });
-$('#q').oninput = $('#fres').onchange = render;
-$('#chips').onclick = (e) => { const b = e.target.closest('[data-app]'); if (b) { appNow = b.dataset.app; render(); } };
+$('#q').oninput = $('#fres').onchange = () => { $('#saved').value = ''; $('#delFilter').hidden = true; render(); };
+$('#saved').onchange = () => {
+  const f = readFilters().find((x) => x.name === $('#saved').value);
+  $('#delFilter').hidden = !f;
+  if (!f) return;
+  const apps = new Set(last.cases.map((c) => c.app));
+  $('#q').value = f.q || ''; $('#fres').value = f.fres || '';
+  const missing = f.app && !apps.has(f.app);
+  appNow = missing ? '' : f.app || '';
+  msg(missing ? `Phân hệ "${f.app}" không còn trong dự án này, đã bỏ điều kiện phân hệ của bộ lọc "${f.name}".` : '', 'info');
+  render();
+};
+$('#saveFilter').onclick = async () => {
+  const cond = { q: $('#q').value.trim(), app: appNow, fres: $('#fres').value };
+  if (!cond.q && !cond.app && !cond.fres) return msg('Chưa có điều kiện lọc nào để lưu: gõ từ khoá, chọn phân hệ hoặc kết quả trước.');
+  const name = await ask({ title: 'Lưu bộ lọc', text: 'Đặt tên cho bộ lọc hiện tại. Trùng tên sẽ thay bộ lọc cũ. Bộ lọc chỉ lưu điều kiện, không lưu danh sách file, và chỉ có trên trình duyệt này.', ok: 'Lưu', input: 'Tên bộ lọc (vd Lỗi ở Bán hàng)' });
+  if (!name) return;
+  const l = readFilters(); // đọc sau khi hộp thoại đóng: tab khác có thể đã lưu bộ lọc trong lúc người dùng đặt tên
+  const i = l.findIndex((f) => f.name.toLowerCase() === name.toLowerCase());
+  if (i < 0 && l.length >= MAX_FILTERS) return msg(`Chỉ lưu tối đa ${MAX_FILTERS} bộ lọc, xoá bớt bộ lọc cũ trước.`);
+  const next = { name, ...cond };
+  i < 0 ? l.push(next) : (l[i] = next);
+  if (!writeFilters(l)) return msg('Trình duyệt không cho lưu bộ lọc (có thể đang ở chế độ riêng tư).');
+  msg(`Đã lưu bộ lọc "${name}".`, 'info');
+  renderFilters(l[i < 0 ? l.length - 1 : i].name);
+};
+$('#delFilter').onclick = async () => {
+  const name = $('#saved').value;
+  if (!name || !await ask({ title: `Xoá bộ lọc "${name}"?`, text: 'Chỉ xoá bộ lọc đã lưu, không ảnh hưởng kịch bản.', ok: 'Xoá bộ lọc' })) return;
+  writeFilters(readFilters().filter((f) => f.name !== name));
+  msg(`Đã xoá bộ lọc "${name}".`, 'info');
+  renderFilters();
+};
+$('#chips').onclick = (e) => { const b = e.target.closest('[data-app]'); if (b) { appNow = b.dataset.app; $('#saved').value = ''; $('#delFilter').hidden = true; render(); } };
 $('#cases').addEventListener('click', async (e) => {
   if (e.target.dataset.ai) return aiCheck(e.target.dataset.ai);
   const f = e.target.dataset.fold;
