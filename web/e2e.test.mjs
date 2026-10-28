@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { chromium } from '@playwright/test';
 
 const SRC = resolve(import.meta.dirname, '..');
@@ -12,6 +13,7 @@ const PORT = 18000 + (process.pid % 1000);
 const BASE = `http://localhost:${PORT}`;
 const FEATURE = (name) => `# language: vi\nTính năng: ${name}\n\n  Kịch bản: ${name}\n    * mở menu "Sales > Orders"\n`;
 let root, server, cookie, browser;
+const TEST_PW = randomBytes(9).toString('hex'); // mật khẩu giả cho tài khoản thử, sinh mới mỗi lần chạy
 
 const meta = (id, over) => writeFileSync(join(root, 'runs', id, 'meta.json'), JSON.stringify({ id, projectId: 'default', envId: 'x', envName: 'Dev', startedAt: '2026-10-01T00:00:00.000Z', status: 'passed', files: [], tests: [], stats: { passed: 0, failed: 0 }, ...over }));
 const get = async (path) => { const r = await fetch(BASE + path, { headers: { cookie } }); return { status: r.status, body: await r.json() }; };
@@ -30,7 +32,7 @@ before(async () => {
   mkdirSync(join(root, 'runs/20260901-000000'), { recursive: true });
   meta('20260901-000000', { projectId: 'khong-ton-tai' });
 
-  server = spawn('node', ['web/server.mjs'], { cwd: root, env: { ...process.env, PORT, WEB_PASSWORD: 'x', ADMIN_PASSWORD: 'y', SECRET_KEY: 'z' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  server = spawn('node', ['web/server.mjs'], { cwd: root, env: { ...process.env, ODOO_URL: '', ODOO19E_URL: '', PORT, WEB_PASSWORD: 'x', ADMIN_PASSWORD: 'y', SECRET_KEY: 'z' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, fail) => { server.stdout.on('data', (d) => /Web QC/.test(d) && ok()); server.on('exit', () => fail(new Error('server thoát sớm'))); });
   const r = await fetch(`${BASE}/api/login`, { method: 'POST', body: JSON.stringify({ user: 'admin', password: 'y' }) });
   cookie = r.headers.get('set-cookie').split(';')[0];
@@ -53,9 +55,10 @@ test('/api/run-detail: lần chạy cũ hơn 50 lần vẫn xem được; id l�
   assert.match((await inB.json()).errors[0], /dự án khác/);
 });
 
+const newPage = async () => { browser ??= await chromium.launch(); return (await browser.newContext({ extraHTTPHeaders: { cookie } })).newPage(); };
+
 test('Chọn tất cả sau khi lọc chỉ chạy file đang hiển thị', async () => {
-  browser = await chromium.launch();
-  const page = await (await browser.newContext({ extraHTTPHeaders: { cookie } })).newPage();
+  const page = await newPage();
   let requested;
   await page.route('**/api/run?**', (r) => { requested = decodeURIComponent(r.request().url()); r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x"}' }); });
   await page.goto(BASE + '/');
@@ -71,4 +74,60 @@ test('Chọn tất cả sau khi lọc chỉ chạy file đang hiển thị', asy
   assert.doesNotMatch(requested, /kho/);
   await page.fill('#q', '');
   assert.equal(await page.$eval('#all', (e) => e.indeterminate), true);
+});
+
+test('Cấu hình: đổi form môi trường khi còn thay đổi chưa lưu thì hỏi, không mất nội dung', async () => {
+  for (const name of ['UAT', 'Dev']) await fetch(`${BASE}/api/admin/env`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name, url: 'https://odoo.example', user: 'qc', password: 'p' }) });
+  const page = await newPage();
+  await page.goto(BASE + '/settings#env');
+  const edit = (name) => page.locator('#envs [data-id]', { hasText: name }).locator('[data-act=edit]').first();
+  await edit('UAT').click();
+  await page.fill('#eName', 'Nội dung chưa lưu');
+  await edit('Dev').click();
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgNo'); // ở lại
+  assert.equal(await page.inputValue('#eName'), 'Nội dung chưa lưu');
+  await edit('Dev').click();
+  await page.click('#dlgYes'); // bỏ thay đổi
+  await page.waitForFunction(() => document.querySelector('#eName')?.value === 'Dev'); // form vẽ lại sau khi hộp thoại đóng
+});
+
+test('Tài khoản: mất mạng khi lưu thì báo lỗi và nút Lưu mở lại', async () => {
+  const page = await newPage();
+  await page.route('**/api/admin/users', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+  await page.goto(BASE + '/accounts');
+  await page.fill('#uName', 'qc-moi');
+  await page.fill('#uPass', TEST_PW);
+  await page.click('#fu button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent);
+  assert.match(await page.innerText('#toast'), /Không kết nối được/);
+  assert.equal(await page.$eval('#fu button[type=submit]', (b) => b.disabled), false);
+  assert.equal(await page.inputValue('#uName'), 'qc-moi');
+});
+
+test('Tài khoản: xoá Admin dự án cảnh báo mất dự án riêng', async () => {
+  await fetch(`${BASE}/api/admin/users`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ user: 'ad-du-an', password: TEST_PW, own: true }) });
+  const page = await newPage();
+  await page.goto(BASE + '/accounts');
+  await page.click('[data-del="ad-du-an"]');
+  assert.match(await page.innerText('#dlgText'), /dự án riêng của họ bị xoá luôn/);
+  await page.click('#dlgNo');
+});
+
+test('Cấu hình: chỉ xoá một vai trò Odoo cũng là thay đổi chưa lưu', async () => {
+  await fetch(`${BASE}/api/admin/env`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name: 'Co-vai-tro', url: 'https://odoo.example', user: 'qc', password: TEST_PW, roles: [{ name: 'Ke toan', user: 'ke', password: TEST_PW }] }) });
+  const page = await newPage();
+  await page.goto(BASE + '/settings#env');
+  await page.locator('#envs [data-id]', { hasText: 'Co-vai-tro' }).locator('[data-act=edit]').first().click();
+  await page.click('[data-act=delRole]');
+  assert.equal(await page.isVisible('#dirtyBadge'), true);
+  await page.click('[data-tab=ai]');
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgNo'); // ở lại: form vẫn không có vai trò
+  assert.equal(await page.locator('#roles .role').count(), 0);
+  await page.click('[data-tab=ai]');
+  await page.click('#dlgYes'); // bỏ thay đổi: về cấu hình đã lưu
+  await page.click('[data-tab=env]');
+  await page.locator('#envs [data-id]', { hasText: 'Co-vai-tro' }).locator('[data-act=edit]').first().click();
+  assert.equal(await page.locator('#roles .role').count(), 1);
 });

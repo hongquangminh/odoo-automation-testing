@@ -129,6 +129,7 @@ html body.login { margin: 0 auto; padding: 12vh 20px 40px; }
   .qc-sep { display: none; }
   .qc-top .qc-new { margin-left: auto; }
   html body { margin: 0; padding: 112px 14px 40px; }
+  html body:has(.qc-new) { padding-top: 164px; }
   html body.login { margin: 0 auto; padding: 12vh 20px 40px; }
 }
 
@@ -175,6 +176,7 @@ tr.failed > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
 /* Màn hình nhỏ: bảng cuộn ngang; bảng kịch bản và lịch sử chạy (trang chủ) thành từng thẻ; nút full-width */
 @media (max-width: 640px) {
   html body { padding: 112px 14px 40px; font-size: 16px; }
+  html body:has(.qc-new) { padding-top: 164px; }
   h1 { font-size: 21px; }
   table { display: block; overflow-x: auto; }
   input, select, textarea { font-size: 16px; }
