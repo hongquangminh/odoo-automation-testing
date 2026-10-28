@@ -36,7 +36,7 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
   bar.innerHTML = `<a class="qc-brand" href="/">Odoo QC</a>
     <span class="qc-links">${links.map(([href, name, d]) => `<a href="${href}" ${location.pathname === href ? 'aria-current="page"' : ''}>${icon(d)}${name}</a>`).join('')}</span>
     <span class="qc-ctx"><span>Dự án <select id="navProject" aria-label="Dự án"></select></span> <span>Môi trường <select id="navEnv" aria-label="Môi trường"></select></span>
-    <span><b></b> (${st.role === 'admin' ? 'admin' : st.canConfig ? 'pilot' : 'QC'}) <button type="button">Đăng xuất</button></span></span>`;
+    <span><b></b> (${st.role === 'admin' ? 'admin' : st.canConfig ? 'admin dự án' : 'user'}) <button type="button">Đăng xuất</button></span></span>`;
   bar.querySelector('b').textContent = st.user;
   const fill = (id, list, cur, empty) => {
     const sel = bar.querySelector(id);
