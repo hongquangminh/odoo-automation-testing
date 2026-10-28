@@ -295,3 +295,25 @@ test('Kịch bản: lưu, áp dụng và xoá bộ lọc đã lưu, riêng theo 
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã xoá bộ lọc'));
   assert.equal(await page.locator('#saved option').count(), 1);
 });
+
+test('Bộ lọc đã lưu: lưu ở tab này không làm mất bộ lọc vừa lưu ở tab khác', async () => {
+  const save = async (page, name, q) => {
+    await page.fill('#q', q);
+    await page.click('#saveFilter');
+    await page.fill('#dlgInput', name);
+  };
+  const a = await newPage();
+  await a.goto(BASE + '/');
+  await a.waitForSelector('#cases input[data-name]');
+  await save(a, 'Từ tab A', 'kho');
+  const b = await a.context().newPage(); // cùng trình duyệt → cùng localStorage
+  await b.goto(BASE + '/');
+  await b.waitForSelector('#cases input[data-name]');
+  await save(b, 'Từ tab B', 'mua');
+  await b.click('#dlgYes');
+  await b.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
+  await a.click('#dlgYes'); // tab A xác nhận sau khi tab B đã ghi
+  await a.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
+  const names = await a.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('qc_filters:')).flatMap(([, v]) => JSON.parse(v).map((f) => f.name)));
+  assert.ok(names.includes('Từ tab A') && names.includes('Từ tab B'), names.join());
+});

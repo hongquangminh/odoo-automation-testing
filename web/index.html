@@ -233,9 +233,9 @@ $('#saved').onchange = () => {
 $('#saveFilter').onclick = async () => {
   const cond = { q: $('#q').value.trim(), app: appNow, fres: $('#fres').value };
   if (!cond.q && !cond.app && !cond.fres) return msg('Chưa có điều kiện lọc nào để lưu: gõ từ khoá, chọn phân hệ hoặc kết quả trước.');
-  const l = readFilters();
   const name = await ask({ title: 'Lưu bộ lọc', text: 'Đặt tên cho bộ lọc hiện tại. Trùng tên sẽ thay bộ lọc cũ. Bộ lọc chỉ lưu điều kiện, không lưu danh sách file, và chỉ có trên trình duyệt này.', ok: 'Lưu', input: 'Tên bộ lọc (vd Lỗi ở Bán hàng)' });
   if (!name) return;
+  const l = readFilters(); // đọc sau khi hộp thoại đóng: tab khác có thể đã lưu bộ lọc trong lúc người dùng đặt tên
   const i = l.findIndex((f) => f.name.toLowerCase() === name.toLowerCase());
   if (i < 0 && l.length >= MAX_FILTERS) return msg(`Chỉ lưu tối đa ${MAX_FILTERS} bộ lọc, xoá bớt bộ lọc cũ trước.`);
   const next = { name, ...cond };
