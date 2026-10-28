@@ -41,7 +41,7 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
   const fill = (id, list, cur, empty) => {
     const sel = bar.querySelector(id);
     sel.innerHTML = list.length ? opt(list, cur) : `<option value="">${empty}</option>`;
-    list.forEach((x, i) => { sel.options[i].textContent = x.name; });
+    list.forEach((x, i) => { sel.options[i].textContent = x.name + (st.owners?.[x.id] && st.owners[x.id] !== st.user ? ` (riêng của ${st.owners[x.id]})` : ''); });
     if (list.length < 2) { sel.disabled = true; sel.title = list.length ? 'Chỉ có 1 lựa chọn, nhờ admin thêm nếu cần' : ''; }
     return sel;
   };

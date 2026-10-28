@@ -105,8 +105,8 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
   return {
     db, seal, unseal,
     project,
-    /** Dự án mà tài khoản được vào. Dự án có `owner` là của riêng người đó: admin không thấy, tài khoản khác cũng không */
-    visible: (role, user) => db.projects.filter((p) => (p.owner ? p.owner === user : role === 'admin' || db.users[user]?.projects.includes(p.id))),
+    /** Dự án mà tài khoản được vào. Admin hệ thống thấy tất cả; dự án có `owner` là của riêng người đó nên tài khoản khác không thấy */
+    visible: (role, user) => db.projects.filter((p) => (role === 'admin' || (p.owner ? p.owner === user : db.users[user]?.projects.includes(p.id)))),
     /** Tài khoản tự quản lý dự án/môi trường của mình (admin tạo với ô "tự quản lý") */
     selfManaged: (user) => !!db.users[user]?.own,
     conn: (env) => (env ? { odooUrl: env.url, odooDb: env.db, odooUser: env.user, odooPassword: unseal(env.password) } : {}),
@@ -194,7 +194,7 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
 
     /** Tài khoản QC được vào dự án: chỉ đúng danh sách `users` */
     setProjectUsers(pid, users) {
-      must(pid);
+      need(!must(pid).owner, 'Dự án riêng của một tài khoản, không giao thêm người khác được');
       for (const [u, rec] of Object.entries(db.users)) rec.projects = [...new Set(rec.projects.filter((x) => x !== pid).concat(users.includes(u) ? [pid] : []))];
       save();
     },
@@ -212,17 +212,15 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       save();
       if (db.users[name].own && !db.projects.some((p) => p.owner === name)) this.createProject(`Dự án của ${name}`, name);
     },
-    /** Đổi vai trò tài khoản đã tạo. Lên admin dự án: thôi được giao dự án chung (chỉ thấy dự án riêng), có sẵn 1 dự án trống.
-     *  Về user: các dự án riêng bị xoá (không ai khác được xem mật khẩu của họ nên không giao lại được); trả về id để nơi gọi xoá dữ liệu trên đĩa */
+    /** Đổi vai trò tài khoản đã tạo. Lên admin dự án: giữ các dự án chung đã được giao (giờ cấu hình được), có sẵn 1 dự án trống.
+     *  Về user: các dự án riêng thành dự án chung và vẫn giao cho chính họ (không xoá dữ liệu) */
     setRole(name, own) {
       const rec = db.users[name];
       need(rec?.hash, 'Chỉ đổi được vai trò tài khoản do admin tạo');
-      if (!!rec.own === !!own) return [];
-      let gone = [];
-      if (own) { rec.own = true; rec.projects = []; if (!db.projects.some((p) => p.owner === name)) this.createProject(`Dự án của ${name}`, name); }
-      else { delete rec.own; gone = db.projects.filter((p) => p.owner === name).map((p) => p.id); db.projects = db.projects.filter((p) => p.owner !== name); }
+      if (!!rec.own === !!own) return;
+      if (own) { rec.own = true; if (!db.projects.some((p) => p.owner === name)) this.createProject(`Dự án của ${name}`, name); }
+      else { delete rec.own; for (const p of db.projects) if (p.owner === name) { delete p.owner; rec.projects.push(p.id); } }
       save();
-      return gone;
     },
     /** Xoá tài khoản; trả về các dự án riêng của họ đã bị xoá để nơi gọi xoá dữ liệu trên đĩa */
     deleteUser(name) {

@@ -57,12 +57,12 @@ const aiOf = (p) => ({
   apiKey: store.unseal(p?.ai.apiKey) || PE.AI_API_KEY || PE.ANTHROPIC_API_KEY || '', model: p?.ai.model || PE.AI_MODEL || '',
 });
 const adminView = (p, listUsers) => ({
-  id: p.id, name: p.name, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
+  id: p.id, name: p.name, owner: p.owner ?? null, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
   envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password) })),
   schedules: p.schedules ?? [], tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
   channels: CHANNEL_INFO, notify: { baseUrl: p.notify?.baseUrl ?? '', values: Object.fromEntries(CHANNEL_INFO.flatMap((c) => c.fields.map((f) => [f.key, f.secret ? !!store.unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? '']))) }, // ô bí mật chỉ báo đã có hay chưa
-  users: listUsers ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
+  users: listUsers && !p.owner ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
 });
 
 async function testOdoo(s) {
@@ -343,6 +343,7 @@ const server = createServer(async (req, res) => {
         projects: visible.map(({ id, name }) => ({ id, name })), project: project && { id: project.id, name: project.name },
         envs: project?.envs.map(({ id, name, url }) => ({ id, name, url })) ?? [], env: env?.id ?? null,
         cases: project ? listCases(project.id) : [], runs, hist: histories(runs),
+        owners: Object.fromEntries(visible.filter((x) => x.owner).map((x) => [x.id, x.owner])), // admin hệ thống thấy dự án riêng: nhãn "riêng của ..."
       });
     }
     if (p.startsWith('/api/admin/')) {
@@ -359,6 +360,7 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && p === '/api/admin/project') return view();
       if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
       if (req.method === 'POST' && p === '/api/admin/project/delete') {
+        if (self && project.owner !== session.user) return json(res, { errors: ['Chỉ admin hệ thống xoá được dự án chung'] }, 403);
         // body.id phải khớp dự án đang chọn để không xoá nhầm khi trang cũ còn mở dự án khác
         if (body.id !== project.id) return json(res, { errors: ['Dự án đang chọn đã đổi, tải lại trang rồi thử lại'] }, 409);
         if (running) return busy(res);
@@ -393,7 +395,7 @@ const server = createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), view();
       if (req.method === 'POST' && p === '/api/admin/users/role') {
         if (running) return busy(res);
-        store.setRole(body.user, !!body.own).forEach(purge);
+        store.setRole(body.user, !!body.own);
         return view();
       }
       if (req.method === 'POST' && p === '/api/admin/users/delete') {
