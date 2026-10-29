@@ -339,6 +339,18 @@ test('Kịch bản: lọc theo tag, lưu vào bộ lọc; tag không còn thì b
     await page.selectOption('#saved', 'Smoke'); // áp dụng lại: khôi phục đúng tag
     assert.equal(await page.inputValue('#ftag'), 'smoke');
     assert.equal(await page.locator('#cases input[data-name]').count(), 1);
+    // bộ lọc lưu từ bản cũ (không có trường tag) vẫn áp dụng được, không báo lỗi
+    await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('qc_filters:')); localStorage.setItem(k, JSON.stringify([{ name: 'Bản cũ', q: 'kho', app: '', fres: '' }])); });
+    await page.reload();
+    await page.waitForSelector('#cases input[data-name]');
+    await page.selectOption('#ftag', 'smoke');
+    await page.selectOption('#saved', 'Bản cũ');
+    assert.equal(await page.inputValue('#ftag'), '');
+    assert.equal(await page.inputValue('#q'), 'kho');
+    assert.equal(await page.innerText('#msg'), '');
+    await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('qc_filters:')); localStorage.setItem(k, JSON.stringify([{ name: 'Smoke', q: '', app: '', tag: 'smoke', fres: '' }])); });
+    await page.reload();
+    await page.waitForSelector('#cases input[data-name]');
     // xoá file có tag: bộ lọc còn nhưng tag không còn trong dự án
     rmSync(file);
     await page.reload();
