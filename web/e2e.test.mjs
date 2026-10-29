@@ -359,6 +359,7 @@ test('Kịch bản: lọc theo tag, lưu vào bộ lọc; tag không còn thì b
     assert.match(await page.innerText('#msg'), /tag @smoke không còn/);
     assert.equal(await page.locator('#cases input[data-name]').count(), total - 1);
   } finally { rmSync(file, { force: true }); }
+});
 
 /** Dựng 3 lần chạy (cũ → mới) của file ban-hang/a.feature: A đạt→đạt→lỗi (mới), R lỗi ×3 (lặp lại), N chỉ có ở lần mới nhất (chưa đủ lịch sử) */
 function seedTrend() {
