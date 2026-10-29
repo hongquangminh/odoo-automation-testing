@@ -273,7 +273,7 @@ test('Kịch bản: lưu, áp dụng và xoá bộ lọc đã lưu, riêng theo 
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
   const raw = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('qc_filters:')));
   assert.equal(raw.length, 1);
-  assert.deepEqual(JSON.parse(raw[0][1]), [{ name: 'Bán hàng chưa chạy', q: 'ban-hang', app: '', tag: '', fres: 'none' }]);
+  assert.deepEqual(JSON.parse(raw[0][1]), [{ name: 'Bán hàng chưa chạy', q: 'ban-hang', app: '', tag: '', suite: '', fres: 'none' }]);
   // tải lại: bộ lọc còn, chọn thì áp dụng điều kiện
   await page.reload();
   await page.waitForSelector('#cases input[data-name]');
@@ -361,6 +361,43 @@ test('Kịch bản: lọc theo tag, lưu vào bộ lọc; tag không còn thì b
   } finally { rmSync(file, { force: true }); }
 });
 
+test('Kịch bản: lọc theo bộ kịch bản (Tính năng của file), lưu vào bộ lọc; bộ không còn thì báo', async () => {
+  const file = join(root, 'features/default/kho/bo-rieng.feature');
+  writeFileSync(file, FEATURE('Bộ riêng'));
+  try {
+    const page = await newPage();
+    await page.goto(BASE + '/');
+    await page.waitForSelector('#cases input[data-name]');
+    const total = await page.locator('#cases input[data-name]').count();
+    const opts = await page.$$eval('#fsuite option', (o) => o.map((x) => x.textContent));
+    assert.equal(opts[0], 'Mọi bộ kịch bản');
+    for (const name of ['Bán hàng', 'Bộ riêng', 'Kho']) assert.ok(opts.includes(name), name); // các test trước có thể để lại file khác
+    await page.selectOption('#fsuite', 'Bộ riêng');
+    assert.equal(await page.locator('#cases input[data-name]').count(), 1);
+    assert.match(await page.innerText('#cases'), /bo-rieng\.feature/);
+    await page.click('#saveFilter'); // chỉ chọn bộ kịch bản cũng là một điều kiện lọc
+    await page.fill('#dlgInput', 'Bộ riêng');
+    await page.click('#dlgYes');
+    await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
+    assert.equal(await page.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith('qc_filters:'))[1])[0].suite), 'Bộ riêng');
+    await page.selectOption('#fsuite', '');
+    assert.equal(await page.locator('#cases input[data-name]').count(), total);
+    await page.selectOption('#saved', 'Bộ riêng'); // áp dụng lại: khôi phục đúng bộ
+    assert.equal(await page.inputValue('#fsuite'), 'Bộ riêng');
+    assert.equal(await page.locator('#cases input[data-name]').count(), 1);
+    // đổi tay một ô lọc thì không còn là bộ lọc đã lưu
+    await page.selectOption('#fsuite', 'Kho');
+    assert.equal(await page.inputValue('#saved'), '');
+    // xoá file: bộ không còn trong dự án, bộ lọc còn nhưng bỏ điều kiện đó
+    rmSync(file);
+    await page.reload();
+    await page.waitForSelector('#cases input[data-name]');
+    await page.selectOption('#saved', 'Bộ riêng');
+    assert.match(await page.innerText('#msg'), /bộ kịch bản "Bộ riêng" không còn/);
+    assert.equal(await page.locator('#cases input[data-name]').count(), total - 1);
+  } finally { rmSync(file, { force: true }); }
+});
+
 /** Dựng 3 lần chạy (cũ → mới) của file ban-hang/a.feature: A đạt→đạt→lỗi (mới), R lỗi ×3 (lặp lại), N chỉ có ở lần mới nhất (chưa đủ lịch sử) */
 function seedTrend() {
   const file = 'features/default/ban-hang/xu-huong.feature'; // file riêng để không lẫn với lần chạy của test khác
@@ -404,5 +441,91 @@ test('Tổng quan: lỗi mới / lặp lại / chưa đủ lịch sử, và lị
     await user.waitForSelector('.todo .status:has-text("Lỗi mới")');
     assert.equal(await user.locator('.todo a[href="settings#schedule"]').count(), 0);
     assert.match(await user.innerText('.todo'), /Liên hệ admin/);
+  } finally { for (const id of ids) rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
+});
+
+test('Ticket: API chỉ nhận link http/https, gắn theo môi trường + kịch bản, xoá môi trường thì mất link', async () => {
+  const post = async (body) => { const r = await fetch(`${BASE}/api/ticket`, { method: 'POST', headers: { cookie }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const envs = async () => (await get('/api/state')).body.envs;
+  await fetch(`${BASE}/api/admin/env`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name: 'Env-tam', url: 'https://odoo.example', user: 'qc', password: TEST_PW }) });
+  const envId = (await envs()).find((e) => e.name === 'Env-tam').id;
+  const base = { envId, file: 'features/default/ban-hang/a.feature', title: 'Kịch bản X' };
+  for (const url of ['javascript:alert(1)', 'ftp://t.example/1', 'https://u:p@t.example/1', 'khong-phai-link', `https://t.example/${'a'.repeat(500)}`]) {
+    assert.equal((await post({ ...base, url })).status, 400, url);
+  }
+  assert.equal((await post({ ...base, envId: 'khong-co', url: 'https://t.example/1' })).status, 400);
+  assert.equal((await post({ envId, url: 'https://t.example/1' })).status, 400); // thiếu kịch bản
+  assert.equal((await post({ ...base, url: ' https://t.example/QC-1 ' })).status, 200);
+  assert.equal((await post({ ...base, title: 'Kịch bản Y', url: 'http://t.example/QC-2' })).status, 200);
+  const list = async () => (await get('/api/state')).body.tickets.filter((t) => t.envId === envId);
+  assert.deepEqual((await list()).map((t) => [t.title, t.url]), [['Kịch bản X', 'https://t.example/QC-1'], ['Kịch bản Y', 'http://t.example/QC-2']]);
+  await post({ ...base, url: 'https://t.example/QC-3' }); // gắn lại thì thay link cũ, không thêm dòng
+  assert.deepEqual((await list()).map((t) => t.url).sort(), ['http://t.example/QC-2', 'https://t.example/QC-3']);
+  await post({ ...base, url: '' }); // link trống = gỡ
+  assert.deepEqual((await list()).map((t) => t.title), ['Kịch bản Y']);
+  await fetch(`${BASE}/api/admin/env/delete`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ id: envId }) });
+  assert.deepEqual(await list(), []);
+});
+
+test('Kết quả chạy: gắn ticket cho kịch bản lỗi, link dùng lại ở lần chạy khác; chi tiết chiếm cả bề ngang bảng', async () => {
+  const envId = (await get('/api/state')).body.envs.find((e) => e.name === 'UAT').id;
+  const file = 'features/default/ban-hang/a.feature';
+  const ids = ['20261201-000001', '20261201-000002'];
+  ids.forEach((id, i) => {
+    mkdirSync(join(root, 'runs', id), { recursive: true });
+    const tests = [{ file, title: 'Ticket A', tags: [], status: 'failed', step: 'Khi bấm nút "Save"', error: 'Không bấm được nút Save', raw: 'x' }, { file, title: 'Ticket B', tags: [], status: 'passed' }];
+    meta(id, { envId, envName: 'UAT', startedAt: `2026-12-01T00:00:0${i}Z`, status: 'failed', files: [file], tests, stats: { passed: 1, failed: 1 } });
+  });
+  try {
+    const page = await newPage();
+    const errs = [];
+    page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(BASE + '/results');
+    await page.waitForSelector(`#r-${ids[1]}`);
+    assert.equal(await page.locator('tr.detail').count(), 0); // chưa mở thì không có chi tiết
+    await page.click(`[data-open="${ids[1]}"]`);
+    assert.equal(await page.getAttribute(`[data-open="${ids[1]}"]`, 'aria-expanded'), 'true');
+    // dòng chi tiết trải hết bề ngang bảng; ô Kết quả không bị bóp hẹp
+    const w = await page.evaluate(() => ({ table: document.querySelector('#runs').closest('table').getBoundingClientRect().width, detail: document.querySelector('tr.detail td').getBoundingClientRect().width, result: document.querySelector('#runs tr:not(.detail) td:nth-child(5)').getBoundingClientRect().width }));
+    assert.ok(w.detail >= w.table - 2, JSON.stringify(w));
+    assert.ok(w.result >= 170, JSON.stringify(w));
+    await page.click(`tr[data-detail="${ids[1]}"] [data-tk]`);
+    const text = () => page.inputValue('#tkText');
+    assert.match(await text(), /Lỗi kịch bản: Ticket A\n.*\nDự án: .*\nMôi trường: UAT\n/);
+    assert.match(await text(), new RegExp(`Xem kết quả: ${BASE}/results\\?run=${ids[1]}`));
+    assert.match(await text(), /Ticket: chưa gắn/);
+    // link sai: báo lỗi trong hộp, hộp vẫn mở
+    await page.fill('#tkUrl', 'javascript:alert(1)');
+    await page.click('#tkSave');
+    await page.waitForFunction(() => document.querySelector('#tkMsg').textContent.includes('http'));
+    assert.equal(await page.evaluate(() => document.querySelector('#tkDlg').open), true);
+    // sao chép: có quyền thì ghi đúng tóm tắt, không có quyền thì chọn sẵn chữ và hướng dẫn Ctrl+C
+    await page.evaluate(() => { window.copied = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => (window.copied = t, Promise.resolve()) } }); });
+    await page.fill('#tkUrl', 'https://tracker.example.com/QC-9');
+    assert.match(await text(), /Ticket: https:\/\/tracker\.example\.com\/QC-9/);
+    await page.click('#tkCopy');
+    await page.waitForFunction(() => document.querySelector('#tkMsg').textContent.includes('Đã sao chép'));
+    assert.equal(await page.evaluate(() => window.copied), await text());
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('chặn')) } }));
+    await page.click('#tkCopy');
+    await page.waitForFunction(() => document.querySelector('#tkMsg').textContent.includes('Ctrl+C'));
+    await page.press('#tkUrl', 'Enter'); // Enter trong ô link = Lưu
+    await page.waitForFunction(() => !document.querySelector('#tkDlg').open);
+    await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu link ticket'));
+    assert.equal(await page.getAttribute(`tr[data-detail="${ids[1]}"] .tk a`, 'href'), 'https://tracker.example.com/QC-9');
+    assert.equal(await page.getAttribute(`tr[data-detail="${ids[1]}"] .tk a`, 'rel'), 'noopener noreferrer');
+    // lần chạy khác, cùng môi trường + kịch bản: dùng lại link; tải lại trang vẫn còn
+    await page.reload();
+    await page.waitForSelector(`#r-${ids[0]}`);
+    await page.click(`[data-open="${ids[0]}"]`);
+    assert.equal(await page.getAttribute(`tr[data-detail="${ids[0]}"] .tk a`, 'href'), 'https://tracker.example.com/QC-9');
+    // gỡ link
+    await page.click(`tr[data-detail="${ids[0]}"] [data-tk]`);
+    assert.match(await page.inputValue('#tkUrl'), /QC-9/);
+    await page.click('#tkDel');
+    await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã gỡ link ticket'));
+    assert.equal(await page.locator(`tr[data-detail="${ids[0]}"] .tk a`).count(), 0);
+    assert.equal(await page.locator('#tkDel').isVisible(), false);
+    assert.deepEqual(errs, []);
   } finally { for (const id of ids) rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
 });

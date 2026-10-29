@@ -81,6 +81,24 @@ test('dự án, môi trường, phân quyền', () => {
   assert.equal(store.project(id).envs.length, 0);
 });
 
+test('ticket: chỉ nhận link http/https, gắn lại thì thay, gỡ bằng link trống, xoá môi trường thì mất', () => {
+  const store = open(legacyRoot());
+  const id = store.createProject('Khách hàng B');
+  store.saveEnv(id, { name: 'UAT', url: 'uat.vn', user: 'u', ...kv('password', ENVPW) });
+  const envId = store.project(id).envs[0].id, k = { envId, file: 'features/x/a.feature', title: 'A' };
+  assert.throws(() => store.setTicket(id, { ...k, url: 'javascript:alert(1)' }), Invalid);
+  assert.throws(() => store.setTicket(id, { ...k, url: 'https://u:p@t.vn/1' }), Invalid);
+  assert.throws(() => store.setTicket(id, { ...k, envId: 'khac', url: 'https://t.vn/1' }), /Môi trường/);
+  store.setTicket(id, { ...k, url: 'https://t.vn/1' });
+  store.setTicket(id, { ...k, url: 'https://t.vn/2' });
+  store.setTicket(id, { ...k, title: 'B', url: 'http://t.vn/3' });
+  assert.deepEqual(store.project(id).tickets.map((t) => [t.title, t.url]), [['A', 'https://t.vn/2'], ['B', 'http://t.vn/3']]);
+  store.setTicket(id, { ...k, url: '' });
+  assert.deepEqual(store.project(id).tickets.map((t) => t.title), ['B']);
+  store.deleteEnv(id, envId);
+  assert.deepEqual(store.project(id).tickets, []);
+});
+
 test('tài khoản QC do admin tạo', () => {
   const store = open(legacyRoot());
   assert.throws(() => store.saveUser('qc', USERPW), /\.env/);

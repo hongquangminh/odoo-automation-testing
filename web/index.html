@@ -61,6 +61,7 @@
     <input type="search" id="q" placeholder="Tìm tên file…" aria-label="Tìm kịch bản">
     <select id="fres" aria-label="Lọc theo kết quả gần nhất"><option value="">Mọi kết quả</option><option value="passed">Đạt</option><option value="failed">Có lỗi</option><option value="none">Chưa chạy</option></select>
     <select id="ftag" aria-label="Lọc theo tag"><option value="">Mọi tag</option></select>
+    <select id="fsuite" aria-label="Lọc theo bộ kịch bản"><option value="">Mọi bộ kịch bản</option></select>
     <select id="saved" aria-label="Bộ lọc đã lưu"></select>
     <button type="button" id="saveFilter" class="alt">Lưu bộ lọc này</button>
     <button type="button" id="delFilter" class="alt" hidden>Xoá bộ lọc</button>
@@ -153,8 +154,8 @@ function render() {
   const st = last;
   if (!st) return;
   const all = st.cases;
-  const kw = $('#q').value.trim().toLowerCase(), fr = $('#fres').value, ft = $('#ftag').value;
-  const shownCases = visibleNow = all.filter((c) => (!appNow || c.app === appNow) && (!kw || c.path.toLowerCase().includes(kw)) && (!ft || c.tags.includes(ft)) && (!fr || lastOf(st.hist[c.path]) === fr));
+  const kw = $('#q').value.trim().toLowerCase(), fr = $('#fres').value, ft = $('#ftag').value, fs = $('#fsuite').value;
+  const shownCases = visibleNow = all.filter((c) => (!appNow || c.app === appNow) && (!kw || c.path.toLowerCase().includes(kw)) && (!ft || c.tags.includes(ft)) && (!fs || c.suite === fs) && (!fr || lastOf(st.hist[c.path]) === fr));
   const groups = {};
   shownCases.forEach((c) => (groups[c.app] ||= []).push(c));
   $('#cases').innerHTML = Object.keys(groups).sort().map((app) => {
@@ -196,6 +197,10 @@ async function refresh() {
   const curF = $('#ftag').value;
   $('#ftag').innerHTML = '<option value="">Mọi tag</option>' + tags.map((t) => `<option value="${esc(t)}" ${t === curF ? 'selected' : ''}>@${esc(t)}</option>`).join('');
   $('#ftag').hidden = !tags.length;
+  const suites = [...new Set(st.cases.map((c) => c.suite).filter(Boolean))].sort();
+  const curS = $('#fsuite').value;
+  $('#fsuite').innerHTML = '<option value="">Mọi bộ kịch bản</option>' + suites.map((x) => `<option value="${esc(x)}" ${x === curS ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  $('#fsuite').hidden = suites.length < 2 && !$('#fsuite').value; // chỉ có 1 bộ thì lọc không có tác dụng, trừ khi đang lọc dở thì vẫn hiện để bỏ lọc
   render();
   const cur = $('#tag').value;
   $('#tag').innerHTML = tags.map((t) => `<option value="${esc(t)}" ${t === cur ? 'selected' : ''}>@${esc(t)} (${st.cases.filter((c) => c.tags.includes(t)).length} file)</option>`).join('');
@@ -222,7 +227,7 @@ $('#cases').addEventListener('change', (e) => {
 });
 $('#cases').addEventListener('toggle', (e) => { const id = e.target.dataset.case; if (id) e.target.open ? caseOpen.add(id) : caseOpen.delete(id); }, true);
 $('#all').addEventListener('change', (e) => { visibleNow.forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path))); render(); });
-$('#q').oninput = $('#fres').onchange = $('#ftag').onchange = () => { $('#saved').value = ''; $('#delFilter').hidden = true; render(); };
+$('#q').oninput = $('#fres').onchange = $('#ftag').onchange = $('#fsuite').onchange = () => { $('#saved').value = ''; $('#delFilter').hidden = true; render(); };
 $('#saved').onchange = () => {
   const f = readFilters().find((x) => x.name === $('#saved').value);
   $('#delFilter').hidden = !f;
@@ -233,13 +238,15 @@ $('#saved').onchange = () => {
   if (f.app && !apps.has(f.app)) gone.push(`phân hệ "${f.app}"`);
   $('#ftag').value = f.tag || '';
   if (f.tag && $('#ftag').value !== f.tag) gone.push(`tag @${f.tag}`);
+  $('#fsuite').value = f.suite || '';
+  if (f.suite && $('#fsuite').value !== f.suite) gone.push(`bộ kịch bản "${f.suite}"`);
   appNow = gone.some((g) => g.startsWith('phân hệ')) ? '' : f.app || '';
   msg(gone.length ? `${gone.join(' và ')} không còn trong dự án này, đã bỏ điều kiện đó của bộ lọc "${f.name}".` : '', 'info');
   render();
 };
 $('#saveFilter').onclick = async () => {
-  const cond = { q: $('#q').value.trim(), app: appNow, tag: $('#ftag').value, fres: $('#fres').value };
-  if (!cond.q && !cond.app && !cond.tag && !cond.fres) return msg('Chưa có điều kiện lọc nào để lưu: gõ từ khoá, chọn phân hệ, tag hoặc kết quả trước.');
+  const cond = { q: $('#q').value.trim(), app: appNow, tag: $('#ftag').value, suite: $('#fsuite').value, fres: $('#fres').value };
+  if (!cond.q && !cond.app && !cond.tag && !cond.suite && !cond.fres) return msg('Chưa có điều kiện lọc nào để lưu: gõ từ khoá, chọn phân hệ, tag, bộ kịch bản hoặc kết quả trước.');
   const name = await ask({ title: 'Lưu bộ lọc', text: 'Đặt tên cho bộ lọc hiện tại. Trùng tên sẽ thay bộ lọc cũ. Bộ lọc chỉ lưu điều kiện, không lưu danh sách file, và chỉ có trên trình duyệt này.', ok: 'Lưu', input: 'Tên bộ lọc (vd Lỗi ở Bán hàng)' });
   if (!name) return;
   const l = readFilters(); // đọc sau khi hộp thoại đóng: tab khác có thể đã lưu bộ lọc trong lúc người dùng đặt tên

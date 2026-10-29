@@ -53,9 +53,10 @@ export function summarize(report, dir) {
   return { stats: { passed: n('passed', 'flaky'), failed: n('failed'), skipped: n('skipped'), flaky: n('flaky'), loginFailed }, tests };
 }
 
-/** Tag và phân hệ (app trong bước "mở menu" đầu tiên) của 1 kịch bản Gherkin */
+/** Tag, phân hệ (app trong bước "mở menu" đầu tiên) và bộ kịch bản (suite = tên "Tính năng:" của file, '' nếu không có) của 1 kịch bản Gherkin */
 export function caseInfo(gherkin) {
   const tags = [...new Set(gherkin.split('\n').filter((l) => l.trim().startsWith('@')).flatMap((l) => l.match(/@[^\s@]+/g) || []).map((t) => t.slice(1)))];
   const app = /mở menu "([^">]+)/i.exec(gherkin)?.[1].trim() || 'Khác';
-  return { tags, app };
+  const suite = /^\s*(?:Tính năng|Feature)\s*:\s*(.+?)\s*$/m.exec(gherkin)?.[1] || '';
+  return { tags, app, suite };
 }

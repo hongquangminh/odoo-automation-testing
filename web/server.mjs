@@ -108,19 +108,19 @@ function qcPath(rel, ids) {
   return null;
 }
 const walk = (dir) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`) : []);
-const infoCache = new Map(); // path → { mtime, tags, app }; Excel phải chuyển đổi mới đọc được nên chỉ đọc lại khi file đổi
+const infoCache = new Map(); // path → { mtime, tags, app, suite }; Excel phải chuyển đổi mới đọc được nên chỉ đọc lại khi file đổi
 function info(path, mtime) {
   const hit = infoCache.get(path);
   if (hit?.mtime === +mtime) return hit;
-  let i = { tags: [], app: 'Khác' };
+  let i = { tags: [], app: 'Khác', suite: '' };
   try { i = caseInfo(asGherkin(path)); } catch {}
   infoCache.set(path, { ...i, mtime: +mtime });
   return i;
 }
 const listCases = (id) => [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter((f) => qcPath(f, [id])).sort().map((path) => {
   const mtime = statSync(join(ROOT, path)).mtime;
-  const { tags, app } = info(path, mtime);
-  return { path, mtime, tags, app };
+  const { tags, app, suite } = info(path, mtime);
+  return { path, mtime, tags, app, suite };
 });
 
 /** Nội dung Gherkin của kịch bản (Excel thì chuyển đổi) để gửi AI */
@@ -342,7 +342,7 @@ const server = createServer(async (req, res) => {
         role, user: session.user, aiEnabled: aiReady(aiOf(project)), running, canConfig: role === 'admin' || store.selfManaged(session.user),
         projects: visible.map(({ id, name, owner }) => ({ id, name, private: !!owner })), project: project && { id: project.id, name: project.name },
         envs: project?.envs.map(({ id, name, url, roles = [] }) => ({ id, name, url, roles: roles.map((r) => r.name) })) ?? [], env: env?.id ?? null,
-        cases: project ? listCases(project.id) : [], runs, hist: histories(forEnv(project ? listRuns(project.id, 200) : [], env?.id)), // lịch sử theo môi trường đang chọn
+        tickets: project?.tickets ?? [], cases: project ? listCases(project.id) : [], runs, hist: histories(forEnv(project ? listRuns(project.id, 200) : [], env?.id)), // lịch sử theo môi trường đang chọn
         owners: Object.fromEntries(visible.filter((x) => x.owner).map((x) => [x.id, x.owner])), // admin hệ thống thấy dự án riêng: nhãn "riêng của ..."
       });
     }
@@ -534,6 +534,11 @@ const server = createServer(async (req, res) => {
       const path = qc(q('path'));
       if (running) return busy(res);
       if (path && existsSync(join(ROOT, path))) unlinkSync(join(ROOT, path));
+      return json(res, { errors: [] });
+    }
+    if (req.method === 'POST' && p === '/api/ticket') { // mọi tài khoản có quyền vào dự án đều gắn được link ticket; chỉ lưu link
+      if (!project) return noProject();
+      store.setTicket(project.id, JSON.parse((await readBody(req)).toString('utf8') || '{}'));
       return json(res, { errors: [] });
     }
     if (req.method === 'POST' && p === '/api/run') {

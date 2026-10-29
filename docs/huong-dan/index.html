@@ -11,6 +11,8 @@
   figure { margin: 12px 0 20px; }
   figure img { max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); background: var(--surface); }
   figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 280px)); gap: 16px; align-items: start; }
+  .shots figure { margin: 8px 0; }
   .note, .warn, .tip { border-left: 4px solid var(--brand); background: var(--brand-l); padding: 8px 14px; border-radius: 8px; margin: 12px 0; }
   .warn { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
   .tip { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
@@ -45,6 +47,7 @@
   <li><a href="#dashboard">Tổng quan và xuất Excel</a></li>
   <li><a href="#loi">Gặp lỗi thì làm gì</a></li>
   <li><a href="#admin">Dành cho admin: cấu hình dự án và tài khoản</a></li>
+  <li><a href="#dien-thoai">Dùng trên điện thoại</a></li>
 </ol>
 
 <h2 id="dang-nhap">1. Đăng nhập</h2>
@@ -192,8 +195,8 @@ Tính năng: Bán hàng
 <h3>Tìm và lọc</h3>
 <ul>
   <li><b>Hàng nút phân hệ</b> (Accounting, CRM, Inventory...): bấm để chỉ xem một phân hệ, bấm <b>Tất cả</b> để xem lại hết.</li>
-  <li>Ô <b>Tìm tên file</b>, ô <b>kết quả gần nhất</b> (Đạt / Có lỗi / Chưa chạy) và ô <b>tag</b> kết hợp được với nhau. Ô tag chỉ hiện khi dự án có kịch bản gắn tag.</li>
-  <li><b>Lưu bộ lọc này</b>: đặt tên cho tổ hợp đang chọn (vd "Smoke lỗi UAT") để dùng lại bằng ô <b>Bộ lọc đã lưu</b>; <b>Xoá bộ lọc</b> chỉ xoá bộ lọc, không đụng tới kịch bản. Bộ lọc chỉ lưu <b>điều kiện</b> (từ khóa, phân hệ, tag, kết quả), không lưu danh sách file, nên luôn áp lên dữ liệu mới nhất. Bộ lọc lưu <b>trên trình duyệt này</b>, riêng cho từng tài khoản và từng dự án (đổi máy hoặc trình duyệt thì không có).</li>
+  <li>Ô <b>Tìm tên file</b>, ô <b>kết quả gần nhất</b> (Đạt / Có lỗi / Chưa chạy), ô <b>tag</b> và ô <b>bộ kịch bản</b> kết hợp được với nhau. Ô tag chỉ hiện khi dự án có kịch bản gắn tag. <b>Bộ kịch bản</b> là tên ở dòng <code>Tính năng:</code> đầu file (bộ test mẫu mỗi bộ một tên; file Excel lấy theo tên file), ô này chỉ hiện khi dự án có từ 2 bộ trở lên.</li>
+  <li><b>Lưu bộ lọc này</b>: đặt tên cho tổ hợp đang chọn (vd "Smoke lỗi UAT") để dùng lại bằng ô <b>Bộ lọc đã lưu</b>; <b>Xoá bộ lọc</b> chỉ xoá bộ lọc, không đụng tới kịch bản. Bộ lọc chỉ lưu <b>điều kiện</b> (từ khóa, phân hệ, tag, bộ kịch bản, kết quả), không lưu danh sách file, nên luôn áp lên dữ liệu mới nhất. Bộ lọc lưu <b>trên trình duyệt này</b>, riêng cho từng tài khoản và từng dự án (đổi máy hoặc trình duyệt thì không có).</li>
 </ul>
 <figure><img src="huong-dan/img/06-chay-test.png" alt="Nút chạy test" loading="lazy"><figcaption>Dải dưới bảng: số file đã chọn, môi trường sẽ chạy, nút chạy các file đã chọn và chạy theo tag.</figcaption></figure>
 <h3>Chạy</h3>
@@ -207,12 +210,20 @@ Tính năng: Bán hàng
 
 <h2 id="ket-qua">7. Đọc kết quả</h2>
 <p>Trang <b>Kết quả chạy</b> (menu bên trái) liệt kê các lần chạy của môi trường đang chọn: thời gian, môi trường, nguồn (↻ chạy lại lỗi, ⏰ chạy theo lịch, tag), ✔ <b>Đạt</b> hoặc ✘ <b>Lỗi</b> kèm số kịch bản đạt/lỗi.</p>
-<figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b>Chi tiết N kịch bản</b>: kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt và ảnh màn hình lúc lỗi (ảnh minh họa, không phải Odoo thật).</figcaption></figure>
+<figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b>▸ Chi tiết N kịch bản</b>: danh sách kịch bản mở ngay dưới lần chạy, trải hết bề ngang bảng. Kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt, ảnh màn hình lúc lỗi (ảnh minh họa, không phải Odoo thật) và dòng <b>Ticket</b> nếu đã gắn.</figcaption></figure>
 <ul>
   <li><b>Bước lỗi</b>: dòng trong kịch bản mà test dừng lại.</li>
   <li><b>Ảnh màn hình</b>: bấm vào ảnh để phóng to. Đây là thứ Odoo đang hiển thị lúc lỗi, xem trước để biết nút hoặc ô có mặt không.</li>
   <li><b>Thông báo gốc (cho người kỹ thuật)</b>: gửi kèm cho dev khi cần báo lỗi.</li>
   <li><b>Xem báo cáo</b>: báo cáo chi tiết từng bước, có video và từng thao tác. <b>Log</b>: nhật ký chạy. <b>Excel</b>: tải kết quả lần chạy này.</li>
+</ul>
+<h3 id="ticket">Gắn ticket cho kịch bản lỗi</h3>
+<figure><img src="huong-dan/img/21-ticket.png" alt="Hộp Theo dõi lỗi: link ticket và tóm tắt lỗi" loading="lazy"><figcaption>Hộp <b>Theo dõi lỗi</b>: dán link ticket và sao chép tóm tắt lỗi để dán vào công cụ quản lý lỗi của công ty.</figcaption></figure>
+<ul>
+  <li>Dưới kịch bản lỗi bấm <b>Gắn ticket / sao chép tóm tắt</b>. Dán link ticket (bắt đầu bằng <code>http://</code> hoặc <code>https://</code>, không chứa tên đăng nhập hay mật khẩu) rồi bấm <b>Lưu link</b>. Bấm <b>Gỡ link</b> khi ticket đã xong.</li>
+  <li>Link gắn theo <b>môi trường + kịch bản</b>: cùng kịch bản đó lỗi ở lần chạy khác trên cùng môi trường vẫn hiện đúng ticket, nên người khác nhìn là biết đã có người xử lý, không báo trùng. Mọi tài khoản trong dự án đều thấy link. Xoá môi trường thì các link ticket của môi trường đó cũng mất.</li>
+  <li><b>Sao chép tóm tắt</b>: lấy sẵn tên kịch bản, file, môi trường, giờ chạy, bước lỗi, lý do lỗi và đường dẫn tới kết quả cùng ảnh màn hình lúc lỗi (người nhận cần đăng nhập trang này và chọn đúng dự án mới mở được). Nếu trình duyệt không cho sao chép, nội dung được chọn sẵn, bạn nhấn <b>Ctrl+C</b> (Mac: <b>Cmd+C</b>).</li>
+  <li>Hệ thống <b>chỉ lưu link</b>, không tự tạo ticket, không gửi gì sang công cụ quản lý lỗi và không cập nhật trạng thái ticket.</li>
 </ul>
 <h3 id="so-sanh">So sánh hai lần chạy và chạy lại lỗi</h3>
 <figure><img src="huong-dan/img/19-so-sanh.png" alt="So sánh hai lần chạy" loading="lazy"><figcaption>So sánh hai lần chạy: lỗi mới, đã hết lỗi, còn lỗi, không đổi và chưa đủ dữ liệu.</figcaption></figure>
@@ -242,7 +253,7 @@ Tính năng: Bán hàng
   <li>Mở <b>Chi tiết</b> của lần chạy (hoặc <b>Kiểm tra lỗi</b> ở trang Tổng quan), đọc <b>bước lỗi</b> và <b>ảnh màn hình</b>.</li>
   <li>Nếu nút hoặc ô không có trên ảnh: kiểm tra chữ trong kịch bản có đúng hoa/thường và đúng ngôn ngữ của Odoo không, và tài khoản test có quyền vào app đó không.</li>
   <li>Bấm <b>Chạy lại lỗi</b> một lần (có thể so sánh với lần trước bằng <a href="#so-sanh">So sánh</a>). Đạt ở lần sau (chấm vàng) thường là Odoo chậm, ghi nhận là chập chờn.</li>
-  <li>Vẫn lỗi và kịch bản đúng: có thể là lỗi thật của Odoo. Báo dev kèm ảnh màn hình và <b>Thông báo gốc</b>.</li>
+  <li>Vẫn lỗi và kịch bản đúng: có thể là lỗi thật của Odoo. Báo dev kèm ảnh màn hình và <b>Thông báo gốc</b>, rồi <a href="#ticket">gắn link ticket</a> vào kịch bản để người khác không báo trùng.</li>
 </ol>
 <table class="kw">
   <thead><tr><th>Thông báo</th><th>Nguyên nhân / cách sửa</th></tr></thead>
@@ -323,5 +334,18 @@ Tính năng: Bán hàng
 </ul>
 
 <div class="tip">Thứ tự thiết lập một dự án mới: <b>Tạo dự án</b> → <b>Thêm môi trường</b> (Kiểm tra kết nối) → điền <b>Dữ liệu cho bộ test mẫu</b> → tạo tài khoản ở <b>Tài khoản hệ thống</b> và giao dự án ở <b>Quyền truy cập</b> → (tùy chọn) bật <b>AI</b>, đặt <b>Lịch chạy</b> và <b>Thông báo</b>. Sau đó QC vào <a href="#bo-mau">Bộ test mẫu</a> và chạy.</div>
+
+<h2 id="dien-thoai">11. Dùng trên điện thoại</h2>
+<p>Có thể mở trang này trên điện thoại để chạy test, xem kết quả và theo dõi lỗi khi không ngồi máy tính. Ba trang dùng nhiều nhất là <b>Kịch bản kiểm thử</b>, <b>Kết quả chạy</b> và <b>Tổng quan</b>.</p>
+<div class="shots">
+<figure><img src="huong-dan/img/22-di-dong-kich-ban.png" alt="Trang Kịch bản kiểm thử trên điện thoại" loading="lazy"><figcaption>Kịch bản kiểm thử: <b>Dự án</b> và <b>Môi trường</b> ở thanh trên cùng, bộ lọc xếp theo hàng.</figcaption></figure>
+<figure><img src="huong-dan/img/23-di-dong-menu.png" alt="Menu bên trái mở bằng nút ☰ trên điện thoại" loading="lazy"><figcaption>Bấm <b>☰</b> để mở menu, bấm ra ngoài hoặc phím Esc để đóng.</figcaption></figure>
+<figure><img src="huong-dan/img/24-di-dong-ket-qua.png" alt="Trang Kết quả chạy trên điện thoại" loading="lazy"><figcaption>Kết quả chạy: mỗi lần chạy là một thẻ gồm giờ chạy, môi trường, kết quả, file và các nút.</figcaption></figure>
+</div>
+<ul>
+  <li>Bảng chuyển thành từng thẻ; nút xếp xuống nhiều hàng khi hẹp. Cách dùng giống hệt trên máy tính: tích chọn, chạy, mở <b>▸ Chi tiết N kịch bản</b>, <a href="#ticket">gắn ticket</a>, so sánh hai lần chạy.</li>
+  <li>Ảnh minh họa phần còn lại của hướng dẫn chụp ở màn hình máy tính, nên bố cục trên điện thoại sẽ khác nhưng tên nút và các bước giữ nguyên.</li>
+</ul>
+
 </body>
 </html>
