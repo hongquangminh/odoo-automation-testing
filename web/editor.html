@@ -194,7 +194,7 @@ async function save() {
 window.qcGuard = async () => {
   if (!dirty) return true;
   const c = await qcAsk3({ text: 'Kịch bản đang soạn chưa lưu. Ở lại để lưu, bỏ thay đổi, hoặc lưu rồi chuyển.', saveLabel: 'Lưu rồi tiếp tục' });
-  if (c === 'save') return !!await save();
+  if (c === 'save') return !!await save() && !dirty; // vừa sửa tiếp trong lúc chờ lưu thì chưa được đi
   if (c === 'discard') dirty = false; // đã bỏ thì trình duyệt không hỏi lại khi rời trang
   return c === 'discard';
 };

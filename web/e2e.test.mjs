@@ -976,6 +976,24 @@ test('Soạn kịch bản: đổi tên trong lúc kiểm tra file thì vẫn ghi
   assert.equal(saved.length, 1); // HTTP 500 không được coi là "chưa có file"
 });
 
+test('Soạn kịch bản: "Lưu rồi tiếp tục" mà vừa sửa tiếp trong lúc chờ lưu thì không cho đổi dự án/môi trường', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#name', 'guard-a.feature');
+  let release; const gate = new Promise((ok) => (release = ok));
+  let hit = false;
+  await page.route('**/api/file?**', async (r) => { hit = true; await gate; await r.fulfill({ status: 404, body: 'Không có file' }); });
+  const result = page.evaluate(() => window.qcGuard());
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=save]');
+  while (!hit) await page.waitForTimeout(50); // save() đã chụp tên và nội dung xong mới sửa tiếp
+  await page.fill('#name', 'guard-b.feature'); // sửa tiếp khi GET kiểm tra file còn đang chờ
+  release();
+  assert.equal(await result, false); // bản hiện tại chưa được lưu thì không được đi tiếp
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+});
+
 test('Cấu hình: đang lưu thì không sửa tiếp được, phản hồi của server không ghi đè nội dung vừa gõ', async () => {
   const page = await newPage();
   await page.goto(BASE + '/settings');
