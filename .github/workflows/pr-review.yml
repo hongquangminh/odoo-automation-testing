@@ -56,13 +56,15 @@ jobs:
             const omissions = [];
             let budget = 120000;
             const material = [];
+            let binary = 0; // gộp thành 1 dòng: PR đổi nhiều ảnh thì không liệt kê từng tệp
             for (const f of files) {
-              if (/\.(png|jpe?g|gif|webp|pdf|zip|woff2?)$/i.test(f.filename)) { omissions.push(`${f.filename}: binary`); continue; }
+              if (/\.(png|jpe?g|gif|webp|pdf|zip|woff2?)$/i.test(f.filename)) { binary++; continue; }
               if (!f.patch) { omissions.push(`${f.filename}: patch unavailable`); continue; }
               if (f.patch.length > budget) { omissions.push(`${f.filename}: review context limit`); continue; }
               material.push({ path: f.filename, status: f.status, diff: f.patch });
               budget -= f.patch.length;
             }
+            if (binary) omissions.push(`${binary} tệp nhị phân (ảnh, pdf, zip, font) không review`);
             // Fetch source as inert data through GitHub, never checkout or execute PR code.
             const posix = require('node:path').posix;
             const sources = [];
@@ -117,7 +119,7 @@ jobs:
             Trước khi báo lỗi, đối chiếu thứ tự lệnh, điểm await/yield, helper đồng bộ/bất đồng bộ và đường đi tới tác động. Node/JavaScript chạy tuần tự trong cùng một lượt event loop: không báo race giữa các lệnh đồng bộ liên tiếp. Muốn báo race phải chỉ rõ hai actor, tài nguyên chia sẻ, điểm nhường thực thi hoặc bằng chứng nhiều process, và lịch xen kẽ khả thi. Không giả định helper là async nếu source không cho thấy. Đọc chính xác vị trí đặt flag/guard so với điểm await.
             Tách ba nhóm: (1) Lỗi có bằng chứng từ source, (2) Nghi vấn cần kiểm chứng, (3) Gợi ý UX/test coverage. Chỉ nhóm 1 được gắn P1/P2/P3 và đề nghị chặn merge. Thiếu test tự nó không phải bug sản phẩm. Không nâng nghi vấn thành lỗi đã xác nhận. Không ép phải tìm đủ số lượng lỗi.
             Mỗi lỗi nhóm 1 cần file/dòng head, đoạn code bằng chứng, điều kiện kích hoạt khả thi, luồng gây lỗi/tác động, hướng sửa. Kiểm tra xem lỗi đã có trong base; phân biệt regression với tồn tại cũ. Chỉ báo nếu liên quan trực tiếp phạm vi PR.
-            Gợi ý UX và đề xuất thêm test thuộc nhóm 3 trừ khi chỉ ra được đường xử lý hiện tại sai. Nhóm 2 chỉ liệt kê nghi vấn chưa tự giải quyết được từ source, bỏ mục đã kết luận không có vấn đề; nhóm 3 tối đa 3 gợi ý. Nhóm 1 chỉ chứa mục đã tự kiểm tra xong và còn đứng vững: mục bạn tự bác bỏ hoặc nhận ra không phải lỗi thì không viết ra, không để lại trong nhóm 1. Đề xuất thêm test, stub hay coverage luôn thuộc nhóm 3. Môi trường chạy là Node 22 (sort ổn định, có sẵn fetch/AbortSignal): không nghi ngờ hành vi chuẩn của runtime này.
+            Gợi ý UX và đề xuất thêm test thuộc nhóm 3 trừ khi chỉ ra được đường xử lý hiện tại sai. Nhóm 2 chỉ liệt kê nghi vấn chưa tự giải quyết được từ source, bỏ mục đã kết luận không có vấn đề; nhóm 3 tối đa 3 gợi ý. Nhóm nào trống thì chỉ ghi "Trống", không liệt kê lại những gì đã kiểm tra. Nhóm 1 chỉ chứa mục đã tự kiểm tra xong và còn đứng vững: mục bạn tự bác bỏ hoặc nhận ra không phải lỗi thì không viết ra, không để lại trong nhóm 1. Đề xuất thêm test, stub hay coverage luôn thuộc nhóm 3. Môi trường chạy là Node 22 (sort ổn định, có sẵn fetch/AbortSignal): không nghi ngờ hành vi chuẩn của runtime này.
             Trả lời tiếng Việt, tối đa 12000 ký tự, ghi rõ SHA và nhóm nào trống. Không có lỗi có căn cứ thì nói chưa phát hiện trong phạm vi đã xem, không khẳng định an toàn tuyệt đối. Luôn nêu reviewer chưa chạy test/Odoo thật.`;
             const input = JSON.stringify({ number, head: sha, base: pr.base.sha, reviewVersion, title: pr.title, description: pr.body, files: material, sources, omitted: omissions });
             const style = process.env.REVIEW_API_STYLE;
