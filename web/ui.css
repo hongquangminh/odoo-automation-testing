@@ -20,6 +20,7 @@ a { color: var(--ink); text-decoration-color: var(--brand); text-decoration-thic
 a:hover { color: var(--brand-d); text-decoration-color: currentColor; }
 .muted { color: var(--muted); }
 p { margin: 8px 0; }
+[hidden] { display: none !important; } /* kiểu riêng của từng trang (vd button { display: inline-block }) không được làm lộ phần tử đang ẩn */
 
 /* Nút: :where() để các kiểu riêng của từng trang (.alt, .link, .danger...) vẫn thắng */
 :where(button, .btn) { font-family: inherit; font-weight: 600; border-radius: 10px; line-height: 1.3; transition: filter .12s, box-shadow .12s, transform .06s; }

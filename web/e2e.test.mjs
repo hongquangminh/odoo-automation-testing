@@ -262,6 +262,7 @@ test('Kịch bản: lưu, áp dụng và xoá bộ lọc đã lưu, riêng theo 
   await page.waitForSelector('#cases input[data-name]');
   const total = await page.locator('#cases input[data-name]').count();
   assert.ok(total > 1);
+  assert.equal(await page.isVisible('#delFilter'), false); // chưa chọn bộ lọc nào thì không có nút Xoá
   await page.click('#saveFilter'); // chưa có điều kiện lọc
   assert.match(await page.innerText('#msg'), /Chưa có điều kiện lọc/);
   await page.fill('#q', 'ban-hang');
@@ -272,13 +273,14 @@ test('Kịch bản: lưu, áp dụng và xoá bộ lọc đã lưu, riêng theo 
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
   const raw = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('qc_filters:')));
   assert.equal(raw.length, 1);
-  assert.deepEqual(JSON.parse(raw[0][1]), [{ name: 'Bán hàng chưa chạy', q: 'ban-hang', app: '', fres: 'none' }]);
+  assert.deepEqual(JSON.parse(raw[0][1]), [{ name: 'Bán hàng chưa chạy', q: 'ban-hang', app: '', tag: '', fres: 'none' }]);
   // tải lại: bộ lọc còn, chọn thì áp dụng điều kiện
   await page.reload();
   await page.waitForSelector('#cases input[data-name]');
   assert.equal(await page.locator('#cases input[data-name]').count(), total);
   await page.selectOption('#saved', 'Bán hàng chưa chạy');
   assert.equal(await page.inputValue('#q'), 'ban-hang');
+  assert.equal(await page.isVisible('#delFilter'), true);
   assert.equal(await page.locator('#cases input[data-name]').count(), 1);
   // đổi sang dự án khác: không thấy bộ lọc của dự án này
   const other = (await (await fetch(`${BASE}/api/admin/projects`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name: 'Dự án lọc' }) })).json()).id;
@@ -316,4 +318,33 @@ test('Bộ lọc đã lưu: lưu ở tab này không làm mất bộ lọc vừa
   await a.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
   const names = await a.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('qc_filters:')).flatMap(([, v]) => JSON.parse(v).map((f) => f.name)));
   assert.ok(names.includes('Từ tab A') && names.includes('Từ tab B'), names.join());
+});
+
+test('Kịch bản: lọc theo tag, lưu vào bộ lọc; tag không còn thì báo và bỏ điều kiện đó', async () => {
+  const file = join(root, 'features/default/kho/co-tag.feature');
+  writeFileSync(file, FEATURE('Có tag').replace('Tính năng', '@smoke\nTính năng'));
+  try {
+    const page = await newPage();
+    await page.goto(BASE + '/');
+    await page.waitForSelector('#cases input[data-name]');
+    const total = await page.locator('#cases input[data-name]').count();
+    assert.ok(total > 1);
+    await page.selectOption('#ftag', 'smoke');
+    assert.equal(await page.locator('#cases input[data-name]').count(), 1);
+    await page.click('#saveFilter'); // chỉ chọn tag cũng là một điều kiện lọc
+    await page.fill('#dlgInput', 'Smoke');
+    await page.click('#dlgYes');
+    await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
+    await page.selectOption('#ftag', '');
+    await page.selectOption('#saved', 'Smoke'); // áp dụng lại: khôi phục đúng tag
+    assert.equal(await page.inputValue('#ftag'), 'smoke');
+    assert.equal(await page.locator('#cases input[data-name]').count(), 1);
+    // xoá file có tag: bộ lọc còn nhưng tag không còn trong dự án
+    rmSync(file);
+    await page.reload();
+    await page.waitForSelector('#cases input[data-name]');
+    await page.selectOption('#saved', 'Smoke');
+    assert.match(await page.innerText('#msg'), /tag @smoke không còn/);
+    assert.equal(await page.locator('#cases input[data-name]').count(), total - 1);
+  } finally { rmSync(file, { force: true }); }
 });
