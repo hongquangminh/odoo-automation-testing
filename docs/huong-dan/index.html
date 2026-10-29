@@ -22,7 +22,7 @@
   table.xl th { background: var(--brand); color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 14px; }
   code { background: var(--brand-l); border: 1px solid #ffe19a; border-radius: 4px; padding: 0 5px; font-size: 13px; color: var(--ink); }
   pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; overflow-x: auto; font-size: 13px; box-shadow: var(--shadow); }
-  /* cùng màu chấm với trang Chạy test: xanh = đạt, đỏ = lỗi, vàng = chập chờn */
+  /* cùng màu chấm với trang Kịch bản kiểm thử: xanh = đạt, đỏ = lỗi, vàng = chập chờn */
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); vertical-align: middle; }
   .dot.r { background: var(--bad); } .dot.y { background: #e0a800; }
   @media (max-width: 640px) { .toc { columns: 1; } }
@@ -40,11 +40,11 @@
   <li><a href="#bo-mau">Bắt đầu nhanh bằng bộ test mẫu</a></li>
   <li><a href="#viet">Tự viết kịch bản (Gherkin hoặc Excel)</a></li>
   <li><a href="#ai">AI nhận xét kịch bản</a></li>
-  <li><a href="#chay">Chạy test</a></li>
-  <li><a href="#ket-qua">Đọc kết quả</a></li>
-  <li><a href="#dashboard">Dashboard và xuất Excel</a></li>
+  <li><a href="#chay">Tìm, lọc và chạy test</a></li>
+  <li><a href="#ket-qua">Đọc kết quả, so sánh và chạy lại lỗi</a></li>
+  <li><a href="#dashboard">Tổng quan và xuất Excel</a></li>
   <li><a href="#loi">Gặp lỗi thì làm gì</a></li>
-  <li><a href="#admin">Dành cho admin: cấu hình dự án</a></li>
+  <li><a href="#admin">Dành cho admin: cấu hình dự án và tài khoản</a></li>
 </ol>
 
 <h2 id="dang-nhap">1. Đăng nhập</h2>
@@ -52,30 +52,28 @@
 <figure><img src="huong-dan/img/01-dang-nhap.png" alt="Màn hình đăng nhập" loading="lazy"><figcaption>Màn hình đăng nhập.</figcaption></figure>
 
 <h2 id="man-hinh">2. Làm quen màn hình, chọn dự án và môi trường</h2>
-<figure><img src="huong-dan/img/02-trang-chinh.png" alt="Trang Chạy test" loading="lazy"><figcaption>Trang <b>Chạy test</b>: danh sách kịch bản nhóm theo phân hệ Odoo, cột 10 lần chạy gần nhất, lịch sử chạy ở phía dưới.</figcaption></figure>
+<figure><img src="huong-dan/img/02-trang-chinh.png" alt="Trang Kịch bản kiểm thử" loading="lazy"><figcaption>Trang <b>Kịch bản kiểm thử</b>: tóm tắt số file đạt/lỗi, nhóm theo phân hệ Odoo, ô tìm và lọc, cột 10 lần chạy gần nhất.</figcaption></figure>
 <p>Thanh bên trái có các mục:</p>
 <ul>
-  <li><b>Kịch bản kiểm thử</b>: danh sách kịch bản, nút chạy; <b>Kết quả chạy</b>: lịch sử và chi tiết từng lần chạy.</li>
-  <li><b>Dashboard</b>: tổng quan tỷ lệ đạt, kịch bản đang lỗi, kịch bản chập chờn.</li>
-  <li><b>Bộ test mẫu</b>: bộ kịch bản viết sẵn theo từng phân hệ.</li>
-  <li><b>Soạn kịch bản</b>: viết hoặc sửa kịch bản ngay trên web.</li>
-  <li><b>Hướng dẫn</b>: trang bạn đang đọc.</li>
-  <li><b>Cấu hình</b>: chỉ admin thấy (xem <a href="#admin">phần 10</a>).</li>
+  <li><b>Tổng quan</b>: việc cần xử lý trước (lỗi mới, lỗi lặp lại, kịch bản chập chờn, lịch chạy thất bại), tỷ lệ đạt và số liệu theo phân hệ.</li>
+  <li><b>Kịch bản kiểm thử</b>: danh sách kịch bản và nút chạy; nút <b>＋ Thêm kịch bản</b> gom bốn cách có kịch bản: tự soạn, chọn bộ mẫu, nhập file, sinh bằng AI. <b>Kết quả chạy</b>: lịch sử và chi tiết từng lần chạy.</li>
+  <li><b>Bộ test mẫu</b>, <b>Sinh bằng AI</b>, <b>Soạn kịch bản</b>: đi thẳng tới từng cách thêm kịch bản.</li>
+  <li><b>Cấu hình</b>: admin thấy, sửa dự án đang chọn (xem <a href="#admin">phần 10</a>). <b>Tài khoản hệ thống</b>: chỉ Admin hệ thống thấy. <b>Hướng dẫn</b>: trang bạn đang đọc.</li>
 </ul>
-<figure><img src="huong-dan/img/03-thanh-dieu-huong.png" alt="Thanh điều hướng" loading="lazy" style="max-width:220px"><figcaption>Dưới thanh bên: chọn <b>Dự án</b>, <b>Môi trường</b>, xem tài khoản đang đăng nhập và <b>Đăng xuất</b>.</figcaption></figure>
+<figure><img src="huong-dan/img/03-thanh-dieu-huong.png" alt="Thanh trên cùng" loading="lazy"><figcaption>Thanh trên cùng: chọn <b>Dự án</b> (kèm nhãn <i>Dự án chung</i> hoặc <i>Riêng tư</i>) và <b>Môi trường</b>. Tên tài khoản, vai trò và nút <b>Đăng xuất</b> ở góc dưới thanh bên trái.</figcaption></figure>
 <ul>
   <li><b>Dự án</b>: thường là một khách hàng hoặc một hệ thống Odoo. Mỗi dự án có kịch bản, lịch sử chạy và môi trường riêng. Bạn chỉ thấy dự án admin đã giao cho tài khoản của bạn.</li>
-  <li><b>Môi trường</b>: bản Odoo mà test sẽ chạy vào (Dev, UAT...). Cùng một kịch bản chạy được trên môi trường nào cũng được; lịch sử ghi rõ đã chạy ở đâu.</li>
+  <li><b>Môi trường</b>: bản Odoo mà test sẽ chạy vào (Dev, UAT...). Cùng một kịch bản chạy được trên môi trường nào cũng được; lịch sử và kết quả trên màn hình luôn theo môi trường đang chọn.</li>
 </ul>
-<div class="warn"><b>Chú ý:</b> test thao tác thật trên Odoo: tạo báo giá, xác nhận đơn, nhập kho... nên để lại dữ liệu trên môi trường bạn chọn. Chỉ chạy trên Dev/UAT, không chạy trên môi trường đang dùng thật. Ô chọn bị mờ nghĩa là chỉ có 1 lựa chọn; cần thêm thì nhờ admin.</div>
+<div class="warn"><b>Chú ý:</b> test thao tác thật trên Odoo: tạo báo giá, xác nhận đơn, nhập kho... nên để lại dữ liệu trên môi trường bạn chọn. Chỉ chạy trên Dev/UAT, không chạy trên môi trường đang dùng thật. Ô chọn bị mờ nghĩa là chỉ có 1 lựa chọn; cần thêm thì nhờ admin. Chọn dự án khác hoặc môi trường khác thì cả danh sách, lịch sử và nút chạy đều đổi theo.</div>
 
 <h2 id="bo-mau">3. Bắt đầu nhanh bằng bộ test mẫu</h2>
-<p>Chưa biết viết gì thì bắt đầu từ <b>Bộ test mẫu</b> (có thể vào từ nút <b>📚 Chọn bộ test mẫu theo phân hệ</b> ở trang Chạy test).</p>
+<p>Chưa biết viết gì thì bắt đầu từ <b>Bộ test mẫu</b> (vào từ menu bên trái hoặc từ <b>＋ Thêm kịch bản → Chọn bộ test mẫu</b> ở trang Kịch bản kiểm thử).</p>
 <figure><img src="huong-dan/img/04-bo-test-mau.png" alt="Trang Bộ test mẫu" loading="lazy"><figcaption>Bộ test mẫu theo phân hệ: CRM, Bán hàng, Mua hàng, Kho, Kế toán, Sản xuất, Điểm bán hàng.</figcaption></figure>
 <ol>
   <li>Đọc dòng ghi chú dưới tên phân hệ: cho biết app Odoo nào phải có và tài khoản test cần quyền gì. Thiếu app hoặc quyền thì kịch bản báo "không thấy menu/nút".</li>
   <li>Bấm <b>Dùng bộ này</b> (một bộ) hoặc <b>Dùng cả N bộ</b> (cả phân hệ). Bộ mẫu được <b>chép</b> vào dự án của bạn, bộ gốc không bị đổi, chép nhiều lần được.</li>
-  <li>Về trang <b>Chạy test</b>: kịch bản vừa chép đã nằm trong danh sách, tick và chạy luôn.</li>
+  <li>Về trang <b>Kịch bản kiểm thử</b>: kịch bản vừa chép đã nằm trong danh sách, tick và chạy luôn.</li>
   <li>Nếu tên khách hàng, nhà cung cấp, sản phẩm trong mẫu không có trên Odoo của bạn: nhờ admin điền ở <a href="#admin-env">Cấu hình → Môi trường → Dữ liệu cho bộ test mẫu</a> (tự đổi khi chép), hoặc bấm <b>Sửa</b> trên kịch bản vừa chép và đổi tay.</li>
 </ol>
 
@@ -84,9 +82,9 @@
 <div class="note"><b>Gõ đúng chữ như trên màn hình của tài khoản test.</b> Tài khoản test đang dùng giao diện tiếng Anh nên ghi <code>Customer</code>, <code>Confirm</code>, <code>Quotations</code>; nếu Odoo của bạn chạy tiếng Việt thì ghi <code>Khách hàng</code>, <code>Xác nhận</code>. Phân biệt hoa/thường.</div>
 
 <h3>Cách 1: Soạn trên web (Gherkin)</h3>
-<figure><img src="huong-dan/img/05-soan-kich-ban.png" alt="Trang Soạn kịch bản" loading="lazy"><figcaption>Trang <b>Soạn kịch bản</b>: ô nội dung bên trái, gợi ý bên phải.</figcaption></figure>
+<figure><img src="huong-dan/img/05-soan-kich-ban.png" alt="Trang Soạn kịch bản" loading="lazy"><figcaption>Trang <b>Soạn kịch bản</b>: tên file và nội dung bên trái, các bước có sẵn bên phải.</figcaption></figure>
 <ol>
-  <li>Bấm <b>Soạn kịch bản</b> (hoặc bấm <b>Sửa</b> cạnh một file trong danh sách để sửa kịch bản có sẵn).</li>
+  <li>Bấm <b>Soạn kịch bản</b> ở thanh bên trái, hoặc <b>＋ Thêm kịch bản → Tự soạn bằng Gherkin</b> (hoặc bấm <b>Sửa</b> cạnh một file trong danh sách để sửa kịch bản có sẵn).</li>
   <li>Điền <b>Tên file</b>, vd <code>ban-hang/tao-bao-gia.feature</code> (phải kết thúc bằng <code>.feature</code>).</li>
   <li>Gõ vài chữ vào ô <b>Thêm bước</b> (vd "bấm") rồi chọn bước và nhấn Enter, hoặc bấm vào bước ở danh sách <b>Các bước có sẵn</b> bên phải để chèn vào vị trí con trỏ.</li>
   <li>Điền chữ trên màn hình Odoo vào giữa hai dấu <code>""</code>. Khi con trỏ nằm trong dấu <code>""</code>, khung <b>Gợi ý từ Odoo</b> hiện menu, nút, ô, trạng thái, tên khách hàng/sản phẩm có thật trên Odoo: bấm vào gợi ý để điền.</li>
@@ -156,10 +154,10 @@ Tính năng: Bán hàng
 
 <h3>Cách 2: Viết bằng Excel rồi upload</h3>
 <ol>
-  <li>Ở trang <b>Chạy test</b> bấm <b>Tải file Excel mẫu</b>.</li>
+  <li>Ở trang <b>Kịch bản kiểm thử</b> bấm <b>Tải Excel mẫu</b>.</li>
   <li><b>Mỗi sheet là 1 kịch bản</b> (tên sheet là tên kịch bản), <b>mỗi dòng là 1 bước</b>. Cột <b>Hành động</b> chọn từ danh sách thả xuống; cột <b>Đối tượng</b> và <b>Giá trị</b> điền như bảng trên.</li>
   <li>Tag: thêm một dòng Hành động <code>Tag</code>, cột Đối tượng ghi tên tag (nhiều tag cách nhau bằng dấu cách).</li>
-  <li>Bấm <b>Upload file Excel / Gherkin…</b> và chọn file. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay, kèm số dòng lỗi. Upload file trùng tên sẽ thay file cũ.</li>
+  <li>Bấm <b>＋ Thêm kịch bản → Nhập file Excel / Gherkin</b> và chọn file. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay, kèm số dòng lỗi. Upload file trùng tên sẽ thay file cũ.</li>
 </ol>
 <table class="xl">
   <thead><tr><th>Bước</th><th>Hành động</th><th>Đối tượng</th><th>Giá trị</th></tr></thead>
@@ -176,31 +174,51 @@ Tính năng: Bán hàng
 <p class="muted">Muốn thêm kịch bản: chuột phải vào sheet mẫu, chọn <i>Move or Copy</i> rồi <i>Create a copy</i> để giữ danh sách thả xuống. Không xóa hoặc sửa sheet ẩn <code>_TuKhoa</code>.</p>
 
 <h2 id="ai">5. AI nhận xét kịch bản</h2>
-<p>Nếu admin đã bật, cạnh mỗi file có nút <b>AI kiểm tra</b> (và nút <b>🤖 AI kiểm tra</b> ở trang soạn). AI đọc kịch bản và góp ý: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm <i>Dùng bản đề xuất</i> trong trang soạn). Việc này mất vài giây đến vài chục giây.</p>
+<p>Nếu admin đã bật, cạnh mỗi file ở trang Kịch bản kiểm thử có nút <b>AI kiểm tra</b> (và nút <b>🤖 AI kiểm tra</b> ở trang soạn). AI đọc kịch bản và góp ý: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm <i>Dùng bản đề xuất</i> trong trang soạn). Việc này mất vài giây đến vài chục giây.</p>
 <figure><img src="huong-dan/img/09-ai-nhan-xet.png" alt="AI nhận xét" loading="lazy"><figcaption>Khung <b>AI nhận xét</b>: nhận xét chung và từng dòng cần chú ý.</figcaption></figure>
 <div class="note">AI chỉ <b>góp ý tham khảo, có thể sai</b>. Kịch bản vẫn chạy bình thường dù không làm theo.</div>
 <h3>Sinh kịch bản từ file test case</h3>
-<p>Vào menu <b>Sinh bằng AI</b>, tải file test case (Excel, CSV, văn bản) hoặc dán nội dung rồi bấm <b>Sinh kịch bản</b>. AI đọc menu thật trên môi trường đang chọn và viết <b>bản nháp</b> dùng đúng bộ từ khóa. Phần không tự động được (gọi API, gửi email, hệ thống ngoài Odoo...) không bị bịa bước mà thành ghi chú và tag <code>@fixme</code>, khi chạy hiện là <i>Bỏ qua</i>. Xem lại bản nháp, sửa nếu cần rồi bấm <b>Lưu vào dự án</b>. Mỗi file nên dưới khoảng 30 test case.</p>
+<p>Vào menu <b>Sinh bằng AI</b> (hoặc <b>＋ Thêm kịch bản → Sinh bằng AI</b>), tải file test case (Excel, CSV, văn bản) hoặc dán nội dung rồi bấm <b>Sinh kịch bản</b>. AI đọc menu thật trên môi trường đang chọn và viết <b>bản nháp</b> dùng đúng bộ từ khóa. Mỗi file nên dưới khoảng 30 test case.</p>
+<figure><img src="huong-dan/img/20-sinh-ai.png" alt="Bản nháp AI sinh ra, chờ xem lại" loading="lazy"><figcaption>Bản nháp kèm danh sách <b>Cần bạn xem</b> và <b>Máy kiểm tra thấy</b>. Nút Lưu chỉ mở sau khi bạn tích từng mục đã đọc.</figcaption></figure>
+<ol>
+  <li>Phía trên bản nháp ghi <b>nguồn</b> (file hoặc nội dung bạn dán) và trạng thái <b>Bản nháp, chưa lưu</b>.</li>
+  <li><b>Cần bạn xem</b>: phần không tự động được (gọi API, gửi email, hệ thống ngoài Odoo...) không bị bịa bước mà thành ghi chú và tag <code>@fixme</code>, khi chạy hiện là <i>Bỏ qua</i>. <b>Máy kiểm tra thấy</b>: cảnh báo như menu không có trên Odoo của môi trường đang chọn.</li>
+  <li>Tích từng mục sau khi đọc. Còn mục chưa tích thì nút <b>Lưu vào dự án</b> bị khóa.</li>
+  <li>Sửa bản nháp nếu cần, đặt <b>Tên file</b>, bấm <b>Lưu vào dự án</b> (hoặc <b>Lưu và mở trong trình soạn thảo</b>). Trạng thái đổi thành <b>Đã lưu vào dự án</b>; sửa tiếp thì lại là bản nháp. Tên file đã có thì trang hỏi trước khi ghi đè. Lưu <b>không tự chạy</b> test.</li>
+</ol>
 <div class="note">Bản nháp đúng tên menu nhưng có thể sai thứ tự thao tác hoặc dữ liệu mẫu: luôn chạy thử trước khi dùng.</div>
 
-<h2 id="chay">6. Chạy test</h2>
-<figure><img src="huong-dan/img/06-chay-test.png" alt="Nút chạy test" loading="lazy"><figcaption>Nút chạy các file đã chọn và chạy theo tag.</figcaption></figure>
+<h2 id="chay">6. Tìm, lọc và chạy test</h2>
+<h3>Tìm và lọc</h3>
+<ul>
+  <li><b>Hàng nút phân hệ</b> (Accounting, CRM, Inventory...): bấm để chỉ xem một phân hệ, bấm <b>Tất cả</b> để xem lại hết.</li>
+  <li>Ô <b>Tìm tên file</b>, ô <b>kết quả gần nhất</b> (Đạt / Có lỗi / Chưa chạy) và ô <b>tag</b> kết hợp được với nhau. Ô tag chỉ hiện khi dự án có kịch bản gắn tag.</li>
+  <li><b>Lưu bộ lọc này</b>: đặt tên cho tổ hợp đang chọn (vd "Smoke lỗi UAT") để dùng lại bằng ô <b>Bộ lọc đã lưu</b>; <b>Xoá bộ lọc</b> chỉ xoá bộ lọc, không đụng tới kịch bản. Bộ lọc chỉ lưu <b>điều kiện</b> (từ khóa, phân hệ, tag, kết quả), không lưu danh sách file, nên luôn áp lên dữ liệu mới nhất. Bộ lọc lưu <b>trên trình duyệt này</b>, riêng cho từng tài khoản và từng dự án (đổi máy hoặc trình duyệt thì không có).</li>
+</ul>
+<figure><img src="huong-dan/img/06-chay-test.png" alt="Nút chạy test" loading="lazy"><figcaption>Dải dưới bảng: số file đã chọn, môi trường sẽ chạy, nút chạy các file đã chọn và chạy theo tag.</figcaption></figure>
+<h3>Chạy</h3>
 <ol>
-  <li>Kiểm tra <b>Dự án</b> và <b>Môi trường</b> ở thanh bên trái.</li>
-  <li>Tick các file cần chạy (tick ô tên phân hệ để chọn cả nhóm; bấm tên nhóm để thu gọn). Mặc định tất cả đã tick.</li>
+  <li>Kiểm tra <b>Dự án</b> và <b>Môi trường</b> ở thanh trên cùng.</li>
+  <li>Tick các file cần chạy (tick ô tên phân hệ để chọn cả nhóm; bấm tên nhóm để thu gọn). Mặc định tất cả đã tick. Ô tick đầu bảng chỉ chọn các file <b>đang hiện sau khi lọc</b>; dải dưới bảng cho biết còn bao nhiêu file đang bị lọc ẩn <b>vẫn được chạy</b> nếu đã tick.</li>
   <li>Bấm <b>▶ Chạy các file đã chọn</b>. Hoặc chọn một tag rồi bấm <b>▶ Chạy theo tag</b> để chạy mọi kịch bản có tag đó (vd <code>smoke</code>).</li>
-  <li>Trang tự cập nhật khi đang chạy. <b>Mỗi lần chỉ chạy 1 lượt</b> (dùng chung 1 tài khoản Odoo); trong lúc chạy không upload hoặc sửa kịch bản được, đợi xong rồi làm tiếp.</li>
+  <li>Trang tự cập nhật khi đang chạy; xem tiến trình ở <b>Kết quả chạy</b>. <b>Mỗi lần chỉ chạy 1 lượt</b> (dùng chung 1 tài khoản Odoo); trong lúc chạy không upload hoặc sửa kịch bản được, đợi xong rồi làm tiếp.</li>
 </ol>
 <p>Bấm <b>Xóa</b> cạnh file để xóa kịch bản (hỏi xác nhận trước khi xóa).</p>
 
 <h2 id="ket-qua">7. Đọc kết quả</h2>
-<p>Trang <b>Kết quả chạy</b> (menu bên trái) liệt kê các lần chạy: thời gian, môi trường, ✔ <b>Đạt</b> hoặc ✘ <b>Lỗi</b> kèm số kịch bản đạt/lỗi.</p>
-<figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b>Chi tiết N kịch bản</b>: kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt và ảnh màn hình lúc lỗi.</figcaption></figure>
+<p>Trang <b>Kết quả chạy</b> (menu bên trái) liệt kê các lần chạy của môi trường đang chọn: thời gian, môi trường, nguồn (↻ chạy lại lỗi, ⏰ chạy theo lịch, tag), ✔ <b>Đạt</b> hoặc ✘ <b>Lỗi</b> kèm số kịch bản đạt/lỗi.</p>
+<figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b>Chi tiết N kịch bản</b>: kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt và ảnh màn hình lúc lỗi (ảnh minh họa, không phải Odoo thật).</figcaption></figure>
 <ul>
   <li><b>Bước lỗi</b>: dòng trong kịch bản mà test dừng lại.</li>
   <li><b>Ảnh màn hình</b>: bấm vào ảnh để phóng to. Đây là thứ Odoo đang hiển thị lúc lỗi, xem trước để biết nút hoặc ô có mặt không.</li>
   <li><b>Thông báo gốc (cho người kỹ thuật)</b>: gửi kèm cho dev khi cần báo lỗi.</li>
-  <li><b>Xem báo cáo</b>: báo cáo chi tiết từng bước, có video và từng thao tác. <b>log</b>: nhật ký chạy. <b>Excel</b>: tải kết quả lần chạy này.</li>
+  <li><b>Xem báo cáo</b>: báo cáo chi tiết từng bước, có video và từng thao tác. <b>Log</b>: nhật ký chạy. <b>Excel</b>: tải kết quả lần chạy này.</li>
+</ul>
+<h3 id="so-sanh">So sánh hai lần chạy và chạy lại lỗi</h3>
+<figure><img src="huong-dan/img/19-so-sanh.png" alt="So sánh hai lần chạy" loading="lazy"><figcaption>So sánh hai lần chạy: lỗi mới, đã hết lỗi, còn lỗi, không đổi và chưa đủ dữ liệu.</figcaption></figure>
+<ul>
+  <li><b>So sánh</b>: tích chọn đúng 2 lần chạy <b>đã chạy xong, cùng môi trường</b> ở cột đầu, bấm <b>So sánh 2 lần đã chọn</b>. Lần chạy cũ hơn được lấy làm mốc: đạt → lỗi là <b>lỗi mới</b>, lỗi → đạt là <b>đã hết lỗi</b>, lỗi ở cả hai là <b>còn lỗi</b>. Kịch bản chỉ có ở một lần hoặc bị bỏ qua là <b>chưa đủ dữ liệu</b>, không tự coi là đã hết lỗi.</li>
+  <li><b>Chạy lại lỗi</b>: nút ở lần chạy có kịch bản lỗi. Hệ thống hỏi xác nhận rồi chạy lại các <b>file</b> có kịch bản lỗi (không phải chỉ riêng kịch bản lỗi), trên <b>cùng môi trường</b> và bằng <b>nội dung kịch bản hiện tại</b>. File đã bị xóa thì bị bỏ qua và được báo số lượng. Kết quả là một lần chạy mới có nhãn ↻ chạy lại lỗi; lần chạy gốc và ảnh lỗi của nó giữ nguyên. Đang có lần chạy khác thì nút bị khóa.</li>
 </ul>
 <h3>Cột "10 lần chạy gần nhất"</h3>
 <figure><img src="huong-dan/img/08-lich-su-kich-ban.png" alt="Lịch sử từng kịch bản" loading="lazy"><figcaption>Bấm <b>▸ N kịch bản</b> dưới tên file để xem lịch sử của từng kịch bản.</figcaption></figure>
@@ -209,19 +227,21 @@ Tính năng: Bán hàng
   <li><b>⚠ chập chờn</b> = lúc đạt lúc lỗi mà không ai sửa gì: thường do Odoo chậm hoặc kịch bản chưa chắc chắn. Báo dev xem trước khi ghi nhận là lỗi của Odoo.</li>
 </ul>
 
-<h2 id="dashboard">8. Dashboard và xuất Excel</h2>
-<figure><img src="huong-dan/img/10-dashboard.png" alt="Dashboard" loading="lazy"><figcaption>Dashboard tổng quan.</figcaption></figure>
+<h2 id="dashboard">8. Tổng quan và xuất Excel</h2>
+<figure><img src="huong-dan/img/10-dashboard.png" alt="Trang Tổng quan" loading="lazy"><figcaption>Trang <b>Tổng quan</b>: mục <b>Cần xử lý</b> ở trên cùng, số liệu bên dưới.</figcaption></figure>
 <ul>
-  <li><b>Dashboard</b>: tỷ lệ đạt, số lần chạy, số kịch bản đang lỗi (kèm bước lỗi), kịch bản chập chờn, kết quả theo ngày và theo phân hệ Odoo, các lần chạy gần đây. Lọc theo <b>môi trường</b> và <b>7 / 30 / 90 ngày</b>.</li>
+  <li><b>Cần xử lý</b> (theo khoảng thời gian và môi trường đang chọn, lỗi xếp trước): kịch bản <b>✘ Lỗi mới</b> (lần chạy trước đạt), <b>✘ Lỗi lặp lại · N lần liên tiếp</b> (lần trước cũng lỗi) và <b>⚠ Chập chờn</b>. Kịch bản mới có 1 lần chạy trong khoảng này thì hiện <b>✘ Đang lỗi</b> kèm ghi chú "chưa đủ lịch sử": hệ thống không đoán là lỗi mới. Bấm <b>Kiểm tra lỗi</b> để mở đúng lần chạy và ảnh màn hình.</li>
+  <li><b>⏰ Lịch thất bại</b>: lịch chạy tự động có lần gần nhất không chạy được hoặc có lỗi (kèm lý do). Admin có nút <b>Mở cấu hình lịch</b>; tài khoản User thấy "Liên hệ admin để kiểm tra lịch".</li>
+  <li>Số liệu: tỷ lệ đạt, số lần chạy, số kịch bản đang lỗi (kèm bao nhiêu mới/lặp lại), kịch bản chập chờn, kết quả theo ngày và theo phân hệ Odoo, các lần chạy gần đây. Lọc theo <b>môi trường</b> và <b>7 / 30 / 90 ngày</b>.</li>
   <li><b>Xuất Excel</b>: ở trang Kết quả chạy, chọn <i>từ ngày – đến ngày</i> rồi bấm <b>⬇ Xuất Excel</b>; hoặc bấm <b>Excel</b> cạnh một lần chạy. File có 2 sheet: <i>Các lần chạy</i> và <i>Kịch bản</i> (mỗi dòng 1 kịch bản: kết quả, bước lỗi, lý do lỗi) để gửi báo cáo cho quản lý.</li>
 </ul>
 
 <h2 id="loi">9. Gặp lỗi thì làm gì</h2>
 <p>Quy trình gợi ý khi một kịch bản báo lỗi:</p>
 <ol>
-  <li>Mở <b>Chi tiết</b> của lần chạy, đọc <b>bước lỗi</b> và <b>ảnh màn hình</b>.</li>
+  <li>Mở <b>Chi tiết</b> của lần chạy (hoặc <b>Kiểm tra lỗi</b> ở trang Tổng quan), đọc <b>bước lỗi</b> và <b>ảnh màn hình</b>.</li>
   <li>Nếu nút hoặc ô không có trên ảnh: kiểm tra chữ trong kịch bản có đúng hoa/thường và đúng ngôn ngữ của Odoo không, và tài khoản test có quyền vào app đó không.</li>
-  <li>Chạy lại một lần. Đạt ở lần sau (chấm vàng) thường là Odoo chậm, ghi nhận là chập chờn.</li>
+  <li>Bấm <b>Chạy lại lỗi</b> một lần (có thể so sánh với lần trước bằng <a href="#so-sanh">So sánh</a>). Đạt ở lần sau (chấm vàng) thường là Odoo chậm, ghi nhận là chập chờn.</li>
   <li>Vẫn lỗi và kịch bản đúng: có thể là lỗi thật của Odoo. Báo dev kèm ảnh màn hình và <b>Thông báo gốc</b>.</li>
 </ol>
 <table class="kw">
@@ -238,13 +258,13 @@ Tính năng: Bán hàng
   </tbody>
 </table>
 
-<h2 id="admin">10. Dành cho admin: cấu hình dự án</h2>
-<p>Chỉ tài khoản admin thấy mục <b>Cấu hình</b>. Trang này sửa cho <b>dự án đang chọn</b> ở thanh bên trái, gồm 4 tab.</p>
+<h2 id="admin">10. Dành cho admin: cấu hình dự án và tài khoản</h2>
+<p>Mục <b>Cấu hình</b> do <b>Admin hệ thống</b> và <b>Admin dự án</b> thấy (tài khoản User không thấy). Trang này sửa cho <b>dự án đang chọn</b> ở thanh trên cùng, gồm 6 tab: <b>Dự án</b>, <b>Môi trường</b>, <b>Quyền truy cập</b> (chỉ Admin hệ thống), <b>AI kiểm tra</b>, <b>Lịch chạy</b>, <b>Thông báo</b>. Đang sửa dở mà chuyển tab hoặc chuyển dự án thì trang hỏi trước, không mất nội dung. Việc tạo, đổi mật khẩu và xóa tài khoản nằm ở trang <b>Tài khoản hệ thống</b> (mục riêng ở thanh bên trái, chỉ Admin hệ thống thấy).</p>
 
 <h3>Tab "Dự án"</h3>
 <figure><img src="huong-dan/img/11-cau-hinh-du-an.png" alt="Tab Dự án" loading="lazy"></figure>
 <ul>
-  <li><b>+ Tạo dự án mới</b>: nhập tên (vd tên khách hàng). Dự án mới chưa có môi trường nào, thêm ở tab Môi trường.</li>
+  <li><b>+ Tạo dự án</b> (nút ở thanh trên cùng): nhập tên (vd tên khách hàng). Dự án mới chưa có môi trường nào, thêm ở tab Môi trường.</li>
   <li><b>Lưu tên dự án</b>: đổi tên hiển thị.</li>
   <li><b>Xóa dự án này</b>: xóa toàn bộ kịch bản, lịch sử, báo cáo và môi trường của dự án. <b>Không khôi phục được.</b> Không xóa được dự án cuối cùng hoặc khi đang có lần chạy.</li>
 </ul>
@@ -262,13 +282,11 @@ Tính năng: Bán hàng
 <h4>Nhiều vai trò trên một môi trường</h4>
 <p>Mở mục <b>Vai trò Odoo khác</b> trong form môi trường, bấm <b>+ Thêm vai trò</b> và nhập <b>tên vai trò</b> (vd Kế toán), <b>tài khoản Odoo</b>, <b>mật khẩu</b> (mã hóa như mật khẩu chính; để trống khi sửa = giữ nguyên). Tài khoản chính ở trên là vai trò <b>Mặc định</b> (không đặt trùng tên này). Bấm <b>Kiểm tra kết nối</b> để thử đăng nhập từng vai trò. Cách QC dùng xem <a href="#vai-tro">phần 4</a>. Mỗi vai trò nên là một user Odoo riêng có đúng nhóm quyền cần test.</p>
 
-<h3>Tab "Tài khoản QC"</h3>
-<figure><img src="huong-dan/img/14-tai-khoan-qc.png" alt="Tab Tài khoản QC" loading="lazy"></figure>
+<h3>Tab "Quyền truy cập"</h3>
+<figure><img src="huong-dan/img/14-quyen-truy-cap.png" alt="Tab Quyền truy cập" loading="lazy"></figure>
 <ul>
-  <li>Điền <b>Tên đăng nhập</b> và <b>Mật khẩu</b> (tối thiểu 8 ký tự), bấm <b>Lưu tài khoản</b>. Nhập tên đã có để đổi mật khẩu.</li>
-  <li>Tick <b>Được vào dự án này</b> để cho tài khoản vào dự án; bỏ tick để thu quyền (lưu ngay). QC chỉ thấy dự án được giao.</li>
-  <li>Ô <b>Vai trò</b> (đổi sau bằng ô chọn ở cuối dòng tài khoản: lên Admin dự án thì vẫn giữ các dự án chung đã giao; về User thì dự án riêng thành dự án chung và vẫn giao cho họ): <b>User</b> chỉ chọn dự án, môi trường được giao và chạy kịch bản. <b>Admin dự án</b> dành cho người ngoài công ty tham gia pilot: có sẵn 1 dự án trống, tự vào <b>Cấu hình</b> để nhập thông tin Odoo, tạo thêm dự án, môi trường, lịch chạy, AI. Tick <b>Được vào dự án này</b> để giao thêm dự án chung cho họ: họ cấu hình được môi trường, lịch chạy, AI của dự án đó nhưng không xoá được dự án và không tạo được tài khoản. Admin hệ thống thấy và sửa được mọi dự án (có nhãn <i>riêng của &lt;tên&gt;</i> ở ô chọn dự án) nhưng không bao giờ xem được mật khẩu và API key đã lưu; người dùng khác không thấy dự án riêng này. Xoá tài khoản sẽ xoá luôn các dự án riêng của họ.</li>
-  <li><b>Xoá</b> tài khoản khi người đó nghỉ. Tài khoản chung trong tệp cấu hình server (<code>.env</code>) không xóa được ở đây.</li>
+  <li>Tick <b>Được vào dự án này</b> để cho tài khoản vào dự án; bỏ tick để thu quyền (lưu ngay). Tài khoản User chỉ thấy dự án được giao.</li>
+  <li>Thêm tài khoản, đổi vai trò, đổi mật khẩu và xóa tài khoản làm ở trang <b>Tài khoản hệ thống</b> (xem bên dưới).</li>
 </ul>
 
 <h3>Tab "AI kiểm tra"</h3>
@@ -279,6 +297,31 @@ Tính năng: Bán hàng
   <li>Bấm <b>Kiểm tra kết nối AI</b> (lấy danh sách model để chọn), rồi <b>Lưu cấu hình AI</b>. Để trống tất cả thì dùng mặc định của server; không có key thì nút AI tự ẩn.</li>
 </ol>
 
-<div class="tip">Thứ tự thiết lập một dự án mới: <b>Tạo dự án</b> → <b>Thêm môi trường</b> (Kiểm tra kết nối) → điền <b>Dữ liệu cho bộ test mẫu</b> → tạo <b>Tài khoản QC</b> và giao dự án → (tùy chọn) bật <b>AI</b>. Sau đó QC vào <a href="#bo-mau">Bộ test mẫu</a> và chạy.</div>
+<h3>Tab "Lịch chạy"</h3>
+<figure><img src="huong-dan/img/17-lich-chay.png" alt="Tab Lịch chạy" loading="lazy"><figcaption>Mỗi lịch là một thẻ: môi trường, tag, giờ, ngày, cách gửi tin và kết quả lần gần nhất.</figcaption></figure>
+<ol>
+  <li>Bấm <b>+ Thêm lịch</b> (cần có ít nhất một môi trường), đặt <b>Tên lịch</b>, chọn <b>Môi trường</b> và <b>Chạy</b> (tất cả kịch bản hoặc chỉ một tag, vd <code>@smoke</code>).</li>
+  <li>Chọn <b>Giờ chạy</b> (giờ Việt Nam) và các <b>ngày trong tuần</b> (ít nhất một ngày). Tick <b>Chỉ gửi tin khi có lỗi</b> nếu không cần báo khi đạt; bỏ tick <b>Đang bật</b> để tạm dừng lịch mà không xóa.</li>
+  <li>Đến giờ hệ thống tự chạy; mỗi lịch chỉ chạy một lần mỗi ngày. Nếu đang có lần chạy khác thì đợi chạy xong, quá <b>3 giờ</b> sau giờ hẹn thì bỏ lần đó và báo lý do. Lần chạy theo lịch hiện ở <b>Kết quả chạy</b> với nhãn ⏰ tên lịch.</li>
+  <li>Thẻ lịch ghi <b>Lần gần nhất</b>. Lịch thất bại (không đăng nhập được Odoo, không có kịch bản nào gắn tag, hoặc có kịch bản lỗi) cũng hiện ở mục <b>Cần xử lý</b> của trang Tổng quan. Xóa lịch không xóa lịch sử đã chạy; xóa một môi trường thì xóa luôn các lịch chạy trên môi trường đó.</li>
+</ol>
+
+<h3>Tab "Thông báo"</h3>
+<figure><img src="huong-dan/img/18-thong-bao.png" alt="Tab Thông báo" loading="lazy"></figure>
+<ol>
+  <li>Nơi nhận dùng chung cho mọi lịch của dự án. Mở kênh muốn dùng: <b>Telegram</b>, <b>Zalo</b>, <b>Microsoft Teams</b> (Workflows) hoặc <b>Webhook khác</b> (Slack, Discord, hệ thống riêng). Có thể bật nhiều kênh cùng lúc; mỗi kênh có hướng dẫn lấy token hoặc địa chỉ ngay trong thẻ.</li>
+  <li>Bấm <b>Lưu nơi nhận</b> <b>trước</b>, rồi bấm <b>Gửi thử</b> để nhận một tin kiểm tra. Điền dở một kênh (thiếu ô) thì không lưu được; tick xóa cấu hình để bỏ một kênh. Token và địa chỉ webhook được mã hóa, không hiện lại.</li>
+  <li>Tin kết quả có số kịch bản đạt/lỗi, các kịch bản lỗi và đường dẫn tới báo cáo.</li>
+</ol>
+
+<h3 id="admin-tk">Trang "Tài khoản hệ thống" (Admin hệ thống)</h3>
+<figure><img src="huong-dan/img/16-tai-khoan-he-thong.png" alt="Trang Tài khoản hệ thống" loading="lazy"></figure>
+<ul>
+  <li>Điền <b>Tên đăng nhập</b> và <b>Mật khẩu</b> (tối thiểu 8 ký tự), chọn <b>Vai trò tài khoản mới</b>, bấm <b>Lưu tài khoản</b>. Nhập tên đã có để đổi mật khẩu (hoặc bấm <b>Đổi mật khẩu</b> trên dòng tài khoản). Sau đó vào <b>Cấu hình → Quyền truy cập</b> để giao dự án.</li>
+  <li><b>Vai trò</b> (đổi sau bằng ô chọn trên dòng tài khoản: lên Admin dự án thì vẫn giữ các dự án chung đã giao; về User thì dự án riêng thành dự án chung và vẫn giao cho họ): <b>User</b> chỉ chọn dự án, môi trường được giao và chạy kịch bản. <b>Admin dự án</b> dành cho người ngoài công ty tham gia pilot: có sẵn 1 dự án trống, tự vào <b>Cấu hình</b> để nhập thông tin Odoo, tạo thêm dự án, môi trường, lịch chạy, AI. Giao thêm dự án chung cho họ ở <b>Quyền truy cập</b>: họ cấu hình được môi trường, lịch chạy, AI của dự án đó nhưng không xóa được dự án và không tạo được tài khoản. <b>Admin hệ thống</b> thấy và sửa được mọi dự án (có nhãn <i>riêng của &lt;tên&gt;</i> ở ô chọn dự án) nhưng không bao giờ xem được mật khẩu và API key đã lưu; người dùng khác không thấy dự án riêng này.</li>
+  <li><b>Xóa</b> tài khoản khi người đó nghỉ (hỏi xác nhận; xóa Admin dự án sẽ xóa luôn các dự án riêng của họ). Tài khoản chung trong tệp cấu hình server (<code>.env</code>) không xóa hay đổi mật khẩu được ở đây.</li>
+</ul>
+
+<div class="tip">Thứ tự thiết lập một dự án mới: <b>Tạo dự án</b> → <b>Thêm môi trường</b> (Kiểm tra kết nối) → điền <b>Dữ liệu cho bộ test mẫu</b> → tạo tài khoản ở <b>Tài khoản hệ thống</b> và giao dự án ở <b>Quyền truy cập</b> → (tùy chọn) bật <b>AI</b>, đặt <b>Lịch chạy</b> và <b>Thông báo</b>. Sau đó QC vào <a href="#bo-mau">Bộ test mẫu</a> và chạy.</div>
 </body>
 </html>
