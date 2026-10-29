@@ -9,13 +9,19 @@ export const forEnv = (runs, envId) => (envId ? runs.filter((m) => m.envId === e
 
 const passedLike = (s) => s === 'passed' || s === 'flaky'; // flaky = đạt ở lần chạy lại
 
+/** ID ổn định của kịch bản (tag @id:… trên dòng Kịch bản; tags trong kết quả đã bỏ @), không có thì undefined */
+export const caseId = (t) => t.tags?.findLast((x) => x.startsWith('id:'))?.slice(3) || undefined;
+/** Khóa ghép kịch bản giữa các lần chạy: theo ID nếu có (đổi tên/chuyển file vẫn giữ liên kết), không thì theo file + tên */
+const caseKey = (t) => (caseId(t) ? JSON.stringify([caseId(t)]) : JSON.stringify([t.file, t.title]));
+
 /**
- * So sánh 2 lần chạy hoàn tất (a cũ hơn b) theo (file, tên kịch bản):
+ * So sánh 2 lần chạy hoàn tất (a cũ hơn b) theo ID kịch bản, hoặc (file, tên kịch bản) nếu chưa gắn @id:
+ * shortcut: lần chạy đầu tiên sau khi mới gắn @id chưa ghép được với lần chạy trước đó (khóa khác), hết sau 1 lần chạy.
  * đạt→lỗi = mới, lỗi→đạt = đã hết, lỗi→lỗi = còn lỗi, đạt→đạt = không đổi.
  * Thiếu ở 1 bên hoặc bị bỏ qua thì chưa đủ dữ liệu: không tự coi là đã hết lỗi.
  */
 export function compareRuns(a, b) {
-  const index = (m) => new Map((m.tests || []).map((t) => [`${t.file}\0${t.title}`, t]));
+  const index = (m) => new Map((m.tests || []).map((t) => [caseKey(t), t]));
   const ia = index(a), ib = index(b);
   const out = { new: [], fixed: [], still: [], same: 0, unknown: [] };
   for (const key of new Set([...ia.keys(), ...ib.keys()])) {
@@ -31,11 +37,13 @@ export function compareRuns(a, b) {
   return out;
 }
 
-/** File cần chạy lại từ 1 lần chạy: các file có kịch bản lỗi và còn tồn tại; `gone` = số file đã bị xoá nên bị loại */
+/** Kịch bản cần chạy lại từ 1 lần chạy: các file có kịch bản lỗi và còn tồn tại, tên các kịch bản lỗi trong đó (`titles`, `cases` = số kịch bản); `gone` = số file đã bị xoá nên bị loại */
 export function retryFiles(m, exists) {
-  const failed = [...new Set((m.tests || []).filter((t) => t.status === 'failed').map((t) => t.file))];
+  const bad = (m.tests || []).filter((t) => t.status === 'failed');
+  const failed = [...new Set(bad.map((t) => t.file))];
   const files = failed.filter(exists);
-  return { files, gone: failed.length - files.length };
+  const kept = bad.filter((t) => files.includes(t.file));
+  return { files, gone: failed.length - files.length, titles: [...new Set(kept.map((t) => t.title))], cases: kept.length };
 }
 
 /** Chập chờn: có lần chỉ đạt ở lần chạy lại, hoặc đổi qua lại đạt ↔ lỗi từ 2 lần trở lên (lỗi rồi sửa xong thì không tính) */
@@ -96,7 +104,7 @@ export function dashboard(runs, appOf) {
     return { trend: h.length < 2 ? 'unknown' : h.at(-2).status === 'failed' ? 'repeat' : 'new', streak };
   };
   const rank = { new: 0, unknown: 1, repeat: 2 };
-  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, envId, at }) => ({ file, title, step, error, runId, envId, at, ...trend({ file, title, envId }) }))
+  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, tags, step, error, runId, envId, at }) => ({ file, title, tags, step, error, runId, envId, at, ...trend({ file, title, envId }) }))
     .sort((x, y) => rank[x.trend] - rank[y.trend]); // sort ổn định: cùng loại giữ thứ tự mới nhất trước
   const failingByApp = latest.filter((t) => t.status === 'failed').reduce((o, t) => ({ ...o, [t.app]: (o[t.app] || 0) + 1 }), {});
   return {
@@ -117,9 +125,9 @@ export function failedSchedules(schedules = [], envs = [], envId, from) {
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** Tra link ticket (project.tickets) theo môi trường + file + tên kịch bản; không có thì undefined */
+/** Tra link ticket (project.tickets) theo môi trường + kịch bản `t` ({ file, title, tags }): theo ID kịch bản nếu có, rồi theo file + tên (ticket gắn trước khi có @id); không có thì undefined */
 export function ticketIndex(tickets = []) {
-  const key = (envId, file, title) => JSON.stringify([envId, file, title]);
-  const map = new Map(tickets.map((t) => [key(t.envId, t.file, t.title), t.url]));
-  return (envId, file, title) => map.get(key(envId, file, title));
+  const key = (...a) => JSON.stringify(a);
+  const map = new Map(tickets.map((t) => [t.caseId ? key(t.envId, t.caseId) : key(t.envId, t.file, t.title), t.url]));
+  return (envId, t) => (caseId(t) && map.get(key(envId, caseId(t)))) || map.get(key(envId, t.file, t.title));
 }

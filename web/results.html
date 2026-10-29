@@ -104,9 +104,10 @@ function ask({ title, text, ok }) {
   return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); $('#dlgNo').onclick = () => d.close('no'); });
 }
 let extra = null; // lần chạy được mở bằng ?run= nhưng cũ hơn 50 lần gần nhất: tải riêng
-let tickets = new Map(); // link ticket theo môi trường + file + tên kịch bản (lấy từ api/state)
-const tkKey = (envId, file, title) => JSON.stringify([envId, file, title]);
-const tkOf = (m, t) => tickets.get(tkKey(m.envId, t.file, t.title));
+let tickets = new Map(); // link ticket theo môi trường + ID kịch bản (tag @id:…) hoặc file + tên kịch bản (lấy từ api/state); cùng cách tra với ticketIndex ở stats.mjs
+const tkKey = (...a) => JSON.stringify(a);
+const idOf = (t) => t.tags?.findLast((x) => x.startsWith('id:'))?.slice(3) || undefined;
+const tkOf = (m, t) => (idOf(t) && tickets.get(tkKey(m.envId, idOf(t)))) || tickets.get(tkKey(m.envId, t.file, t.title));
 const tkLabel = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').slice(0, 60); } catch { return u; } };
 
 function result(m) {
@@ -163,7 +164,7 @@ async function refresh() {
   $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
   running = st.running;
   project = st.project;
-  tickets = new Map((st.tickets || []).map((t) => [tkKey(t.envId, t.file, t.title), t.url]));
+  tickets = new Map((st.tickets || []).map((t) => [t.caseId ? tkKey(t.envId, t.caseId) : tkKey(t.envId, t.file, t.title), t.url]));
   window.lastRuns = st.runs;
   list = extra ? [extra, ...st.runs] : st.runs;
   for (const id of [...picked]) if (!list.some((m) => m.id === id && m.status !== 'running')) picked.delete(id);
@@ -175,7 +176,7 @@ function render() {
   $('#runs').innerHTML = list.map((m) => `<tr id="r-${m.id}" class="${m.status === 'failed' ? 'failed' : ''}">
     <td class="pick">${m.status === 'running' ? '' : `<input type="checkbox" data-pick="${m.id}" aria-label="Chọn lần chạy ${esc(time(m.startedAt))} để so sánh" ${picked.has(m.id) ? 'checked' : ''}>`}</td>
     <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td>
-    <td>${m.retryOf ? `<span class="tag" title="Chạy lại các file lỗi của lần chạy ${esc(m.retryOf)}">↻ chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${toggle(m)}</td>
+    <td>${m.retryOf ? `<span class="tag" title="Chạy lại các kịch bản lỗi của lần chạy ${esc(m.retryOf)}">↻ chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${toggle(m)}</td>
     <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a><button type="button" class="alt" data-stop="${m.id}">Dừng lần chạy</button>`
       : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a> <button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>${m.tests?.some((t) => t.status === 'failed') ? `<button type="button" class="alt" data-retry="${m.id}" ${running ? 'disabled title="Đang có lần chạy khác"' : ''}>Chạy lại lỗi</button>` : ''}`}</td></tr>${details(m)}`).join('')
     || '<tr><td colspan="6" class="muted">Chưa chạy lần nào.</td></tr>';
@@ -211,8 +212,8 @@ $('#runs').addEventListener('click', async (e) => {
   const id = e.target.dataset.retry;
   if (!id) return;
   const m = [extra, ...(window.lastRuns || [])].find((x) => x?.id === id);
-  const files = [...new Set(m.tests.filter((t) => t.status === 'failed').map((t) => t.file))];
-  if (!await ask({ title: `Chạy lại ${files.length} file lỗi?`, text: `Môi trường ${m.envName}, dùng phiên bản kịch bản hiện tại. Kết quả và báo cáo của lần chạy gốc giữ nguyên. Kịch bản đã bị xoá sẽ bị bỏ qua. Chạy theo file, nên cả file sẽ chạy lại kể cả kịch bản đã đạt.`, ok: 'Chạy lại' })) return;
+  const bad = m.tests.filter((t) => t.status === 'failed'), files = new Set(bad.map((t) => t.file));
+  if (!await ask({ title: `Chạy lại ${bad.length} kịch bản lỗi?`, text: `${bad.length} kịch bản lỗi trong ${files.size} file, môi trường ${m.envName}, dùng phiên bản kịch bản hiện tại. Kịch bản đã đạt không chạy lại. Kết quả và báo cáo của lần chạy gốc giữ nguyên. File đã bị xoá sẽ bị bỏ qua.`, ok: 'Chạy lại' })) return;
   if (retrying) return;
   retrying = true; e.target.disabled = true;
   const d = await api('api/run?retry=' + encodeURIComponent(id), { method: 'POST' });
@@ -220,7 +221,7 @@ $('#runs').addEventListener('click', async (e) => {
   // mất phản hồi: server có thể đã nhận và bắt đầu chạy, nên làm mới danh sách trước khi cho bấm lại
   if (d.net) { msg('Không nhận được phản hồi từ máy chủ. Lần chạy lại có thể đã bắt đầu, kiểm tra đầu danh sách trước khi bấm lại.'); return refresh(); }
   if (d.errors) { e.target.disabled = false; return msg(d.errors.join('\n')); }
-  msg(`Đã bắt đầu chạy lại ${d.files} file${d.gone ? `, bỏ qua ${d.gone} file đã bị xoá` : ''}. Kết quả hiện ở đầu danh sách.`, 'info');
+  msg(`Đã bắt đầu chạy lại ${d.cases} kịch bản lỗi trong ${d.files} file${d.gone ? `, bỏ qua ${d.gone} file đã bị xoá` : ''}. Kết quả hiện ở đầu danh sách.`, 'info');
   refresh();
 });
 
@@ -241,7 +242,7 @@ function tkOpen(m, t) {
 }
 async function tkPost(url) {
   const { m, t } = tk;
-  const d = await api('api/ticket', { method: 'POST', body: JSON.stringify({ envId: m.envId, file: t.file, title: t.title, url }) });
+  const d = await api('api/ticket', { method: 'POST', body: JSON.stringify({ envId: m.envId, file: t.file, title: t.title, caseId: idOf(t), url }) });
   if (d.errors?.length) return tkNote(d.errors.join('\n'), 'bad');
   $('#tkDlg').close();
   msg(url ? 'Đã lưu link ticket.' : 'Đã gỡ link ticket.', 'info');

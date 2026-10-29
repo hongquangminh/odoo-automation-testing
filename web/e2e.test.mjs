@@ -221,7 +221,7 @@ test('So sánh run và chạy lại lỗi: API kiểm tra đúng dự án, môi 
 
 test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi hỏi xác nhận', async () => {
   const page = await newPage();
-  await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"gone":0}' }));
+  await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"cases":1,"gone":0}' }));
   await page.goto(BASE + '/results');
   await page.waitForSelector('#runs input[data-pick]');
   assert.equal(await page.isDisabled('#compare'), true);
@@ -234,9 +234,9 @@ test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi
   assert.match(await page.innerText('#cmp'), /Đã hết lỗi 1/);
   await page.click('[data-retry="20261101-000002"]');
   await page.waitForSelector('#dlg[open]');
-  assert.match(await page.innerText('#dlgTitle'), /Chạy lại 1 file lỗi/);
+  assert.match(await page.innerText('#dlgTitle'), /Chạy lại 1 kịch bản lỗi/);
   await page.click('#dlgYes');
-  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 file'));
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 kịch bản lỗi trong 1 file'));
 });
 
 test('Kết quả chạy: mất mạng khi So sánh hoặc Chạy lại thì báo lỗi, không văng lỗi trang', async () => {
