@@ -4,7 +4,7 @@ Workflow `.github/workflows/deploy.yml`:
 
 | Khi nào | Làm gì |
 |---------|--------|
-| Mở / cập nhật PR | `typecheck` + `test:web`. Không deploy. |
+| Mở / cập nhật PR | `typecheck` + sinh kịch bản (`excel-to-feature` + `bddgen`, bắt feature/step lệch nhau) + `test:web`. Không deploy. |
 | Merge vào `main` (hoặc bấm **Run workflow**) | Test → build Docker image, đẩy lên `ghcr.io/minhhq-a1/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml`, `docker compose pull` + `up -d` → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
 
 VPS **không build**, chỉ kéo image. File `.env` và 3 volume dữ liệu (`testcases`, `features`, `runs` gồm cả `projects.json`) trên VPS **không bị đụng tới**.
@@ -23,6 +23,10 @@ sudo -u deploy bash -c 'mkdir -p ~/.ssh && ssh-keygen -t ed25519 -N "" -f ~/.ssh
   && cat ~/.ssh/gh_deploy.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
 sudo cat /home/deploy/.ssh/gh_deploy   # copy toàn bộ nội dung (private key) cho bước 2, rồi xoá file này
 
+# Host key của VPS, để GitHub Actions chỉ SSH vào đúng máy này (chạy ngay trên VPS cho chắc chắn đúng máy)
+ssh-keyscan -p 22 localhost 2>/dev/null | sed "s/^localhost/<VPS_HOST>/; s/^\[localhost\]/[<VPS_HOST>]/"
+# Thay <VPS_HOST> đúng như giá trị secret VPS_HOST (và -p nếu port SSH khác 22). Copy toàn bộ output cho bước 2.
+
 # Thư mục chạy app + file .env (xem .env.example)
 sudo -u deploy mkdir -p /home/deploy/qc-web
 sudo -u deploy nano /home/deploy/qc-web/.env
@@ -39,6 +43,7 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 | `VPS_HOST` | IP hoặc tên miền SSH của VPS |
 | `VPS_USER` | `deploy` |
 | `VPS_SSH_KEY` | Private key copy ở bước 1 (cả dòng `-----BEGIN…` và `-----END…`) |
+| `VPS_KNOWN_HOSTS` | Output `ssh-keyscan` ở bước 1. **Bắt buộc**: thiếu thì job deploy dừng, host key đổi (cài lại VPS) thì cập nhật lại secret này |
 | `VPS_PORT` | *(không bắt buộc)* port SSH nếu không phải 22 |
 | `DEPLOY_PATH` | *(không bắt buộc)* mặc định `qc-web` = `/home/deploy/qc-web` |
 
@@ -54,4 +59,5 @@ Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lầ
 
 - **Job deploy đỏ ở bước "Kiểm tra trang web"**: log container in ngay trong job. Sửa rồi merge tiếp, hoặc quay về bản cũ (bên dưới).
 - **Quay về bản cũ** trên VPS: `cd ~/qc-web && sed -i 's/:latest/:<mã-commit>/' docker-compose.yml && docker compose up -d` (lần deploy sau sẽ chép đè lại `latest`). Hoặc revert commit trên GitHub là tự deploy lại bản trước.
+- **Lỗi `Host key verification failed`**: VPS đổi host key (cài lại OS, đổi máy) hoặc `VPS_KNOWN_HOSTS` sai tên host/port. Lấy lại bằng `ssh-keyscan` ở bước 1. Nếu không tự đổi gì trên VPS thì **đừng cập nhật vội**: có thể có máy khác đang mạo danh.
 - **Không SSH được từ GitHub** (port 22 bị firewall chặn): mở port SSH cho Internet và chỉ cho đăng nhập bằng key, hoặc báo em chuyển sang SSH qua Cloudflare Tunnel (cần thêm Service Token của Cloudflare Access).
