@@ -9,6 +9,7 @@ const FIELDS = Object.values(CHANNELS).flatMap((c) => c.fields);
 export const DEFAULT_PROJECT = 'default';
 /** Lỗi do người dùng nhập sai: trả 400 kèm thông báo, không phải lỗi server */
 export class Invalid extends Error {}
+const MAX_TICKETS = 1000;
 const need = (ok, msg) => { if (!ok) throw new Invalid(msg); };
 
 /** Vai trò ghi sẵn cho tài khoản test chính của môi trường (tag @vai-tro-mac-dinh); vai trò thêm không được trùng tên này */
@@ -171,7 +172,25 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       e ? Object.assign(e, next) : p.envs.push(next);
       save();
     },
-    deleteEnv(pid, id) { const p = must(pid); p.envs = p.envs.filter((e) => e.id !== id); p.schedules = (p.schedules ?? []).filter((s) => s.envId !== id); save(); },
+    deleteEnv(pid, id) { const p = must(pid); p.envs = p.envs.filter((e) => e.id !== id); p.schedules = (p.schedules ?? []).filter((s) => s.envId !== id); p.tickets = (p.tickets ?? []).filter((t) => t.envId !== id); save(); },
+
+    /** Link ticket (http/https) gắn với 1 kịch bản trên 1 môi trường, dùng lại cho mọi lần chạy. Chỉ lưu link, không tạo hay gửi ticket sang tracker. `url` trống = gỡ link */
+    setTicket(pid, b) {
+      const p = must(pid);
+      need(p.envs.some((e) => e.id === b.envId), 'Môi trường này không còn trong dự án');
+      need(typeof b.file === 'string' && b.file && typeof b.title === 'string' && b.title, 'Thiếu kịch bản cần gắn ticket');
+      p.tickets = (p.tickets ?? []).filter((t) => !(t.envId === b.envId && t.file === b.file && t.title === b.title));
+      const url = trim(b.url);
+      if (url) {
+        let u;
+        try { u = new URL(url); } catch {}
+        need(u && ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password, 'Nhập link http hoặc https, không chứa tên đăng nhập hay mật khẩu');
+        need(u.href.length <= 500, 'Link dài quá 500 ký tự');
+        need(p.tickets.length < MAX_TICKETS, `Mỗi dự án gắn tối đa ${MAX_TICKETS} ticket, gỡ bớt ticket đã xong`);
+        p.tickets.push({ envId: b.envId, file: b.file, title: b.title, url: u.href });
+      }
+      save();
+    },
 
     /** Lịch chạy test tự động: chạy `tag` (trống = mọi kịch bản) trên môi trường `envId` lúc `time` (giờ VN) vào các thứ `days` (0 = Chủ nhật) */
     saveSchedule(pid, b) {

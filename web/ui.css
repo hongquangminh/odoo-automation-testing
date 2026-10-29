@@ -207,15 +207,15 @@ tr.failed > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
   #runs > tr:last-child { border-bottom: 0; }
   #runs > tr > td { display: block; padding: 0; border: 0; background: none; min-width: 0; text-align: left; }
   #runs > tr > td:only-child { grid-column: 1 / -1; }
-  /* lịch sử: [giờ chạy] [môi trường] / kết quả / file / nút */
-  #runs > tr { grid-template-columns: auto 1fr; align-items: center; }
-  #runs > tr > td:nth-child(1) { order: 1; font-weight: 600; }
-  #runs > tr > td:nth-child(1) br { display: none; }
-  #runs > tr > td:nth-child(2) { order: 2; }
-  #runs > tr > td:nth-child(4) { order: 3; grid-column: 1 / -1; }
-  #runs > tr > td:nth-child(3) { order: 4; grid-column: 1 / -1; font-size: 13px; color: var(--muted); word-break: break-word; }
-  #runs > tr > td:nth-child(5) { order: 5; grid-column: 1 / -1; text-align: left; margin-top: 6px; }
-  #runs > tr > td.acts > * { margin: 0 6px 0 0; padding: 8px 16px; }
+  /* lịch sử (6 cột: chọn, giờ, môi trường, file, kết quả, nút): [ô chọn] [giờ chạy] [môi trường] / kết quả / file / nút */
+  #runs > tr { grid-template-columns: 24px auto 1fr; align-items: center; }
+  #runs > tr > td:nth-child(2) { order: 2; font-weight: 600; }
+  #runs > tr > td:nth-child(2) br { display: none; }
+  #runs > tr > td:nth-child(3) { order: 3; }
+  #runs > tr > td:nth-child(5) { order: 4; grid-column: 1 / -1; margin-top: 6px; }
+  #runs > tr > td:nth-child(4) { order: 5; grid-column: 1 / -1; font-size: 13px; color: var(--muted); word-break: break-word; }
+  #runs > tr > td:nth-child(6) { order: 6; grid-column: 1 / -1; text-align: left; margin-top: 6px; white-space: normal; }
+  #runs > tr > td.acts > * { margin: 0 6px 6px 0; padding: 8px 16px; }
 }
 
 /* Trang đăng nhập: thẻ giữa màn hình */

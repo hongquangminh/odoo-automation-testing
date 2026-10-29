@@ -27,6 +27,8 @@ test('kết quả theo kịch bản, map Excel về file gốc, bỏ bước đ�
 });
 
 test('tag và phân hệ của kịch bản', () => {
-  assert.deepEqual(caseInfo('@smoke\nTính năng: A\n  @hoi-quy @smoke\n  Kịch bản: B\n    * mở menu "Sales > Orders"\n    * nhập "Email" là "a@b.vn"\n'), { tags: ['smoke', 'hoi-quy'], app: 'Sales' });
-  assert.deepEqual(caseInfo('Tính năng: A\n'), { tags: [], app: 'Khác' });
+  assert.deepEqual(caseInfo('@smoke\nTính năng: A\n  @hoi-quy @smoke\n  Kịch bản: B\n    * mở menu "Sales > Orders"\n    * nhập "Email" là "a@b.vn"\n'), { tags: ['smoke', 'hoi-quy'], app: 'Sales', suite: 'A' });
+  assert.deepEqual(caseInfo('Tính năng: A\n'), { tags: [], app: 'Khác', suite: 'A' });
+  assert.deepEqual(caseInfo('Feature:  Báo giá  \n'), { tags: [], app: 'Khác', suite: 'Báo giá' });
+  assert.equal(caseInfo('# language: vi\nKịch bản: B\n').suite, '');
 });

@@ -25,6 +25,23 @@
   dialog { border: 1px solid var(--line); border-radius: 8px; padding: 20px; max-width: 440px; }
   dialog::backdrop { background: rgba(0,0,0,.35); }
   dialog .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  #tkDlg { max-width: 560px; width: calc(100vw - 32px); box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }
+  #tkDlg .acts { flex-wrap: wrap; }
+  #tkDlg textarea { width: 100%; min-height: 170px; font: 12px/1.5 ui-monospace, monospace; box-sizing: border-box; }
+  #tkDlg input[type=url] { width: 100%; box-sizing: border-box; }
+  #tkDlg label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  #tkMsg { min-height: 1.4em; margin: 8px 0 0; font-size: 13px; }
+  .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 12px; align-items: start; }
+  .sc-grid .sc { margin: 6px 0; }
+  #runs tr.detail > td { padding-top: 0; background: #fafafa; text-align: left; color: inherit; }
+  #runs td { vertical-align: top; }
+  /* nút ở cột cuối xếp thành 2 hàng thay vì 1 hàng dài; cột Kết quả giữ bề ngang tối thiểu dù danh sách file dài */
+  @media (min-width: 641px) {
+    #runs td.acts { white-space: normal; min-width: 190px; width: 190px; }
+    #runs td.acts > * { margin: 0 0 6px 6px; }
+    #runs td:nth-child(5) { min-width: 180px; }
+  }
+  .tk { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -42,6 +59,14 @@
 <dialog id="dlg"><form method="dialog">
   <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
   <div class="acts"><button type="button" id="dlgNo" class="alt">Thôi</button><button type="submit" id="dlgYes" value="yes"></button></div>
+</form></dialog>
+<dialog id="tkDlg"><form method="dialog">
+  <h2 style="margin-top:0">Theo dõi lỗi</h2>
+  <p class="muted">Gắn link ticket đang xử lý lỗi này để người khác không báo trùng. Link dùng chung cho kịch bản này trên môi trường này, ở mọi lần chạy. Hệ thống chỉ lưu link, không tạo hay gửi ticket sang công cụ quản lý lỗi.</p>
+  <label for="tkUrl">Link ticket</label><input id="tkUrl" type="url" placeholder="https://… (http hoặc https)" autocomplete="off">
+  <label for="tkText">Tóm tắt để dán vào ticket</label><textarea id="tkText" readonly></textarea>
+  <p id="tkMsg" role="status"></p>
+  <div class="acts"><button type="button" id="tkCopy" class="alt">Sao chép tóm tắt</button><button type="button" id="tkDel" class="alt" hidden>Gỡ link</button><button type="button" id="tkNo" class="alt">Đóng</button><button type="button" id="tkSave">Lưu link</button></div>
 </form></dialog>
 <div class="panel" id="cmp" hidden></div>
 <div class="panel">
@@ -66,6 +91,7 @@ async function api(url, opts) {
 }
 const picked = new Set(); // lần chạy được tích để so sánh
 let running = null;
+let project = null;
 let retrying = false;
 function ask({ title, text, ok }) {
   $('#dlgTitle').textContent = title; $('#dlgText').textContent = text; $('#dlgYes').textContent = ok;
@@ -73,6 +99,10 @@ function ask({ title, text, ok }) {
   return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); $('#dlgNo').onclick = () => d.close('no'); });
 }
 let extra = null; // lần chạy được mở bằng ?run= nhưng cũ hơn 50 lần gần nhất: tải riêng
+let tickets = new Map(); // link ticket theo môi trường + file + tên kịch bản (lấy từ api/state)
+const tkKey = (envId, file, title) => JSON.stringify([envId, file, title]);
+const tkOf = (m, t) => tickets.get(tkKey(m.envId, t.file, t.title));
+const tkLabel = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').slice(0, 60); } catch { return u; } };
 
 function result(m) {
   if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
@@ -83,15 +113,21 @@ function result(m) {
 }
 
 const LABEL = { passed: '✔ Đạt', flaky: '✔ Đạt ở lần chạy lại', failed: '✘ Lỗi', skipped: '– Bỏ qua' };
-const opened = new Set(); // lần chạy đang mở chi tiết, giữ lại khi trang tự cập nhật
-function details(m) {
+const opened = new Set(want ? [want] : []); // lần chạy đang mở chi tiết, giữ lại khi trang tự cập nhật
+/** Nút mở/đóng chi tiết nằm trong ô Kết quả; nội dung chi tiết nằm ở dòng riêng chiếm cả bề ngang bảng nên cột Kết quả không bị bóp hẹp */
+function toggle(m) {
   if (!m.tests?.length) return '';
-  const sc = m.tests.map((t) => `<div class="sc ${t.status === 'failed' ? 'failed' : ''}">
+  return `<div><button type="button" class="link" data-open="${m.id}" aria-expanded="${opened.has(m.id)}">${opened.has(m.id) ? '▾' : '▸'} Chi tiết ${m.tests.length} kịch bản</button></div>`;
+}
+function details(m) {
+  if (!m.tests?.length || !opened.has(m.id)) return '';
+  const sc = m.tests.map((t, i) => `<div class="sc ${t.status === 'failed' ? 'failed' : ''}">
     <b class="${t.status === 'failed' ? 'bad' : 'ok'}">${LABEL[t.status]}</b> ${esc(t.title)} <span class="muted">${shown(t.file)}</span>
     ${t.status === 'failed' ? `<div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div><div class="bad">${esc(t.error)}</div>
       ${t.shot ? `<a href="runs/${m.id}/${t.shot}" target="_blank"><img src="runs/${m.id}/${t.shot}" alt="Màn hình lúc lỗi: ${esc(t.title)}" loading="lazy"></a>` : ''}
+      <div class="tk">${tkOf(m, t) ? `🎫 Ticket: <a href="${esc(tkOf(m, t))}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(tkOf(m, t)))}</a> ` : ''}<button type="button" class="link" data-tk="${m.id}" data-i="${i}">${tkOf(m, t) ? 'Sửa link / sao chép tóm tắt' : 'Gắn ticket / sao chép tóm tắt'}</button></div>
       <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
-  return `<details data-run="${m.id}" ${opened.has(m.id) || m.id === want ? 'open' : ''}><summary>Chi tiết ${m.tests.length} kịch bản</summary>${sc}</details>`;
+  return `<tr class="detail" data-detail="${m.id}"><td colspan="6"><div class="sc-grid" aria-label="Chi tiết ${m.tests.length} kịch bản của lần chạy ${esc(time(m.startedAt))}">${sc}</div></td></tr>`;
 }
 
 async function refresh() {
@@ -105,21 +141,32 @@ async function refresh() {
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
   running = st.running;
+  project = st.project;
+  tickets = new Map((st.tickets || []).map((t) => [tkKey(t.envId, t.file, t.title), t.url]));
   window.lastRuns = st.runs;
-  const list = extra ? [extra, ...st.runs] : st.runs;
+  list = extra ? [extra, ...st.runs] : st.runs;
   for (const id of [...picked]) if (!list.some((m) => m.id === id && m.status !== 'running')) picked.delete(id);
   syncPick();
+  render();
+}
+let list = [];
+function render() {
   $('#runs').innerHTML = list.map((m) => `<tr id="r-${m.id}" class="${m.status === 'failed' ? 'failed' : ''}">
     <td class="pick">${m.status === 'running' ? '' : `<input type="checkbox" data-pick="${m.id}" aria-label="Chọn lần chạy ${esc(time(m.startedAt))} để so sánh" ${picked.has(m.id) ? 'checked' : ''}>`}</td>
     <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td>
-    <td>${m.retryOf ? `<span class="tag" title="Chạy lại các file lỗi của lần chạy ${esc(m.retryOf)}">↻ chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${details(m)}</td>
+    <td>${m.retryOf ? `<span class="tag" title="Chạy lại các file lỗi của lần chạy ${esc(m.retryOf)}">↻ chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${toggle(m)}</td>
     <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
-      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a> <button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>${m.tests?.some((t) => t.status === 'failed') ? `<button type="button" class="alt" data-retry="${m.id}" ${running ? 'disabled title="Đang có lần chạy khác"' : ''}>Chạy lại lỗi</button>` : ''}`}</td></tr>`).join('')
+      : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a> <button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>${m.tests?.some((t) => t.status === 'failed') ? `<button type="button" class="alt" data-retry="${m.id}" ${running ? 'disabled title="Đang có lần chạy khác"' : ''}>Chạy lại lỗi</button>` : ''}`}</td></tr>${details(m)}`).join('')
     || '<tr><td colspan="6" class="muted">Chưa chạy lần nào.</td></tr>';
   if (want && !focused && document.getElementById('r-' + want)) { focused = true; document.getElementById('r-' + want).scrollIntoView({ block: 'center' }); }
 }
 
-$('#runs').addEventListener('toggle', (e) => { const id = e.target.dataset.run; if (id) e.target.open ? opened.add(id) : opened.delete(id); }, true);
+$('#runs').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-open]')?.dataset.open;
+  if (!id) return;
+  opened.has(id) ? opened.delete(id) : opened.add(id);
+  render();
+});
 const exportXlsx = async (url) => { const err = await qcDownload(url); msg(err || 'Đã tải file Excel.', err ? 'err' : 'info'); };
 const iso = (d, plusDay) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + plusDay); return x.toISOString(); }; // ngày theo giờ máy người dùng
 const day = (offset) => { const x = new Date(); x.setDate(x.getDate() + offset); return x.toLocaleDateString('sv-SE'); };
@@ -145,6 +192,47 @@ $('#runs').addEventListener('click', async (e) => {
   msg(`Đã bắt đầu chạy lại ${d.files} file${d.gone ? `, bỏ qua ${d.gone} file đã bị xoá` : ''}. Kết quả hiện ở đầu danh sách.`, 'info');
   refresh();
 });
+
+// Hộp "Theo dõi lỗi": link ticket (lưu trên server theo dự án + môi trường + kịch bản) và tóm tắt lỗi để dán vào ticket
+let tk = null; // { m, t }: kịch bản lỗi đang mở trong hộp
+const tkNote = (text, cls = '') => { $('#tkMsg').textContent = text; $('#tkMsg').className = cls; };
+function tkSummary(m, t, url) {
+  const abs = (rel) => new URL(rel, location.href).href;
+  return [`Lỗi kịch bản: ${t.title}`, `File: ${t.file}`, `Dự án: ${project?.name || ''}`, `Môi trường: ${m.envName || ''}`, `Lần chạy: ${time(m.startedAt)}`,
+    `Bước lỗi: ${t.step || '(không rõ)'}`, `Lỗi: ${t.error || ''}`, `Xem kết quả: ${abs('results?run=' + encodeURIComponent(m.id))}`,
+    t.shot ? `Màn hình lúc lỗi: ${abs(`runs/${m.id}/${t.shot}`)}` : '', `Ticket: ${url || 'chưa gắn'}`].filter(Boolean).join('\n');
+}
+function tkOpen(m, t) {
+  tk = { m, t };
+  const url = tkOf(m, t) || '';
+  $('#tkUrl').value = url; $('#tkText').value = tkSummary(m, t, url); $('#tkDel').hidden = !url; tkNote('');
+  $('#tkDlg').showModal(); $('#tkUrl').focus();
+}
+async function tkPost(url) {
+  const { m, t } = tk;
+  const d = await api('api/ticket', { method: 'POST', body: JSON.stringify({ envId: m.envId, file: t.file, title: t.title, url }) });
+  if (d.errors?.length) return tkNote(d.errors.join('\n'), 'bad');
+  $('#tkDlg').close();
+  msg(url ? 'Đã lưu link ticket.' : 'Đã gỡ link ticket.', 'info');
+  refresh();
+}
+$('#runs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tk]');
+  if (!b) return;
+  const m = [extra, ...(window.lastRuns || [])].find((x) => x?.id === b.dataset.tk);
+  const t = m?.tests?.[+b.dataset.i];
+  if (t) tkOpen(m, t);
+});
+$('#tkSave').onclick = () => { const u = $('#tkUrl').value.trim(); return u ? tkPost(u) : tkNote('Dán link ticket vào ô trên, hoặc bấm Gỡ link nếu muốn bỏ.', 'bad'); };
+$('#tkDel').onclick = () => tkPost('');
+$('#tkUrl').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#tkSave').click(); } }; // Enter trong ô link = Lưu, không để form tự đóng hộp
+$('#tkDlg form').onsubmit = (e) => e.preventDefault();
+$('#tkNo').onclick = () => $('#tkDlg').close();
+$('#tkUrl').oninput = () => { $('#tkText').value = tkSummary(tk.m, tk.t, $('#tkUrl').value.trim()); tkNote(''); };
+$('#tkCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('#tkText').value); tkNote('Đã sao chép tóm tắt.', 'ok'); }
+  catch { $('#tkText').focus(); $('#tkText').select(); tkNote('Trình duyệt chưa cho sao chép tự động. Nội dung đã được chọn sẵn, nhấn Ctrl+C (Mac: Cmd+C) để sao chép.', 'bad'); }
+};
 
 function syncPick() {
   $('#compare').disabled = picked.size !== 2;
