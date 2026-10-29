@@ -32,6 +32,16 @@
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 2px; background: var(--ok); }
   .dot.failed { background: var(--bad); } .dot.flaky { background: #e0a800; }
   details summary { cursor: pointer; color: var(--brand); font-size: 13px; }
+  /* điện thoại: các bảng dưới thanh tổng quan xếp từng dòng thành thẻ, không để lý do lỗi và nút Xem báo cáo / Chi tiết / Excel nằm ngoài khung nhìn */
+  @media (max-width: 640px) {
+    #out table { display: block; overflow: visible; }
+    #out table thead { display: none; }
+    #out table tbody { display: block; }
+    #out table tr { display: block; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+    #out table td { display: block; width: auto !important; padding: 2px 0; border: 0; white-space: normal; }
+    #out table td.acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; text-align: left; }
+    #out table td.acts > * { margin: 0; }
+  }
 </style>
 </head>
 <body>
@@ -57,6 +67,8 @@ const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').cla
 let envId = null, canConfig = false;
 const TREND = { new: '✘ Lỗi mới', repeat: '✘ Lỗi lặp lại', unknown: '✘ Đang lỗi' };
 const trendLabel = (t) => t.trend === 'repeat' ? `${TREND.repeat} · ${t.streak >= 10 ? '10+' : t.streak} lần liên tiếp` : TREND[t.trend];
+const tkLabel = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').slice(0, 60); } catch { return u; } };
+const ticketLine = (u) => (u ? `🎫 <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(u))}</a>` : '<span class="muted">Chưa có ticket</span>'); // link gắn ở trang Kết quả chạy, theo môi trường + kịch bản
 const trendNote = (t) => t.trend === 'new' ? 'Lần chạy trước đạt.' : t.trend === 'unknown' ? 'Chưa đủ lịch sử trong khoảng này để biết là lỗi mới hay lặp lại.' : '';
 
 async function load() {
@@ -75,7 +87,7 @@ async function load() {
       <div class="muted">${esc(t.envName)} · ${time(t.at)}<br>${t.note ? `<span class="bad">${esc(t.note)}</span>` : 'Lần chạy theo lịch có kịch bản lỗi.'}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${t.runId ? `<a class="btn alt" href="results?run=${esc(t.runId)}">Xem lần chạy →</a>` : ''}${canConfig ? '<a class="btn alt" href="settings#schedule">Mở cấu hình lịch →</a>' : '<span class="muted">Liên hệ admin để kiểm tra lịch</span>'}</div></div>`
       : `<div class="todo-row"><div><span class="status ${t.kind === 'failed' ? 'bad' : 'wait'}">${t.kind === 'failed' ? trendLabel(t) : '⚠ Chập chờn'}</span> <b>${esc(t.title)}</b>
-      <div class="muted">${shown(t.file)}${t.kind === 'failed' ? ` · ${time(t.at)}<br><span class="bad">${esc(t.error)}</span> · Bước: ${esc(t.step || '(không rõ)')}${trendNote(t) ? `<br>${trendNote(t)}` : ''}` : ' · lúc đạt lúc lỗi trong 10 lần chạy gần nhất'}</div></div>
+      <div class="muted">${shown(t.file)}${t.kind === 'failed' ? ` · ${time(t.at)}<br><span class="bad">${esc(t.error)}</span> · Bước: ${esc(t.step || '(không rõ)')}${trendNote(t) ? `<br>${trendNote(t)}` : ''}<br>${ticketLine(t.ticket)}` : ' · lúc đạt lúc lỗi trong 10 lần chạy gần nhất'}</div></div>
       ${t.kind === 'failed' ? `<a class="btn alt" href="results?run=${t.runId}">Kiểm tra lỗi →</a>` : ''}</div>`).join('') + (todo.length > 8 ? `<p class="muted" style="padding:0 18px">Còn ${todo.length - 8} mục, xem bảng bên dưới.</p>` : '') : '<p class="empty muted">Không có kịch bản nào cần xử lý 🎉</p>'}
   </section>
   <div class="tiles">
@@ -92,7 +104,7 @@ async function load() {
   ${rows(d.modules, (m) => `<tr><td><b>${esc(m.app)}</b></td><td style="width:35%">${bar(m.passed, m.failed)}</td><td>${rate(m.rate)} <span class="muted">(${m.passed}/${m.passed + m.failed})</span></td><td>${m.failing ? `<span class="bad">${m.failing} đang lỗi</span>` : ''}</td></tr>`, 'Chưa có dữ liệu.')}
   <h2>Kịch bản đang lỗi <span class="muted">(kết quả lần chạy gần nhất của từng kịch bản)</span></h2>
   ${rows(d.failing, (t) => `<tr><td><b>${esc(t.title)}</b> <span class="status bad">${trendLabel(t)}</span><br><span class="muted">${shown(t.file)} · ${time(t.at)}</span></td>
-    <td><span class="bad">${esc(t.error)}</span><br><span class="muted">Bước: ${esc(t.step || '(không rõ)')}</span></td>
+    <td><span class="bad">${esc(t.error)}</span><br><span class="muted">Bước: ${esc(t.step || '(không rõ)')}</span><br>${ticketLine(t.ticket)}</td>
     <td><a href="runs/${t.runId}/report/" target="_blank">Báo cáo</a></td></tr>`, 'Không có kịch bản nào đang lỗi 🎉')}
   <h2>Kịch bản chập chờn <span class="muted">(10 lần chạy gần nhất, lúc đạt lúc lỗi hoặc chỉ đạt khi chạy lại)</span></h2>
   ${rows(d.flakyList, (t) => `<tr><td><b>${esc(t.title)}</b><br><span class="muted">${shown(t.file)}</span></td><td>${dots(t.h)}</td></tr>`, 'Không có kịch bản chập chờn.')}

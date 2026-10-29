@@ -33,13 +33,13 @@
   .card { border: 1px solid var(--line); border-radius: 8px; padding: 14px; background: var(--bg); }
   .card h3 { margin: 0 0 4px; font-size: 16px; }
   .card dl { margin: 8px 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 14px; }
-  .card dt { color: var(--muted); } .card dd { margin: 0; word-break: break-all; }
+  .card dt { color: var(--muted); } .card dd { margin: 0; overflow-wrap: anywhere; } /* địa chỉ dài tự ngắt, chữ thường không bị cắt giữa từ */
   .card .acts, .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .slot { display: grid; grid-template-columns: 130px 1fr; gap: 0 10px; align-items: center; } .slot label { margin: 4px 0; }
   details summary { cursor: pointer; margin-top: 12px; font-weight: 600; } details h4 { margin: 10px 0 0; }
   .role { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; margin-top: 6px; } .role input { margin: 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
-  @media (max-width: 600px) { .grid2, .role { grid-template-columns: 1fr; } .tabs button { padding: 10px 9px; font-size: 14px; } }
+  @media (max-width: 600px) { .grid2, .role { grid-template-columns: 1fr; } .tabs button { padding: 10px 9px; font-size: 14px; } .bar h2 { margin-top: 0; } }
   .badge { display: inline-block; font-size: 13px; padding: 2px 9px; border-radius: 12px; background: #e8e8e8; color: #555; }
   .badge.ok { background: #e3f3e6; color: var(--ok); } .badge.bad { background: #fdecea; color: var(--bad); } .badge.warn { background: #fff1d6; color: var(--warn); }
   table { width: 100%; border-collapse: collapse; margin: 8px 0; }
@@ -180,6 +180,7 @@ function showTab(name) {
   for (const n of TABS) $('#p-' + n).hidden = n !== name;
   $('#dirtyBadge').hidden = !dirty;
   current = name;
+  $('#tab-' + name).scrollIntoView({ block: 'nearest', inline: 'center' }); // thanh tab cuộn ngang trên điện thoại: đưa tab đang chọn vào khung nhìn
   try { history.replaceState(null, '', '#' + name); } catch {}
 }
 

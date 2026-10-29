@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { exportRuns } from './export.mjs';
-import { compareRuns, dashboard, failedSchedules, forEnv, histories, isFlaky, retryFiles } from './stats.mjs';
+import { compareRuns, dashboard, failedSchedules, forEnv, histories, isFlaky, retryFiles, ticketIndex } from './stats.mjs';
 
 const t = (file, title, status, extra = {}) => ({ file, title, status, tags: [], ...extra });
 /** newest first */
@@ -80,6 +80,22 @@ test('xuất Excel: 2 sheet, lỗi tiếng Việt, phân hệ', async () => {
   assert.equal(rows.length, 1 + 3 + 2 + 2);
   assert.deepEqual([rows[1][0], rows[1][3], rows[1][5], rows[1][7], rows[1][8], rows[1][9]], ['r3', 'Sales', 'A', 'Lỗi', 'Khi X', 'boom']);
   assert.equal(wb.getWorksheet('Các lần chạy').getRow(2).getCell(7).value, 'Lỗi');
+});
+
+test('ticket: tra theo môi trường + file + tên kịch bản; Excel có cột Ticket bấm được; dashboard mang envId của lần chạy', async () => {
+  const ticketOf = ticketIndex([{ envId: 'uat', file: 'f1', title: 'A', url: 'https://t.example/QC-1' }]);
+  assert.equal(ticketOf('uat', 'f1', 'A'), 'https://t.example/QC-1');
+  assert.equal(ticketOf('dev', 'f1', 'A'), undefined); // khác môi trường thì không dùng chung
+  assert.equal(ticketOf('uat', 'f1', 'B'), undefined);
+  assert.equal(ticketIndex(undefined)('uat', 'f1', 'A'), undefined);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await exportRuns(runs.map((m) => ({ ...m, envId: 'uat' })), () => 'Sales', ticketOf));
+  const ws = wb.getWorksheet('Kịch bản');
+  assert.equal(ws.getRow(1).getCell(11).value, 'Ticket');
+  assert.deepEqual([ws.getRow(2).getCell(6).value, ws.getRow(2).getCell(11).value.hyperlink], ['A', 'https://t.example/QC-1']);
+  assert.equal(ws.getRow(3).getCell(11).value, ''); // kịch bản khác: ô trống
+  const d = dashboard([{ id: 'r', envId: 'uat', startedAt: '2026-10-26T03:00:00Z', tests: [t('f1', 'A', 'failed')] }], () => 'Sales');
+  assert.equal(d.failing[0].envId, 'uat');
 });
 
 test('lịch sử theo môi trường: cùng file lỗi ở UAT, đạt ở Dev thì UAT vẫn lỗi', () => {
