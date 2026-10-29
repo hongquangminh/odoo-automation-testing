@@ -86,14 +86,31 @@ export function dashboard(runs, appOf) {
     if (!seen.has(key)) { seen.add(key); latest.push({ ...t, runId: m.id, at: m.startedAt, app: appOf(t.file) }); }
   }
   const flakyList = latest.filter((t) => hist[t.file]?.scenarios[t.title]?.flaky).map((t) => ({ file: t.file, title: t.title, h: hist[t.file].scenarios[t.title].h }));
-  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, at }) => ({ file, title, step, error, runId, at }));
+  // Lỗi mới = lần chạy trước (trong khoảng đang xem) đạt; lặp lại = lần trước cũng lỗi; chưa có lần trước thì không khẳng định là mới
+  const trend = (t) => {
+    const h = hist[t.file]?.scenarios[t.title]?.h ?? [];
+    let streak = 0;
+    for (let i = h.length - 1; i >= 0 && h[i].status === 'failed'; i--) streak++;
+    return { trend: h.length < 2 ? 'unknown' : h.at(-2).status === 'failed' ? 'repeat' : 'new', streak };
+  };
+  const rank = { new: 0, unknown: 1, repeat: 2 };
+  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, at }) => ({ file, title, step, error, runId, at, ...trend({ file, title }) }))
+    .sort((x, y) => rank[x.trend] - rank[y.trend]); // sort ổn định: cùng loại giữ thứ tự mới nhất trước
   const failingByApp = latest.filter((t) => t.status === 'failed').reduce((o, t) => ({ ...o, [t.app]: (o[t.app] || 0) + 1 }), {});
   return {
     runs: runs.filter((m) => m.status !== 'running').length,
     passRate: pct(passed, passed + failed), passed, failed, flaky, scenarios: latest.length,
     days: Object.values(days).sort((a, b) => a.day.localeCompare(b.day)),
     modules: Object.values(mods).map((x) => ({ ...x, rate: pct(x.passed, x.passed + x.failed), failing: failingByApp[x.app] || 0 })).sort((a, b) => a.app.localeCompare(b.app)),
-    failing, flakyList,
+    failing, flakyList, failingTrend: { new: failing.filter((t) => t.trend === 'new').length, repeat: failing.filter((t) => t.trend === 'repeat').length, unknown: failing.filter((t) => t.trend === 'unknown').length },
     recent: runs.slice(0, 10).map(({ id, startedAt, envName, tag, files, status, stats }) => ({ id, startedAt, envName, tag, files: files?.length, status, stats })),
   };
+}
+
+/** Lịch chạy có lần gần nhất thất bại (chạy lỗi hoặc không chạy được) trong khoảng [from, …) và đúng môi trường (null = tất cả) */
+export function failedSchedules(schedules = [], envs = [], envId, from) {
+  return schedules
+    .filter((s) => s.last?.status === 'failed' && (!from || s.last.at >= from) && (!envId || s.envId === envId))
+    .map((s) => ({ id: s.id, name: s.name, envName: envs.find((e) => e.id === s.envId)?.name ?? '(đã xoá)', at: s.last.at, runId: s.last.runId, note: s.last.note }))
+    .sort((a, b) => b.at.localeCompare(a.at));
 }

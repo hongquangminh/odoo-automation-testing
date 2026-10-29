@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { exportRuns } from './export.mjs';
-import { compareRuns, dashboard, forEnv, histories, isFlaky, retryFiles } from './stats.mjs';
+import { compareRuns, dashboard, failedSchedules, forEnv, histories, isFlaky, retryFiles } from './stats.mjs';
 
 const t = (file, title, status, extra = {}) => ({ file, title, status, tags: [], ...extra });
 /** newest first */
@@ -38,6 +38,38 @@ test('dashboard: tỷ lệ đạt, kịch bản lỗi mới nhất, chập chờ
   assert.deepEqual(d.modules, [{ app: 'Sales', passed: 4, failed: 2, rate: 67, failing: 1 }]);
   assert.deepEqual(d.days.map((x) => [x.day, x.passed, x.failed]), [['2026-10-24', 1, 1], ['2026-10-25', 2, 0], ['2026-10-26', 1, 1]]);
   assert.equal(dashboard([], () => 'x').passRate, null);
+});
+
+test('dashboard: lỗi mới (lần trước đạt), lặp lại (lần trước lỗi, đếm liên tiếp), chưa đủ lịch sử thì không khẳng định mới', () => {
+  const d = dashboard(runs, () => 'Sales'); // A: lỗi, đạt, lỗi → lần trước đạt nên là lỗi mới
+  assert.deepEqual(d.failing.map((x) => [x.title, x.trend, x.streak]), [['A', 'new', 1]]);
+  const more = [
+    { id: 'r4', startedAt: '2026-10-27T03:00:00Z', tests: [t('f1', 'A', 'failed'), t('f1', 'N', 'failed'), t('f1', 'R', 'failed')] },
+    { id: 'r3', startedAt: '2026-10-26T03:00:00Z', tests: [t('f1', 'A', 'failed'), t('f1', 'R', 'failed')] },
+    { id: 'r2', startedAt: '2026-10-25T03:00:00Z', tests: [t('f1', 'A', 'passed'), t('f1', 'R', 'failed')] },
+    { id: 'r1', startedAt: '2026-10-24T03:00:00Z', tests: [t('f1', 'A', 'passed'), t('f1', 'R', 'passed')] },
+  ];
+  const e = dashboard(more, () => 'Sales');
+  // N chỉ có 1 lần chạy → chưa đủ lịch sử; A lỗi 2 lần liên tiếp; R lỗi 3 lần liên tiếp; mới → chưa rõ → lặp lại
+  assert.deepEqual(e.failing.map((x) => [x.title, x.trend, x.streak]), [['N', 'unknown', 1], ['A', 'repeat', 2], ['R', 'repeat', 3]]);
+  assert.deepEqual(e.failingTrend, { new: 0, repeat: 2, unknown: 1 });
+  // lần trước chỉ đạt khi chạy lại (flaky) vẫn là đạt → lỗi mới
+  assert.equal(dashboard([{ id: 'b', startedAt: '2026-10-02T00:00:00Z', tests: [t('f', 'X', 'failed')] }, { id: 'a', startedAt: '2026-10-01T00:00:00Z', tests: [t('f', 'X', 'flaky')] }], () => 'x').failing[0].trend, 'new');
+});
+
+test('lịch thất bại: lọc theo khoảng thời gian và môi trường, đúng tên môi trường', () => {
+  const sch = [
+    { id: 's1', name: 'Đêm', envId: 'e1', last: { at: '2026-10-27T01:00:00Z', status: 'failed', runId: 'r9' } },
+    { id: 's2', name: 'Sáng', envId: 'e2', last: { at: '2026-10-28T01:00:00Z', status: 'failed', note: 'Không có kịch bản nào gắn tag @x' } },
+    { id: 's3', name: 'Cũ', envId: 'e1', last: { at: '2026-09-01T01:00:00Z', status: 'failed' } },
+    { id: 's4', name: 'Đạt', envId: 'e1', last: { at: '2026-10-28T01:00:00Z', status: 'passed' } },
+    { id: 's5', name: 'Đang chạy', envId: 'e1', last: { at: '2026-10-28T02:00:00Z', status: 'running' } },
+    { id: 's6', name: 'Chưa chạy', envId: 'e1' },
+  ];
+  const envs = [{ id: 'e1', name: 'UAT' }];
+  assert.deepEqual(failedSchedules(sch, envs, null, '2026-10-01T00:00:00Z').map((x) => [x.id, x.envName]), [['s2', '(đã xoá)'], ['s1', 'UAT']]); // mới nhất trước, bỏ lịch cũ ngoài khoảng
+  assert.deepEqual(failedSchedules(sch, envs, 'e1', '2026-10-01T00:00:00Z').map((x) => x.id), ['s1']);
+  assert.deepEqual(failedSchedules(undefined, envs, null, null), []);
 });
 
 test('xuất Excel: 2 sheet, lỗi tiếng Việt, phân hệ', async () => {

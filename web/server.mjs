@@ -15,7 +15,7 @@ import { Invalid, openStore, slug } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
 import { CHANNEL_INFO, dueSlot, runMessage, sendNotify } from './schedule.mjs';
-import { compareRuns, dashboard, forEnv, histories, retryFiles } from './stats.mjs';
+import { compareRuns, dashboard, forEnv, failedSchedules, histories, retryFiles } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -456,7 +456,8 @@ const server = createServer(async (req, res) => {
       if (!project) return noProject();
       const envId = q('env') === 'all' ? null : q('env') || env?.id;
       const days = Math.min(Math.max(Number(q('days')) || 30, 1), 365);
-      return json(res, { ...dashboard(runsBetween(project.id, envId, new Date(Date.now() - days * 864e5).toISOString()), appOf(project.id)), env: envId, period: days });
+      const from = new Date(Date.now() - days * 864e5).toISOString();
+      return json(res, { ...dashboard(runsBetween(project.id, envId, from), appOf(project.id)), failedSchedules: failedSchedules(project.schedules, project.envs, envId, from), env: envId, period: days });
     }
     if (req.method === 'GET' && p === '/api/export') {
       let runs, name;

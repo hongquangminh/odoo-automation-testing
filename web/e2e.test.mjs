@@ -360,3 +360,49 @@ test('Kịch bản: lọc theo tag, lưu vào bộ lọc; tag không còn thì b
     assert.equal(await page.locator('#cases input[data-name]').count(), total - 1);
   } finally { rmSync(file, { force: true }); }
 });
+
+/** Dựng 3 lần chạy (cũ → mới) của file ban-hang/a.feature: A đạt→đạt→lỗi (mới), R lỗi ×3 (lặp lại), N chỉ có ở lần mới nhất (chưa đủ lịch sử) */
+function seedTrend() {
+  const file = 'features/default/ban-hang/xu-huong.feature'; // file riêng để không lẫn với lần chạy của test khác
+  const plan = [[3, { A: 'passed', R: 'failed' }], [2, { A: 'passed', R: 'failed' }], [1, { A: 'failed', R: 'failed', N: 'failed' }]];
+  return plan.map(([hoursAgo, st]) => {
+    const at = new Date(Date.now() - hoursAgo * 3600e3), id = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+    mkdirSync(join(root, 'runs', id), { recursive: true });
+    const tests = Object.entries(st).map(([title, status]) => ({ file, title, tags: [], status, ...(status === 'failed' && { step: 'Khi bấm nút "Save"', error: `Lỗi mẫu ${title}` }) }));
+    meta(id, { startedAt: at.toISOString(), finishedAt: at.toISOString(), status: 'failed', files: [file], tests, stats: { passed: tests.filter((t) => t.status === 'passed').length, failed: tests.filter((t) => t.status === 'failed').length } });
+    return id;
+  });
+}
+
+test('Tổng quan: lỗi mới / lặp lại / chưa đủ lịch sử, và lịch thất bại chỉ dẫn tới cấu hình khi có quyền', async () => {
+  const ids = seedTrend();
+  try {
+    const { body } = await get('/api/dashboard?env=all&days=30');
+    assert.deepEqual(body.failing.filter((t) => t.file.endsWith('xu-huong.feature')).map((t) => [t.title, t.trend, t.streak]), [['A', 'new', 1], ['N', 'unknown', 1], ['R', 'repeat', 3]]);
+    assert.deepEqual(body.failedSchedules, []); // chưa có lịch nào thất bại
+    const stub = (canConfig) => async (page) => {
+      await page.route('**/api/dashboard*', async (r) => { const d = await (await r.fetch()).json(); await r.fulfill({ json: { ...d, failedSchedules: [{ id: 's1', name: 'Smoke hằng đêm', envName: 'UAT', at: new Date().toISOString(), note: 'Không có kịch bản nào gắn tag @smoke' }] } }); });
+      await page.route('**/api/state', async (r) => { const d = await (await r.fetch()).json(); await r.fulfill({ json: { ...d, canConfig } }); });
+    };
+    const admin = await newPage();
+    await stub(true)(admin);
+    await admin.goto(BASE + '/dashboard');
+    await admin.waitForSelector('.todo-row');
+    await admin.selectOption('#env', 'all'); // lần chạy dựng sẵn có envId riêng
+    await admin.waitForSelector('.todo .status:has-text("Lỗi mới")');
+    const todo = await admin.innerText('.todo');
+    assert.match(todo, /Lỗi mới/);
+    assert.match(todo, /Lỗi lặp lại · 3 lần liên tiếp/);
+    assert.match(todo, /Chưa đủ lịch sử trong khoảng này/); // N: không khẳng định là mới
+    assert.match(todo, /Lịch thất bại[\s\S]*Smoke hằng đêm/);
+    assert.equal(await admin.getAttribute('.todo a[href="settings#schedule"]', 'class'), 'btn alt');
+    const user = await newPage();
+    await stub(false)(user);
+    await user.goto(BASE + '/dashboard');
+    await user.waitForSelector('.todo-row');
+    await user.selectOption('#env', 'all');
+    await user.waitForSelector('.todo .status:has-text("Lỗi mới")');
+    assert.equal(await user.locator('.todo a[href="settings#schedule"]').count(), 0);
+    assert.match(await user.innerText('.todo'), /Liên hệ admin/);
+  } finally { for (const id of ids) rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
+});

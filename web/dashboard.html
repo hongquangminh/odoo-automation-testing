@@ -22,6 +22,7 @@
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
   .tile { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; }
   .tile b { display: block; font-size: 26px; line-height: 1.2; }
+  .tile small { display: block; margin-top: 2px; font-size: 12px; }
   .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #eee; min-width: 120px; }
   .bar i { display: block; background: var(--ok); } .bar i.f { background: var(--bad); }
   .days { display: flex; align-items: flex-end; gap: 3px; height: 90px; border-bottom: 1px solid var(--line); }
@@ -53,7 +54,10 @@ const bar = (p, f) => `<div class="bar" title="${p} đạt, ${f} lỗi">${p || f
 const dots = (h) => h.map((x) => `<span class="dot ${x.status}" title="${time(x.at)}"></span>`).join('');
 const rate = (r) => r === null ? '–' : r + '%';
 const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; };
-let envId = null;
+let envId = null, canConfig = false;
+const TREND = { new: '✘ Lỗi mới', repeat: '✘ Lỗi lặp lại', unknown: '✘ Đang lỗi' };
+const trendLabel = (t) => t.trend === 'repeat' ? `${TREND.repeat} · ${t.streak >= 10 ? '10+' : t.streak} lần liên tiếp` : TREND[t.trend];
+const trendNote = (t) => t.trend === 'new' ? 'Lần chạy trước đạt.' : t.trend === 'unknown' ? 'Chưa đủ lịch sử trong khoảng này để biết là lỗi mới hay lặp lại.' : '';
 
 async function load() {
   const r = await fetch('api/dashboard?' + new URLSearchParams({ days: $('#days').value, env: $('#env').value || envId || '' }));
@@ -63,19 +67,22 @@ async function load() {
   $('#ctx').textContent = `${$('#env').selectedOptions[0]?.textContent || ''} · ${$('#days').selectedOptions[0].textContent}`;
   const rows = (list, cols, empty) => list.length ? `<table>${list.map(cols).join('')}</table>` : `<p class="muted">${empty}</p>`;
   $('#out').className = '';
-  const todo = [...d.failing.map((t) => ({ ...t, kind: 'failed' })), ...d.flakyList.map((t) => ({ ...t, kind: 'flaky' }))];
+  const todo = [...d.failedSchedules.map((t) => ({ ...t, kind: 'schedule' })), ...d.failing.map((t) => ({ ...t, kind: 'failed' })), ...d.flakyList.map((t) => ({ ...t, kind: 'flaky' }))];
   $('#out').innerHTML = `
   <section class="panel todo" aria-label="Cần xử lý">
     <div class="toolbar"><div><h2 style="margin:0">Cần xử lý</h2><span class="muted">Kết quả lần chạy gần nhất trong khoảng thời gian và môi trường đã chọn, lỗi ưu tiên trước</span></div><span class="status ${todo.length ? 'bad' : ''}">${todo.length} mục</span></div>
-    ${todo.length ? todo.slice(0, 8).map((t) => `<div class="todo-row"><div><span class="status ${t.kind === 'failed' ? 'bad' : 'wait'}">${t.kind === 'failed' ? '✘ Đang lỗi' : '⚠ Chập chờn'}</span> <b>${esc(t.title)}</b>
-      <div class="muted">${shown(t.file)}${t.kind === 'failed' ? ` · ${time(t.at)}<br><span class="bad">${esc(t.error)}</span> · Bước: ${esc(t.step || '(không rõ)')}` : ' · lúc đạt lúc lỗi trong 10 lần chạy gần nhất'}</div></div>
+    ${todo.length ? todo.slice(0, 8).map((t) => t.kind === 'schedule' ? `<div class="todo-row"><div><span class="status bad">⏰ Lịch thất bại</span> <b>${esc(t.name)}</b>
+      <div class="muted">${esc(t.envName)} · ${time(t.at)}<br>${t.note ? `<span class="bad">${esc(t.note)}</span>` : 'Lần chạy theo lịch có kịch bản lỗi.'}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${t.runId ? `<a class="btn alt" href="results?run=${esc(t.runId)}">Xem lần chạy →</a>` : ''}${canConfig ? '<a class="btn alt" href="settings#schedule">Mở cấu hình lịch →</a>' : '<span class="muted">Liên hệ admin để kiểm tra lịch</span>'}</div></div>`
+      : `<div class="todo-row"><div><span class="status ${t.kind === 'failed' ? 'bad' : 'wait'}">${t.kind === 'failed' ? trendLabel(t) : '⚠ Chập chờn'}</span> <b>${esc(t.title)}</b>
+      <div class="muted">${shown(t.file)}${t.kind === 'failed' ? ` · ${time(t.at)}<br><span class="bad">${esc(t.error)}</span> · Bước: ${esc(t.step || '(không rõ)')}${trendNote(t) ? `<br>${trendNote(t)}` : ''}` : ' · lúc đạt lúc lỗi trong 10 lần chạy gần nhất'}</div></div>
       ${t.kind === 'failed' ? `<a class="btn alt" href="results?run=${t.runId}">Kiểm tra lỗi →</a>` : ''}</div>`).join('') + (todo.length > 8 ? `<p class="muted" style="padding:0 18px">Còn ${todo.length - 8} mục, xem bảng bên dưới.</p>` : '') : '<p class="empty muted">Không có kịch bản nào cần xử lý 🎉</p>'}
   </section>
   <div class="tiles">
     <div class="tile"><b class="${d.passRate === null ? '' : d.passRate >= 90 ? 'ok' : d.passRate >= 70 ? 'warn' : 'bad'}">${rate(d.passRate)}</b>Tỷ lệ đạt (${d.passed}/${d.passed + d.failed} lượt chạy kịch bản)</div>
     <div class="tile"><b>${d.runs}</b>Lần chạy</div>
     <div class="tile"><b>${d.scenarios}</b>Kịch bản đã chạy</div>
-    <div class="tile"><b class="${d.failing.length ? 'bad' : 'ok'}">${d.failing.length}</b>Đang lỗi (lần chạy gần nhất)</div>
+    <div class="tile"><b class="${d.failing.length ? 'bad' : 'ok'}">${d.failing.length}</b>Đang lỗi (lần chạy gần nhất)${d.failing.length ? `<small class="muted">${d.failingTrend.new} mới · ${d.failingTrend.repeat} lặp lại${d.failingTrend.unknown ? ` · ${d.failingTrend.unknown} chưa rõ` : ''}</small>` : ''}</div>
     <div class="tile"><b class="${d.flakyList.length ? 'warn' : ''}">${d.flakyList.length}</b>Chập chờn</div>
   </div>
   <h2>Theo ngày</h2>
@@ -84,7 +91,7 @@ async function load() {
   <h2>Theo phân hệ</h2>
   ${rows(d.modules, (m) => `<tr><td><b>${esc(m.app)}</b></td><td style="width:35%">${bar(m.passed, m.failed)}</td><td>${rate(m.rate)} <span class="muted">(${m.passed}/${m.passed + m.failed})</span></td><td>${m.failing ? `<span class="bad">${m.failing} đang lỗi</span>` : ''}</td></tr>`, 'Chưa có dữ liệu.')}
   <h2>Kịch bản đang lỗi <span class="muted">(kết quả lần chạy gần nhất của từng kịch bản)</span></h2>
-  ${rows(d.failing, (t) => `<tr><td><b>${esc(t.title)}</b><br><span class="muted">${shown(t.file)} · ${time(t.at)}</span></td>
+  ${rows(d.failing, (t) => `<tr><td><b>${esc(t.title)}</b> <span class="status bad">${trendLabel(t)}</span><br><span class="muted">${shown(t.file)} · ${time(t.at)}</span></td>
     <td><span class="bad">${esc(t.error)}</span><br><span class="muted">Bước: ${esc(t.step || '(không rõ)')}</span></td>
     <td><a href="runs/${t.runId}/report/" target="_blank">Báo cáo</a></td></tr>`, 'Không có kịch bản nào đang lỗi 🎉')}
   <h2>Kịch bản chập chờn <span class="muted">(10 lần chạy gần nhất, lúc đạt lúc lỗi hoặc chỉ đạt khi chạy lại)</span></h2>
@@ -98,7 +105,7 @@ async function load() {
 
 // nav.js nạp xong thì mới biết môi trường đang chọn
 fetch('api/state').then((r) => r.json()).then((st) => {
-  envId = st.env;
+  envId = st.env; canConfig = !!st.canConfig;
   $('#env').innerHTML = `<option value="all">Tất cả môi trường</option>` + st.envs.map((e) => `<option value="${esc(e.id)}" ${e.id === st.env ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
   load();
 });
