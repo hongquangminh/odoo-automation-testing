@@ -83,11 +83,29 @@ jobs:
             docker compose pull qc-web && docker compose up -d --no-build --remove-orphans
             docker logout ghcr.io >/dev/null; docker image prune -f >/dev/null"
       - name: Kiểm tra trang web đã chạy
+        # Cổng thật lấy từ docker compose (theo QC_PORT trong .env trên VPS), không giả định 8080.
         # Trang đăng nhập không cần mật khẩu, trả 200 là server đã sống.
         run: |
+          target=""
           for i in $(seq 1 30); do
-            code=$(ssh vps "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/login" || true)
-            [ "$code" = 200 ] && { echo "OK ($code)"; exit 0; }
+            if [ -z "$target" ]; then
+              bound=$(ssh vps "cd '$DEPLOY_PATH' && docker compose port qc-web 8080" 2>/dev/null | head -1 || true)
+              if [ -n "$bound" ]; then
+                port="${bound##*:}"
+                host="${bound%:*}"
+                case "$port" in ''|*[!0-9]*) port=8080 ;; esac
+                case "$host" in 0.0.0.0|'[::]'|'') host=127.0.0.1 ;; esac
+                target="$host:$port"
+                echo "Cổng qc-web đang mở: $target"
+              elif [ "$i" -ge 6 ]; then
+                target="127.0.0.1:8080"
+                echo "Không đọc được cổng từ docker compose, thử mặc định $target"
+              fi
+            fi
+            if [ -n "$target" ]; then
+              code=$(ssh vps "curl -s -o /dev/null -w '%{http_code}' 'http://$target/login'" || true)
+              if [ "$code" = 200 ]; then echo "OK ($code)"; exit 0; fi
+            fi
             sleep 2
           done
           ssh vps "cd '$DEPLOY_PATH' && docker compose ps && docker compose logs --tail 50 qc-web"

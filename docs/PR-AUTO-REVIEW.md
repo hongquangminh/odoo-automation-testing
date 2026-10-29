@@ -6,7 +6,7 @@ Workflow dùng API HTTP trực tiếp, không phụ thuộc Codex CLI. Endpoint 
 
 1. Merge cấu hình vào main. Workflow chạy trên các sự kiện opened/synchronize/reopened/ready_for_review của PR, dùng bản workflow từ nhánh đích.
 2. Settings → Secrets and variables → Actions: thêm secret `REVIEW_API_KEY`. Dùng key mới; không ghi key vào source/comment/chat.
-3. Variables tùy chọn: `REVIEW_BASE_URL`, `REVIEW_MODEL`, `REVIEW_API_STYLE` (`chat-completions` hoặc `responses`).
+3. Tùy chọn: `REVIEW_BASE_URL`, `REVIEW_MODEL`, `REVIEW_API_STYLE` (`chat-completions` hoặc `responses`). Đặt ở Variables hoặc Secrets đều được; workflow đọc variable trước, rồi tới secret, cuối cùng là mặc định.
 4. Actions → AI PR review → Run workflow: chọn main và nhập số PR đang mở. Commit mới kích hoạt tự động.
 
 Khóa API của provider có thể bị tính phí theo tài khoản provider. Chưa thử gọi provider thật; cần xác nhận endpoint hỗ trợ style/model và chạy workflow đầu tiên để nghiệm thu.
