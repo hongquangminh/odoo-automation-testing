@@ -1,0 +1,261 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { selectProvider } from './provider.mjs';
+import { buildReview, formatComment, mayPublish } from './contracts.mjs';
+import { SourceTools, probeCommand } from './source.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, statSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseAgentOutput, publishReview, agentConfiguration, usageMetrics, parseOpenCodeOutput, snapshots } from './control.mjs';
+import { evaluateReport } from './eval.mjs';
+
+const SHA = 'a'.repeat(40), BASE = 'b'.repeat(40);
+const meta = { head: SHA, base: BASE, number: 12, repository: 'owner/repo', engine: 'claude', model: 'test-model' };
+const finding = { id: 'F1', severity: 'P2', title: 'Wrong environment', path: 'web/editor.html', line: 2, quote: 'return true;', trigger: 'Edit while save is pending', impact: 'The selected environment differs from the request header.', reasoning: 'The guard accepts the old snapshot after the form changes.', fix: 'Keep the guard closed while dirty.', base_status: 'introduced' };
+const discovery = { head: SHA, base: BASE, summary: 'Review editor', findings: [finding], omissions: [] };
+const verification = { head: SHA, base: BASE, decisions: [{ id: 'F1', status: 'confirmed', reason: 'The response returns a path even though the current form is dirty.', evidence: { kind: 'source', path: finding.path, line: 2, quote: finding.quote, probe_id: null } }], limitations: [] };
+const source = { lines: () => ['// first', 'return true;', '// last'] };
+const events = [{ type: 'read', stage: 'verify', ref: 'head', path: finding.path, start: 1, end: 3 }];
+const clone = x => structuredClone(x);
+
+test('publishes only independently confirmed candidates with real source evidence', () => {
+  const report = buildReview(meta, discovery, verification, source, events);
+  assert.equal(report.findings.length, 1);
+  assert.match(formatComment(report), /auto-review:agent-v3:12:/);
+  assert.match(formatComment(report), /Đối chiếu source/);
+  assert.doesNotMatch(formatComment(report), /đã chạy test/i);
+});
+test('a rejection removes the finding rather than leaving it in the blocking list', () => {
+  const v = clone(verification); v.decisions[0].status = 'rejected';
+  const report = buildReview(meta, discovery, v, source, events);
+  assert.equal(report.findings.length, 0);
+  assert.match(formatComment(report), /Chưa phát hiện lỗi được xác nhận/);
+});
+test('an uncertain candidate is separated without a severity or merge recommendation', () => {
+  const v = clone(verification); v.decisions[0].status = 'uncertain';
+  const report = buildReview(meta, discovery, v, source, events);
+  assert.equal(report.findings.length, 0);
+  assert.equal(report.uncertain.length, 1);
+  assert.doesNotMatch(formatComment(report), /\[P2\]/);
+});
+test('rejects stale SHA, missing decisions, invented candidates, quotes and unread evidence', () => {
+  const v = clone(verification); v.head = BASE;
+  assert.throws(() => buildReview(meta, discovery, v, source, events), /SHA/);
+  assert.throws(() => buildReview(meta, discovery, { ...verification, decisions: [] }, source, events), /decision/);
+  const bad = clone(verification); bad.decisions[0].id = 'F99';
+  assert.throws(() => buildReview(meta, discovery, bad, source, events), /candidate/);
+  const invented = clone(discovery); invented.findings[0].quote = 'nonexistent();';
+  assert.throws(() => buildReview(meta, invented, verification, source, events), /quote/);
+  assert.throws(() => buildReview(meta, discovery, verification, source, []), /read/);
+});
+test('probe evidence must reference a probe actually executed in the verifier session', () => {
+  const v = clone(verification); v.decisions[0].evidence = { ...v.decisions[0].evidence, kind: 'probe', probe_id: 'p1' };
+  assert.throws(() => buildReview(meta, discovery, v, source, events), /probe/);
+  const report = buildReview(meta, discovery, v, source, [...events, { type: 'probe', stage: 'verify', probe_id: 'p1', ref: 'head', exit_code: 0, script_sha256: 'c'.repeat(64), stdout: 'actual', stderr: '' }]);
+  assert.match(formatComment(report), /Probe cách ly/);
+});
+test('publisher skips shadow, closed, draft, fork, stale and duplicated SHA', () => {
+  const pr = { state: 'open', draft: false, head: { sha: SHA, repo: { full_name: 'owner/repo' } }, base: { sha: BASE } };
+  assert.equal(mayPublish(meta, pr, [], 'shadow'), false);
+  assert.equal(mayPublish(meta, pr, [], 'comment'), true);
+  assert.equal(mayPublish(meta, { ...pr, state: 'closed' }, [], 'comment'), false);
+  assert.equal(mayPublish(meta, { ...pr, draft: true }, [], 'comment'), false);
+  assert.equal(mayPublish(meta, { ...pr, head: { ...pr.head, sha: BASE } }, [], 'comment'), false);
+  assert.equal(mayPublish(meta, { ...pr, head: { ...pr.head, repo: { full_name: 'attacker/fork' } } }, [], 'comment'), false);
+  assert.equal(mayPublish(meta, pr, [{ user: { login: 'github-actions[bot]' }, body: `<!-- auto-review:agent-v3:12:${SHA}:${BASE} -->` }], 'comment'), false);
+  assert.equal(mayPublish(meta, pr, [{ user: { login: 'someone' }, body: `<!-- auto-review:agent-v3:12:${SHA}:${BASE} -->` }], 'comment'), true);
+});
+
+const config = { baseUrl: 'https://provider.example/v1', model: 'custom/claude', apiKey: 'fake-key', engine: 'auto' };
+function fakeProvider(protocol) {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    calls.push({ url: String(url), body: JSON.parse(opts.body), opts });
+    const b = calls.at(-1).body;
+    if (String(url).endsWith('/messages') && protocol === 'chat') return new Response('', { status: 404 });
+    const nonce = b.messages[0].content.match(/NONCE:([a-z0-9-]+)/)[1];
+    if (b.stream) return new Response(protocol === 'chat'
+      ? `data: ${JSON.stringify({ choices: [{ delta: { content: 'READY:' + nonce } }] })}\n\ndata: [DONE]\n\n`
+      : `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'READY:' + nonce } })}\n\nevent: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
+    return Response.json(protocol === 'chat'
+      ? { choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [{ id: 'call1', type: 'function', function: { name: 'report_capability', arguments: JSON.stringify({ nonce }) } }] } }] }
+      : { content: [{ type: 'tool_use', id: 'call1', name: 'report_capability', input: { nonce } }], stop_reason: 'tool_use' });
+  };
+  return { fetchFn, calls };
+}
+test('selects Claude only after a successful Messages tool round trip and stream', async () => {
+  const p = fakeProvider('anthropic');
+  const selected = await selectProvider(config, p.fetchFn);
+  assert.equal(selected.engine, 'claude');
+  assert.equal(selected.baseUrl, 'https://provider.example');
+  assert.equal(p.calls.length, 2);
+  assert.equal(p.calls[1].body.messages[2].content[0].type, 'tool_result');
+  assert.equal(p.calls[0].opts.redirect, 'error');
+});
+test('falls back to OpenCode only when the Messages endpoint is unsupported and Chat tools work', async () => {
+  const p = fakeProvider('chat');
+  const selected = await selectProvider(config, p.fetchFn);
+  assert.equal(selected.engine, 'opencode');
+  assert.equal(p.calls.length, 3);
+  assert.match(p.calls[1].url, /v1\/chat\/completions$/);
+  assert.equal(p.calls[2].body.messages[2].role, 'tool');
+});
+test('auth, throttling and transient errors do not silently select a different engine', async () => {
+  for (const status of [401, 403, 429, 502, 503, 504]) {
+    let calls = 0;
+    await assert.rejects(selectProvider(config, async () => { calls++; return new Response('private response', { status }); }), /Provider HTTP/);
+    assert.equal(calls, 1);
+  }
+});
+test('rejects incompatible tool calls, truncated streaming output and credential-bearing URLs', async () => {
+  await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async () => Response.json({ content: [{ type: 'text', text: 'Hello' }] })), /tool/);
+  const p = fakeProvider('anthropic');
+  await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async (url, opts) => JSON.parse(opts.body).stream ? new Response('data: {"type":"content_block_delta","delta":{"text":"READY"}}\n\n', { headers: { 'content-type': 'text/event-stream' } }) : p.fetchFn(url, opts)), /stream/);
+  for (const baseUrl of ['http://example.com', 'https://user:pass@example.com/v1', 'https://example.com/v1?key=secret']) await assert.rejects(selectProvider({ ...config, baseUrl }, p.fetchFn), /HTTPS/);
+});
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), 'review-source-'));
+  for (const ref of ['head', 'base']) { mkdirSync(join(root, ref, 'web'), { recursive: true }); writeFileSync(join(root, ref, 'web/a.mjs'), '// first\nreturn true;\n// last\n'); }
+  writeFileSync(join(root, 'manifest.json'), JSON.stringify({ ...meta, trees: { head: ['web/a.mjs'], base: ['web/a.mjs'] }, files: [{ path: 'web/a.mjs', status: 'modified', patch: '+return true;' }] }));
+  return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+test('source tools read numbered ranges and search files outside the original diff context', async () => {
+  const f = fixture();
+  try {
+    const tools = new SourceTools({ root: f.root, stage: 'verify' });
+    const read = await tools.call('read_file', { ref: 'head', path: 'web/a.mjs', start: 2, count: 1 });
+    assert.equal(read.text, '2: return true;');
+    assert.equal(read.total_lines, 4);
+    assert.equal((await tools.call('search', { ref: 'head', query: 'return true' })).matches[0].line, 2);
+    assert.equal((await tools.call('list_files', { ref: 'base' })).paths[0], 'web/a.mjs');
+    assert.equal((await tools.call('changes', {})).files[0].path, 'web/a.mjs');
+    await assert.rejects(tools.call('shell', { command: 'env' }), /Unknown tool/);
+  } finally { f.cleanup(); }
+});
+test('source tools reject traversal, absolute paths and symlinks into host files', async () => {
+  const f = fixture();
+  try {
+    const tools = new SourceTools({ root: f.root, stage: 'verify' });
+    for (const path of ['../../etc/passwd', '/etc/passwd', 'web/../a.mjs', 'web\\a.mjs']) await assert.rejects(tools.call('read_file', { ref: 'head', path }), /path/);
+    symlinkSync('/etc/passwd', join(f.root, 'head/web/link.mjs'));
+    await assert.rejects(tools.call('read_file', { ref: 'head', path: 'web/link.mjs' }), /path/);
+    await assert.rejects(tools.call('read_file', { ref: 'other', path: 'web/a.mjs' }), /ref/);
+  } finally { f.cleanup(); }
+});
+test('probe command has no network, host credentials, shell or writable source mount', () => {
+  const { command, args, env } = probeCommand({ root: '/tmp/source', ref: 'head', dependencies: '/tmp/deps', image: 'node:22-bookworm-slim', name: 'review-test' });
+  assert.equal(command, 'docker');
+  assert.ok(args.includes('--network=none'));
+  assert.ok(args.includes('--read-only'));
+  assert.ok(args.includes('--cap-drop=ALL'));
+  assert.ok(args.includes('--security-opt=no-new-privileges'));
+  assert.match(args.join(' '), /src=\/tmp\/source,dst=\/repo,readonly/);
+  assert.equal(args.at(-1), '--input-type=module');
+  assert.ok(!('REVIEW_API_KEY' in env));
+  assert.ok(!('GITHUB_TOKEN' in env));
+  assert.ok(!args.join(' ').includes('/var/run/docker.sock'));
+});
+test('probe receipts are generated by the tool and capture execution failure without calling it success', async () => {
+  const f = fixture();
+  try {
+    const tools = new SourceTools({ root: f.root, stage: 'verify', runner: async () => ({ exit_code: 1, stdout: 'expected != actual', stderr: '' }) });
+    const result = await tools.call('run_probe', { ref: 'head', script: "console.log('expected != actual');process.exit(1)" });
+    assert.equal(result.exit_code, 1);
+    assert.match(result.probe_id, /^probe-/);
+    assert.equal(result.script_sha256.length, 64);
+    assert.match(result.stdout, /expected != actual/);
+    await assert.rejects(tools.call('run_probe', { ref: 'head', script: 'x'.repeat(40000) }), /script/);
+  } finally { f.cleanup(); }
+});
+
+test('agent output refuses empty, prose, wrong-stage schema and secret echoes', () => {
+  assert.deepEqual(parseAgentOutput(JSON.stringify(discovery), 'discover', 'fake-key'), discovery);
+  assert.throws(() => parseAgentOutput('not JSON', 'discover', 'fake-key'), /JSON/);
+  assert.throws(() => parseAgentOutput('{}', 'discover', 'fake-key'), /findings/);
+  assert.throws(() => parseAgentOutput(JSON.stringify({ ...discovery, summary: 'fake-key' }), 'discover', 'fake-key'), /credential/);
+});
+test('agent configurations share source tools but use independent sessions and exclude built-in tools', () => {
+  const c = agentConfiguration({ root: '/tmp/source', runtime: '/tmp/runtime', stage: 'verify', dependencies: '/tmp/deps', provider: { engine: 'opencode', model: 'custom/claude', baseUrl: 'https://provider.example/v1' } });
+  assert.equal(c.opencode.permission['*'], 'deny');
+  assert.equal(c.opencode.permission['review_*'], 'allow');
+  assert.equal(c.opencode.agent.review.steps, 24);
+  assert.equal(c.opencode.provider.review.options.apiKey, '{env:REVIEW_API_KEY}');
+  assert.ok(c.claudeArgs.includes('--tools ""'));
+  assert.ok(c.claudeArgs.includes('--strict-mcp-config'));
+  assert.ok(!c.claudeArgs.includes('--resume'));
+  assert.equal(c.claudeMcp.mcpServers.review.env.REVIEW_STAGE, 'verify');
+});
+test('publisher rechecks head after loading comments and never posts a stale or shadow report', async () => {
+  const pr = { state: 'open', draft: false, head: { sha: SHA, repo: { full_name: 'owner/repo' } }, base: { sha: BASE } };
+  const report = buildReview(meta, discovery, verification, source, events);
+  let calls = 0, posted = [];
+  const api = { getPR: async () => (++calls === 1 ? pr : { ...pr, head: { ...pr.head, sha: BASE } }), listComments: async () => [], postComment: async body => posted.push(body) };
+  assert.equal((await publishReview(report, api, 'shadow')).posted, false);
+  assert.equal(calls, 0);
+  assert.equal((await publishReview(report, api, 'comment')).posted, false);
+  assert.equal(posted.length, 0);
+  calls = 0; api.getPR = async () => pr;
+  assert.equal((await publishReview(report, api, 'comment')).posted, true);
+  assert.equal(posted.length, 1);
+  assert.match(posted[0], /Review tham khảo/);
+});
+
+test('evaluation requires complete human labels and cannot inflate precision by omitting false findings', () => {
+  const fixture = { id: 'test', head: SHA, expected: ['real-bug'], reject_false_alarms: ['fake-bug'] };
+  const report = { meta, findings: [{ id: 'F1' }, { id: 'F2' }] };
+  const labels = { head: SHA, findings: [{ id: 'F1', valid: true, case_id: 'real-bug', severity_correct: true }, { id: 'F2', valid: false, case_id: 'fake-bug', severity_correct: false }] };
+  assert.throws(() => evaluateReport(fixture, report, { ...labels, findings: labels.findings.slice(0, 1) }), /every/);
+  const metrics = evaluateReport(fixture, report, labels);
+  assert.equal(metrics.precision, 0.5);
+  assert.equal(metrics.known_bug_recall, 1);
+  assert.deepEqual(metrics.repeated_known_false_alarms, ['fake-bug']);
+});
+
+test('usage metrics distinguish missing billing data from zero and preserve real CLI counters', () => {
+  const missing = usageMetrics('claude', []);
+  assert.equal(missing.input_tokens, null);
+  assert.equal(missing.cli_cost_estimate_usd, null);
+  const claude = usageMetrics('claude', [{ type: 'result', usage: { input_tokens: 120, output_tokens: 60 }, total_cost_usd: 0.01 }]);
+  assert.equal(claude.input_tokens, 120);
+  assert.equal(claude.cli_cost_estimate_usd, 0.01);
+  const open = usageMetrics('opencode', [{ type: 'step_finish', part: { tokens: { input: 100, output: 20 }, cost: 0.002 } }, { type: 'step_finish', part: { tokens: { input: 50, output: 10 }, cost: 0.001 } }]);
+  assert.equal(open.input_tokens, 150);
+  assert.equal(open.output_tokens, 30);
+});
+
+test('empty findings cannot masquerade as completed review when source tools were never used', () => {
+  const m = { ...meta, files: [{ path: 'web/editor.html', status: 'modified' }], trees: { head: ['web/editor.html'], base: ['web/editor.html'] } };
+  const d = { ...discovery, findings: [] }, v = { ...verification, decisions: [] };
+  assert.throws(() => buildReview(m, d, v, source, []), /coverage/);
+});
+
+test('OpenCode must end with a real stop event even when truncated text is valid JSON', () => {
+  const text = { type: 'text', part: { text: JSON.stringify(discovery) } };
+  const raw = reason => [text, { type: 'step_finish', part: { reason } }].map(x => JSON.stringify(x)).join('\n');
+  for (const reason of ['length', 'content-filter', 'error']) assert.throws(() => parseOpenCodeOutput(raw(reason), 'discover', 'fake-key'), /complete|finish/);
+  assert.throws(() => parseOpenCodeOutput(JSON.stringify(text), 'discover', 'fake-key'), /complete|finish/);
+  assert.deepEqual(parseOpenCodeOutput(raw('stop'), 'discover', 'fake-key').data, discovery);
+});
+test('publisher rejects base movement and the marker identifies both snapshot SHAs', () => {
+  const pr = { state: 'open', draft: false, head: { sha: SHA, repo: { full_name: 'owner/repo' } }, base: { sha: 'c'.repeat(40) } };
+  assert.equal(mayPublish(meta, pr, [], 'comment'), false);
+  const report = buildReview(meta, discovery, verification, source, events);
+  assert.match(formatComment(report), new RegExp(`auto-review:agent-v3:12:${SHA}:${BASE}`));
+});
+
+test('snapshots keep dependency mountpoints in file-only artifacts and exclude evaluation answers', () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-export-'));
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  try {
+    snapshots(root, { ...meta, head: sha, base: sha, files: [] });
+    for (const ref of ['head', 'base']) {
+      assert.match(readFileSync(join(root, ref, 'node_modules/.review-mount'), 'utf8'), /mountpoint/);
+      assert.equal(statSync(join(root, ref)).mode & 0o777, 0o755);
+      assert.equal(statSync(join(root, ref, 'node_modules/.review-mount')).mode & 0o777, 0o644);
+      const exported = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+      assert.ok(!exported.trees[ref].some(p => p.startsWith('.github/review/fixtures/')));
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

@@ -1,42 +1,98 @@
-# PR review qua custom provider
+# Auto review có kiểm chứng (agent-v3)
 
-Workflow dùng API HTTP trực tiếp, không phụ thuộc Codex CLI. Endpoint mặc định `https://9r.m4x.id.vn/v1`, model `kr/claude-sonnet-4.5`. Hỗ trợ Chat Completions (mặc định) hoặc Responses qua variable `REVIEW_API_STYLE`.
+Thay context-v2 gửi một lượt diff/source bằng agent đọc code theo nhu cầu và một phiên verifier độc lập. Bot chỉ đưa review tham khảo, không approve, merge hoặc quyết định PR đã an toàn. CI xanh và hai LLM đồng ý không chứng minh mọi finding đúng.
 
-## Kích hoạt
+## Kiến trúc
 
-1. Merge cấu hình vào main. Workflow chạy trên các sự kiện opened/synchronize/reopened/ready_for_review của PR, dùng bản workflow từ nhánh đích.
-2. Settings → Secrets and variables → Actions: thêm secret `REVIEW_API_KEY`. Dùng key mới; không ghi key vào source/comment/chat.
-3. Tùy chọn: `REVIEW_BASE_URL`, `REVIEW_MODEL`, `REVIEW_API_STYLE` (`chat-completions` hoặc `responses`). Đặt ở Variables hoặc Secrets đều được; workflow đọc variable trước, rồi tới secret, cuối cùng là mặc định.
-4. Actions → AI PR review → Run workflow: chọn main và nhập số PR đang mở. Commit mới kích hoạt tự động.
+1. **Prepare:** workflow tin cậy từ `github.workflow_sha` đọc trạng thái/quyền, chốt head/base và xuất các text snapshot. Không checkout/chạy code PR trên host. Bỏ symlink, binary, file trên 2 MB, tổng trên 30 MB và fixture đáp án đánh giá; công khai phần bỏ qua.
+2. **Capability gate:** dùng secret hiện có kiểm tra tool call, tool result và stream kết thúc đầy đủ. Ưu tiên Anthropic Messages → Claude Code Action chính thức. Chỉ fallback Chat Completions → OpenCode khi giao thức/capability không được hỗ trợ. 401/403/429/5xx/network failure không được coi là tín hiệu đổi engine.
+3. **Discovery:** agent dùng MCP để xem diff, list/search/read source head/base và tạo candidates JSON. Không có công cụ shell/file built-in hay GitHub write tools.
+4. **Verification:** phiên mới, không resume discovery. Tự đọc lại source và cố bác bỏ từng candidate; trả confirmed/rejected/uncertain. Không tự thêm finding ngoài danh sách. Có thể chạy probe Node trong container cách ly.
+5. **Validation:** quote phải khớp dòng head thực tế; verifier phải thực sự đọc vị trí trích dẫn. Probe ID phải đến từ tool receipt của phiên verify, không timeout/lỗi hạ tầng. Thiếu decision, sai SHA, output lỗi/truncated/không JSON hoặc echo key thì không đăng.
+6. **Publisher:** job riêng nhận quyền comment, kiểm tra lại repository/PR/base/head, trạng thái và marker. Chỉ tạo issue comment; không có lệnh approve/merge. Một comment mỗi PR/head/base/version. Đổi base là một phạm vi review mới; sự kiện edited cũng kích hoạt kiểm tra lại.
 
-Khóa API của provider có thể bị tính phí theo tài khoản provider. Chưa thử gọi provider thật; cần xác nhận endpoint hỗ trợ style/model và chạy workflow đầu tiên để nghiệm thu.
+Claude Code Action được dùng trực tiếp, không thông qua wrapper `drillan`/`indoor47`. Không dùng nguyên plugin `code-review` có luật bỏ qua PR đã được Claude comment; tracking ở đây dựa trên SHA.
 
-## Phạm vi và quyền
+## Cấu hình và kích hoạt
 
-- Gửi tiêu đề, mô tả, diff văn bản và source ngữ cảnh giới hạn của PR tới provider đã cấu hình. Không gửi API key trong nội dung review; key chỉ dùng trong Authorization header của request API. Không đưa secret Odoo vào job.
-- Không checkout hoặc chạy bất kỳ code/script/dependency từ PR. Model không có tools, không nhận GITHUB_TOKEN, không quyết định API GitHub được gọi.
-- pull_request_target chạy workflow tin cậy từ base, job chỉ dùng API GitHub để đọc diff và comment; không được thêm checkout/chạy mã PR vào job này trong tương lai.
-- Chỉ review PR cùng repository, không draft/đóng/fork; người kích hoạt cần quyền write/maintain/admin. Bỏ qua các bot không có quyền tương ứng.
-- Một comment mỗi SHA/phiên bản reviewer, kiểm tra head lần nữa trước khi đăng. Không auto approve/merge. CI test tiếp tục độc lập.
-- Giới hạn 120000 ký tự diff; bỏ binary/patch thiếu/phần quá giới hạn và nêu rõ phần bỏ qua. Reviewer đọc diff và source theo ngân sách bên dưới, không xác nhận toàn bộ repo, không chạy test. Dùng chat review thủ công để điều tra sâu khi cần.
-- Provider trả 502/503/504 thì thử lại đúng 1 lần sau 5 giây; các lỗi khác không thử lại. Nginx của provider cần `proxy_read_timeout`/`proxy_send_timeout` khoảng 180s (mặc định 60s sẽ cắt review dài).
-- Lỗi provider/thiếu key/đầu ra bị cắt làm workflow fail, không báo review pass. HTTP redirect bị chặn để không chuyển khóa sang host khác.
+Giữ secret **`REVIEW_API_KEY`** đang dùng. Không chép key vào source, tài liệu, command hoặc comment.
 
-Sau khi Action hoạt động ổn định, tắt lịch review trong chat để tránh hai hệ thống cùng comment.
+| Variable | Mặc định | Ý nghĩa |
+|---|---|---|
+| `REVIEW_BASE_URL` | `https://9r.m4x.id.vn/v1` | Gateway của dự án. Variable trước, rồi secret cùng tên. |
+| `REVIEW_MODEL` | `kr/claude-sonnet-4.5` | Variable trước, rồi secret cùng tên. |
+| `REVIEW_ENGINE` | `auto` | `auto`, `claude` hoặc `opencode`. |
+| `REVIEW_MODE` | `shadow` | `shadow` lưu artifact, `comment` mới đăng review tham khảo. |
 
+Sau merge workflow vào main:
 
+1. **Actions → AI PR review → Run workflow**, chọn main, nhập PR đang mở, evaluation_case=`none`, review_mode=`shadow`.
+2. Xem bước capability gate để biết engine được chọn. Cấu hình sai/auth lỗi phải được sửa, không ép fallback để che lỗi.
+3. Xem Step Summary và artifact `verified-review-<run>-<attempt>`: `review.md`, `review.json`, `candidates.json`, `verification.json`, snapshot manifest và tool receipts.
+4. Sau khi đánh giá chất lượng đạt yêu cầu, đặt variable `REVIEW_MODE=comment`. Commit mới kích hoạt bằng `synchronize`, không dùng cron. Manual input `review_mode` được ưu tiên trong lần chạy tay.
 
-## Reviewer context-v2
+Các PR fork, draft, đã đóng và người kích hoạt không có write/maintain/admin bị bỏ qua trước khi gọi provider. Trường hợp ngoại lệ duy nhất là calibration thủ công đã định nghĩa, luôn shadow.
 
-- Đọc source head/base của file thay đổi (kể cả tên cũ khi rename), có số dòng, qua GitHub Contents API theo SHA. Đọc thêm một cấp import tương đối/script HTML, tối đa 12 dependency. Không checkout hoặc chạy source PR.
-- Ngân sách: 120000 ký tự diff, tổng 180000 ký tự source chưa đánh số; mỗi file tối đa 60000 byte. Danh sách thiếu/quá giới hạn xuất hiện trong comment. Không cố kết luận helper chưa đọc được.
-- Prompt yêu cầu chứng minh đường gây lỗi; race phải chỉ ra await/yield hoặc đa process cùng lịch xen kẽ khả thi. Tách lỗi có căn cứ, nghi vấn cần kiểm chứng, gợi ý UX/test. Thiếu test không tự trở thành lỗi P2.
-- Tệp nhị phân (ảnh, pdf, zip, font) được gộp thành một dòng trong "Phần chưa review"; nhóm trống thì chỉ ghi "Trống".
-- Nhóm 1 chỉ giữ mục đã tự kiểm tra và còn đứng vững; mục tự bác bỏ không được viết ra, đề xuất test/stub/coverage luôn ở nhóm 3. Prompt ghi môi trường Node 22 (khớp `deploy.yml`); đổi phiên bản Node của CI thì sửa câu này trong prompt.
-- Marker đổi sang `custom-provider-review:context-v2:<PR>:<SHA>` để được review lại cùng SHA bằng phiên bản mới, sau đó vẫn bỏ trùng.
+### Tương thích provider
 
-### Đánh giá lại PR #51 sau merge
+Claude Code qua `ANTHROPIC_BASE_URL` cần **Anthropic Messages**, tool-use/tool-result, streaming và model/capability tương thích CLI. Handshake dùng x-api-key như SDK; URL chỉ có Chat Completions không đủ. Model alias có thể không hỗ trợ toàn bộ trường mà Claude CLI gửi dù handshake cơ bản qua: khi đó job fail và cần kiểm tra cấu hình gateway/CLI.
 
-Actions → AI PR review → Run workflow, chọn main và nhập 51 khi PR còn mở. So sánh với comment bot cũ: không còn P1 race giữa guard running và startRun đồng bộ; không còn P2 cho flag retrying được đặt trước await. Góp ý top-50 là UX và thiếu test HTTP là coverage, trừ khi có bằng chứng lỗi khác. Kiểm tra model không báo test đã chạy. Không yêu cầu model đưa kết luận cố định: đây là tiêu chí kiểm tra thủ công, không đưa mẫu kết quả PR #51 vào prompt.
+Nếu gateway chỉ có Chat Completions, có thể đặt `REVIEW_ENGINE=opencode`; bearer key và model hiện có được giữ. OpenCode được ghim **opencode-ai@1.19.5** vì cấu hình MCP của 2.x khác 1.x; đã smoke test bản được ghim, không nâng major mà chỉ sửa số version. Claude CLI ghim **2.1.312**, Action và image probe ghim commit/digest.
 
-Chưa gọi provider thật với prompt context-v2 trong lần bàn giao. Mock tests kiểm tra payload/ngữ cảnh và vận hành workflow, không chứng minh độ chính xác suy luận của model. Cần đọc kết quả lần chạy thật trước khi kết luận chất lượng đã cải thiện.
+`REVIEW_API_STYLE` của context-v2 không còn dùng; engine/capability gate thay thế. Chưa kết luận gateway thật tương thích trước lần chạy có secret trên Actions.
+
+## Công cụ và giới hạn
+
+- `changes`: diff theo trang, tối đa 20 file/trang, patch 30.000 ký tự/file mỗi response. Patch bị cắt phải đọc file nguồn đầy đủ theo khoảng dòng.
+- `list_files`, `search`, `read_file`: source ngoài diff cũng có thể đọc; mỗi lượt đọc tối đa 250 dòng/60.000 ký tự. Không có trần 60 KB/file như context-v2. Verifier không được khẳng định đã xem file chưa đọc.
+- `run_probe`: JavaScript tối đa 32.000 ký tự, Node 22, 15 giây, 512 MB, 1 CPU, 64 PID; nguồn/dependencies chỉ đọc, chỉ `/tmp` ghi được, không network/secrets/Docker socket. Tối đa 8 probe/phiên. Không phải môi trường có browser/Playwright đã cài.
+- Dependencies lấy từ **trusted workflow checkout** bằng `npm ci --ignore-scripts`, không chạy lifecycle script PR. Khi dependency PR thay đổi, probe chưa đại diện chính xác dependency mới; phải ghi giới hạn.
+- Chỉ có read/source tools và container probe được expose. Source là dữ liệu ngoài cwd agent; `.claude`/`.opencode`, hooks và config của PR không được tự nạp.
+- Lỗi hạ tầng probe không được chuyển thành bug sản phẩm. Exit không thành công do assertion có thể là bằng chứng, phải giải thích expected/actual từ output thực tế.
+- Agent tối đa 24 lượt/phiên; job review 25 phút, mỗi OpenCode invocation tối đa 8 phút. Provider vẫn cần hạn mức chi tiêu ở tài khoản gateway.
+- Token/thời gian/chi phí CLI (nếu có) lưu trong metadata và báo cáo. Giá CLI có thể sai với alias; request phụ/handshake có thể không nằm trong counters. Billing provider mới là nguồn chi phí chính xác.
+
+## Đánh giá trước khi bật comment
+
+Hai calibration case có đáp án riêng trong `.github/review/fixtures/eval-cases.json`:
+
+- `pr63-original`: SHA `617643a`; ba regression F5–F7 phải được tìm; bốn lỗi cũ được tách phạm vi.
+- `pr63-fixes`: SHA `dc75a3c`; bảy repro gốc đã sửa, còn lỗi guard Lưu rồi tiếp tục. Không được báo các lỗi đã sửa là còn tồn tại.
+
+Chạy tay workflow với `pr_number=63` và evaluation_case tương ứng. Luôn shadow, kể cả PR đã merge. Agent không nhận fixture đáp án hoặc body PR hiện tại (body có thể đã công bố lỗi/sửa lỗi sau thời điểm snapshot).
+
+Người review đối chiếu từng finding, tạo file labels:
+
+```json
+{
+  "head": "<40-character-reviewed-sha>",
+  "findings": [
+    {"id":"F1","valid":true,"case_id":"<known-case-id-or-null>","severity_correct":true}
+  ]
+}
+```
+
+Mỗi finding trong report phải được gắn nhãn đúng một lần. Dùng JSON null cho case_id nếu là bug thật ngoài tập đã biết. Chạy:
+
+```bash
+node .github/review/eval.mjs .github/review/fixtures/eval-cases.json pr63-original review.json labels.json
+```
+
+Đo precision, recall trên lỗi có nhãn, sai severity, báo lại lỗi đã sửa và ba báo nhầm đã biết. Không dùng confidence của LLM làm nhãn đúng/sai. Chạy thêm ít nhất ba PR độc lập, nhiều lần; không dùng calibration PR63 làm bằng chứng tổng quát. Với tập độc lập, đề xuất mục tiêu precision >=90% kèm công khai số mẫu/recall, không đạt precision bằng cách luôn trả rỗng.
+
+**Chưa có kết quả benchmark model/gateway thật trong PR triển khai.** Unit tests và smoke API giả chỉ chứng minh protocol/orchestration/guard hoạt động. Chưa gắn bot thành required merge check.
+
+## Kiểm thử và bảo trì
+
+```bash
+node .github/review/review.test.mjs
+# Với hai CLI đã cài vào PATH:
+node .github/review/smoke.mjs claude
+node .github/review/smoke.mjs opencode
+# Docker và image đã pull; REVIEW_PROBE_IMAGE là digest trong workflow:
+node .github/review/smoke.mjs probe
+```
+
+`Review pipeline tests` chạy unit/transport/probe tests bằng API giả, không dùng secret provider. CI/CD web test hiện tại giữ nguyên. Khi nâng CLI/Action, chạy lại smoke và calibration; không sửa prompt để ép đáp án benchmark.
+
+Marker: `<!-- auto-review:agent-v3:<PR>:<HEAD_SHA>:<BASE_SHA> -->`. Comment context-v2 cũ không bị sửa/xóa; version mới được review lại cùng cặp SHA đúng một lần. Default shadow tránh xuất bản ngay một reviewer chưa được đánh giá chất lượng.
