@@ -22,7 +22,7 @@ jobs:
     steps:
       # No checkout, npm install, shell execution of PR content, or model tools.
       # pull_request_target runs this trusted base workflow, never the PR's code.
-      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
