@@ -19,6 +19,7 @@ Khóa API của provider có thể bị tính phí theo tài khoản provider. C
 - Chỉ review PR cùng repository, không draft/đóng/fork; người kích hoạt cần quyền write/maintain/admin. Bỏ qua các bot không có quyền tương ứng.
 - Một comment mỗi SHA/phiên bản reviewer, kiểm tra head lần nữa trước khi đăng. Không auto approve/merge. CI test tiếp tục độc lập.
 - Giới hạn 120000 ký tự diff; bỏ binary/patch thiếu/phần quá giới hạn và nêu rõ phần bỏ qua. Reviewer đọc diff và source theo ngân sách bên dưới, không xác nhận toàn bộ repo, không chạy test. Dùng chat review thủ công để điều tra sâu khi cần.
+- Provider trả 502/503/504 thì thử lại đúng 1 lần sau 5 giây; các lỗi khác không thử lại. Nginx của provider cần `proxy_read_timeout`/`proxy_send_timeout` khoảng 180s (mặc định 60s sẽ cắt review dài).
 - Lỗi provider/thiếu key/đầu ra bị cắt làm workflow fail, không báo review pass. HTTP redirect bị chặn để không chuyển khóa sang host khác.
 
 Sau khi Action hoạt động ổn định, tắt lịch review trong chat để tránh hai hệ thống cùng comment.
