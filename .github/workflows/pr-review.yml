@@ -27,7 +27,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
           REVIEW_BASE_URL: ${{ vars.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
-          REVIEW_MODEL: ${{ vars.REVIEW_MODEL || 'kr/claude-sonnet-4.5' }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL || secrets.REVIEW_MODEL || 'kr/claude-sonnet-4.5' }}
           REVIEW_API_STYLE: ${{ vars.REVIEW_API_STYLE || 'chat-completions' }}
         with:
           script: |
