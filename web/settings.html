@@ -156,12 +156,14 @@ const post = (url, body = {}) => {
   const run = (async () => {
     $('#savingBadge').hidden = false;
     for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = true;
+    const was = document.activeElement;
+    $('#page').inert = true; // không cho sửa tiếp khi đang lưu: phản hồi của server dựng lại cả trang nên sẽ ghi đè phần vừa gõ thêm
     try {
       const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
       return r.ok ? d : { errors: d.errors || [r.statusText] };
     } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'] }; }
-    finally { $('#savingBadge').hidden = true; for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = false; }
+    finally { $('#savingBadge').hidden = true; $('#page').inert = false; for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = false; if (was?.isConnected) was.focus(); }
   })();
   return (saving = run);
 };

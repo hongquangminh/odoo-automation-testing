@@ -96,8 +96,8 @@ $('#gen').onclick = async () => {
   const f = $('#file').files[0];
   const text = $('#paste').value.trim();
   if (!f && !text) return msg('Chọn file hoặc dán nội dung test case trước');
+  if (!$('#out').hidden && !saved && !await ask({ title: 'Thay bản nháp đang có?', text: 'Bản nháp hiện tại chưa lưu. Sinh lại sẽ thay nó bằng bản mới, nội dung bạn đã sửa sẽ mất.', ok: 'Sinh lại, bỏ bản nháp' })) return;
   msg('');
-  $('#out').hidden = true;
   $('#gen').disabled = true;
   $('#hint').textContent = '🤖 AI đang đọc test case và đối chiếu menu trên Odoo…';
   const name = f ? f.name : 'dan-noi-dung.txt';

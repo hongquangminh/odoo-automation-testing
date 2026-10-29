@@ -935,3 +935,78 @@ test('Điện thoại 390px: lỗi cú pháp dài ở Soạn kịch bản và m�
   await page.waitForSelector('.qc-dlg[open] #qcLp');
   await dialogFits('.qc-dlg', 'hết phiên');
 });
+
+test('Kịch bản: nút Dừng ở banner đang chạy hỏi xác nhận rồi gửi lệnh dừng', async () => {
+  await ensureEnv('Dev');
+  const run = await post('/api/run?file=' + encodeURIComponent('features/default/ban-hang/a.feature'));
+  assert.equal(run.status, 200);
+  try {
+    const page = await newPage();
+    await page.goto(BASE + '/');
+    await page.waitForSelector('#banner:not([hidden]) [data-stop]');
+    await page.click('#banner [data-stop]');
+    await page.waitForSelector('.qc-dlg[open]');
+    assert.match(await page.innerText('.qc-dlg'), /Dừng lần chạy đang diễn ra/);
+    await page.click('.qc-dlg [value=yes]');
+    for (let i = 0; i < 80 && (await get('/api/state')).body.runs.find((r) => r.id === run.body.id)?.status !== 'stopped'; i++) await new Promise((r) => setTimeout(r, 250));
+    assert.equal((await get('/api/state')).body.runs.find((r) => r.id === run.body.id).status, 'stopped');
+  } finally { if ((await get('/api/state')).body.running) await post('/api/stop'); }
+  for (let i = 0; i < 60 && (await get('/api/state')).body.running; i++) await new Promise((r) => setTimeout(r, 250));
+});
+
+test('Soạn kịch bản: đổi tên trong lúc kiểm tra file thì vẫn ghi đúng tên đã chụp; lỗi 500 khi kiểm tra thì không ghi', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#name', 'doi-ten-a.feature');
+  let release; const gate = new Promise((ok) => (release = ok));
+  const saved = [];
+  await page.route('**/api/save?**', (r) => { saved.push(decodeURIComponent(new URL(r.request().url()).searchParams.get('path'))); return r.continue(); });
+  await page.route('**/api/file?**', async (r) => { await gate; await r.fulfill({ status: 404, body: 'Không có file' }); });
+  await page.click('#save');
+  await page.fill('#name', 'doi-ten-b.feature'); // đổi tên khi GET kiểm tra file còn đang chờ
+  release();
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu'));
+  assert.deepEqual(saved, ['features/default/doi-ten-a.feature']);
+  assert.equal(await page.innerText('#state'), '● Chưa lưu'); // ô tên đang là B, file đã lưu là A
+  await page.unroute('**/api/file?**');
+  await page.route('**/api/file?**', (r) => r.fulfill({ status: 500, body: 'lỗi' }));
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('không kiểm tra được file đã có'));
+  assert.equal(saved.length, 1); // HTTP 500 không được coi là "chưa có file"
+});
+
+test('Cấu hình: đang lưu thì không sửa tiếp được, phản hồi của server không ghi đè nội dung vừa gõ', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/settings');
+  await page.waitForSelector('#fp');
+  let release; const gate = new Promise((ok) => (release = ok));
+  let hit = false;
+  await page.route('**/api/admin/project', async (r) => { if (r.request().method() === 'POST') { hit = true; await gate; } await r.continue(); });
+  await page.fill('#name', 'Dự án đổi tên A');
+  await page.click('#fp button[type=submit]');
+  while (!hit) await page.waitForTimeout(50);
+  assert.equal(await page.$eval('#page', (e) => e.inert), true); // ô nhập bị khoá cho tới khi server trả lời
+  release();
+  await page.waitForFunction(() => !document.querySelector('#page').inert);
+  assert.equal(await page.inputValue('#name'), 'Dự án đổi tên A');
+  assert.equal(await page.isHidden('#dirtyBadge'), true);
+});
+
+test('Sinh AI: sinh lại khi bản nháp chưa lưu thì hỏi; lỗi khi sinh lại vẫn giữ bản nháp trên màn hình', async () => {
+  const page = await newPage();
+  await aiDraft(page);
+  await page.fill('#text', FEATURE('Bản đã sửa tay'));
+  await page.click('#gen');
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgNo'); // thôi: không sinh, không mất chỉnh sửa
+  assert.match(await page.inputValue('#text'), /Bản đã sửa tay/);
+  await page.unroute('**/api/generate?**');
+  await page.route('**/api/generate?**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ errors: ['AI lỗi'] }) }));
+  await page.click('#gen');
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgYes');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('AI lỗi'));
+  assert.equal(await page.isHidden('#out'), false); // thấy lại bản nháp để lưu
+  assert.match(await page.inputValue('#text'), /Bản đã sửa tay/);
+});

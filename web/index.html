@@ -260,10 +260,11 @@ async function refresh() {
 }
 
 $('#banner').addEventListener('click', async (e) => {
-  if (!e.target.dataset.stop) return;
+  const btn = e.target.closest('[data-stop]');
+  if (!btn) return;
   if (!await qcConfirm({ title: 'Dừng lần chạy đang diễn ra?', text: 'Kịch bản đã chạy xong vẫn được ghi lại. Kịch bản đang chạy dở bị bỏ, không tính là lỗi. Trạng thái trên Odoo có thể còn dở dang (đơn nháp, phiên POS chưa đóng).', ok: 'Dừng lần chạy', danger: true })) return;
-  e.target.disabled = true;
-  try { await api('api/stop'); msg('Đang dừng… vài giây nữa kết quả phần đã chạy sẽ hiện ở trang Kết quả chạy.', 'info'); } catch (err) { msg(err.message); e.target.disabled = false; }
+  btn.disabled = true;
+  try { await api('api/stop'); msg('Đang dừng… vài giây nữa kết quả phần đã chạy sẽ hiện ở trang Kết quả chạy.', 'info'); } catch (err) { msg(err.message); btn.disabled = false; }
   refresh();
 });
 $('#cases').addEventListener('change', (e) => {

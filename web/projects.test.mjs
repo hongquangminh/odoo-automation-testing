@@ -90,6 +90,8 @@ test('ticket: chỉ nhận link http/https, gắn lại thì thay, gỡ bằng l
   assert.throws(() => store.setTicket(id, { ...k, url: 'https://u:p@t.vn/1' }), Invalid);
   assert.throws(() => store.setTicket(id, { ...k, envId: 'khac', url: 'https://t.vn/1' }), /Môi trường/);
   store.setTicket(id, { ...k, url: 'https://t.vn/1' });
+  assert.throws(() => store.setTicket(id, { ...k, url: 'javascript:alert(1)' }), Invalid);
+  assert.deepEqual(store.project(id).tickets.map((t) => t.url), ['https://t.vn/1']); // link mới bị từ chối thì link cũ còn nguyên
   store.setTicket(id, { ...k, url: 'https://t.vn/2' });
   store.setTicket(id, { ...k, title: 'B', url: 'http://t.vn/3' });
   assert.deepEqual(store.project(id).tickets.map((t) => [t.title, t.url]), [['A', 'https://t.vn/2'], ['B', 'http://t.vn/3']]);

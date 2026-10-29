@@ -173,13 +173,14 @@ async function save() {
   if (!p) { msg('Nhập tên file trước khi lưu'); return null; }
   if (saving) return null; // chặn bấm lưu song song
   saving = true;
+  const body = $('#text').value, name = $('#name').value; // chụp nội dung và tên một lần trước mọi await: file ghi xuống phải đúng bản đã chụp
   try {
     if (p !== savedPath) { // file mới hoặc đổi tên: nếu dự án đã có file trùng tên thì hỏi, không ghi đè âm thầm
       const ex = await fetch('api/file?path=' + encodeURIComponent(p)).catch(() => null);
       if (!ex) { msg('Chưa lưu: không kết nối được máy chủ. Nội dung bạn soạn vẫn còn trên trang, thử lại khi có mạng.'); return null; }
-      if (ex.ok && !await qcConfirm({ title: `Ghi đè ${$('#name').value.trim()}?`, text: 'Dự án đã có file này. Ghi đè sẽ thay nội dung cũ bằng nội dung đang soạn.', ok: 'Ghi đè' })) return null;
+      if (ex.ok && !await qcConfirm({ title: `Ghi đè ${name.trim()}?`, text: 'Dự án đã có file này. Ghi đè sẽ thay nội dung cũ bằng nội dung đang soạn.', ok: 'Ghi đè' })) return null;
+      if (!ex.ok && ex.status !== 404) { msg(`Chưa lưu: không kiểm tra được file đã có chưa (HTTP ${ex.status}). Nội dung bạn soạn vẫn còn trên trang, thử lại sau.`); return null; } // chỉ 404 mới là "chưa có file"
     }
-    const body = $('#text').value, name = $('#name').value;
     const r = await post('api/save?path=' + encodeURIComponent(p), body);
     if (r.errors.length) { msg('Chưa lưu được:\n' + r.errors.join('\n')); return null; } // lỗi thì giữ nguyên trạng thái chưa lưu
     savedPath = r.path;
