@@ -14,7 +14,7 @@ import { exportRuns } from './export.mjs';
 import { Invalid, openStore, slug } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
-import { CHANNEL_INFO, dueSlot, runMessage, sendNotify } from './schedule.mjs';
+import { CHANNEL_INFO, dueSlot, nextRun, runMessage, sendNotify } from './schedule.mjs';
 import { compareRuns, dashboard, forEnv, failedSchedules, histories, retryFiles, ticketIndex } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -60,7 +60,8 @@ const adminView = (p, listUsers) => ({
   id: p.id, name: p.name, owner: p.owner ?? null, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
   envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password), roles: (e.roles ?? []).map((r) => ({ name: r.name, slug: slug(r.name), user: r.user, hasPassword: !!store.unseal(r.password) })) })),
-  schedules: p.schedules ?? [], tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
+  schedules: (p.schedules ?? []).map((s) => { const due = dueSlot(s); return { ...s, next: nextRun(s), waiting: !!due && !due.expired }; }), // waiting: đã đến giờ nhưng chờ lần chạy khác xong
+  tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
   channels: CHANNEL_INFO, notify: { baseUrl: p.notify?.baseUrl ?? '', values: Object.fromEntries(CHANNEL_INFO.flatMap((c) => c.fields.map((f) => [f.key, f.secret ? !!store.unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? '']))) }, // ô bí mật chỉ báo đã có hay chưa
   users: listUsers && !p.owner ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
 });
@@ -145,21 +146,21 @@ async function streamAi(res, what, work) {
   }
 }
 
-/** Kiểm tra trước khi nhận file; trả về danh sách lỗi (rỗng = hợp lệ) */
-function check(path, buf) {
-  if (path.endsWith('.feature')) return checkFeature(buf.toString('utf8'), basename(path));
+/** Chuyển file thành Gherkin và kiểm tra; trả { errors (rỗng = hợp lệ), text } */
+function convert(path, buf) {
+  if (path.endsWith('.feature')) { const text = buf.toString('utf8'); return { errors: checkFeature(text, basename(path)), text }; }
   const tmp = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);
   writeFileSync(tmp, buf);
   try {
-    execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe' });
-    return [];
+    return { errors: [], text: execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' }) };
   } catch (e) {
     const msg = /^\w*Error: (.+ \/ sheet .+)$/m.exec(String(e.stderr))?.[1] || 'File không phải Excel .xlsx hoặc bị hỏng';
-    return [msg.replaceAll(basename(tmp), basename(path))];
+    return { errors: [msg.replaceAll(basename(tmp), basename(path))], text: '' };
   } finally {
     unlinkSync(tmp);
   }
 }
+const check = (path, buf) => convert(path, buf).errors;
 /** Lưu nếu hợp lệ; cảnh báo nhãn không thấy trên Odoo không chặn lưu */
 async function save(path, buf, conn) {
   const errors = check(path, buf);
@@ -170,7 +171,10 @@ async function save(path, buf, conn) {
   return { errors, warnings: await labelWarnings(conn, asGherkin(path), basename(path)) };
 }
 
+// Lệnh chạy test (nhận bộ lọc file qua "$@"); QC_RUN_CMD chỉ để test tự động thay bằng lệnh giả, không cần Odoo
+const RUN_CMD = process.env.QC_RUN_CMD || 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json,./web/progress-reporter.mjs "$@"';
 let running = null; // id lần chạy hiện tại; chạy lần lượt vì dùng chung 1 tài khoản Odoo
+let proc = null; // tiến trình test của lần chạy đó: { child, stoppedBy }; nút Dừng ngắt nhóm tiến trình này
 
 function readMeta(id) {
   try { return JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8')); } catch { return null; }
@@ -187,7 +191,8 @@ function listRuns(projectId, limit = 50) {
   }
   return out;
 }
-const withTests = (m) => (m.status === 'running' || m.tests ? m : withResults(m));
+const readProgress = (id) => { try { return JSON.parse(readFileSync(join(RUNS, id, 'progress.json'), 'utf8')); } catch { return null; } }; // do web/progress-reporter.mjs ghi trong lúc chạy
+const withTests = (m) => (m.status === 'running' ? { ...m, progress: readProgress(m.id) } : m.tests ? m : withResults(m));
 /** Lần chạy của dự án, lọc theo môi trường (null = tất cả) và khoảng thời gian [from, to) dạng ISO */
 const runsBetween = (projectId, envId, from, to) => listRuns(projectId, Infinity).filter((m) => (!envId || m.envId === envId) && (!from || m.startedAt >= from) && (!to || m.startedAt < to));
 /** Phân hệ Odoo của file kịch bản trong 1 dự án */
@@ -224,34 +229,46 @@ function startRun(files, tag, project, target, { by, retryOf, onDone } = {}) {
   if (tag) filters.push('--grep', `@${escapeRegex(tag)}(?![^\\s])`); // chỉ chạy kịch bản có đúng tag này
   const log = createWriteStream(join(dir, 'log.txt'));
   const s = store.conn(target);
-  const child = spawn('sh', ['-c', 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json "$@"', 'sh', ...filters], {
-    cwd: ROOT,
+  const child = spawn('sh', ['-c', RUN_CMD, 'sh', ...filters], {
+    cwd: ROOT, detached: true, // nhóm tiến trình riêng để Dừng ngắt được cả npm/playwright/trình duyệt
     env: {
       ...process.env,
       ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO_ROLES: JSON.stringify(s.odooRoles), ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
       CI: '1', FORCE_COLOR: '0',
       PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',
-      PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'),
+      PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'), QC_PROGRESS_FILE: join(dir, 'progress.json'),
     },
   });
+  proc = { child };
   child.stdout.pipe(log, { end: false });
   child.stderr.pipe(log, { end: false });
   child.on('close', (code) => {
     log.end();
-    const done = withResults({ ...meta, status: code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
-    const final = done.tests ? done : { ...done, note: logReason(join(dir, 'log.txt')) };
+    const stoppedBy = proc?.stoppedBy;
+    const done = withResults({ ...meta, status: stoppedBy ? 'stopped' : code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
+    const final = stoppedBy ? { ...done, note: `Đã dừng bởi ${stoppedBy}${done.tests ? `, ${done.tests.filter((t) => t.status !== 'skipped').length} kịch bản đã chạy xong trước khi dừng` : ''}` }
+      : done.tests ? done : { ...done, note: logReason(join(dir, 'log.txt')) };
     writeMeta(id, final);
-    running = null;
+    running = proc = null;
     onDone?.(final);
   });
   return id;
+}
+
+/** Dừng lần chạy đang diễn ra: SIGINT cho Playwright kịp ghi báo cáo phần đã chạy, 15 giây sau còn sống thì ngắt hẳn cả nhóm tiến trình */
+function stopRun(by) {
+  const { child } = proc;
+  proc.stoppedBy = by;
+  const kill = (sig) => { try { process.kill(-child.pid, sig); } catch {} };
+  kill('SIGINT');
+  setTimeout(() => proc?.child === child && kill('SIGKILL'), 15_000).unref();
 }
 
 /** Chạy theo lịch: kiểm tra mỗi 30 giây, đến giờ mà đang có lần chạy khác thì đợi (tối đa GRACE_MIN phút) vì dùng chung 1 tài khoản Odoo */
 function runSchedule(p, s, key, skipNote) {
   const env = p.envs.find((e) => e.id === s.envId);
   const cfg = store.notifyConf(p);
-  const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl }))
+  const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(p.tickets) }))
     .then((r) => r.filter((x) => !x.ok).forEach((x) => console.error(`Gửi ${x.channel} lỗi: ${x.message}`)));
   const fail = (note) => {
     store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
@@ -388,7 +405,7 @@ const server = createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/api/admin/notify') return store.saveNotify(project.id, body), view();
       if (req.method === 'POST' && p === '/api/admin/notify/test') {
         const sent = await sendNotify(store.notifyConf(project), `🔔 Tin thử từ QC web, dự án ${project.name}. Nhận được tin này là cấu hình đúng.`);
-        return json(res, { ok: !!sent.length && sent.every((x) => x.ok), message: sent.length ? sent.map((x) => `${x.channel}: ${x.ok ? 'gửi được' : 'lỗi ' + x.message}`).join('; ') : 'Chưa cấu hình nơi nhận nào, nhập rồi bấm Lưu trước' });
+        return json(res, { ok: !!sent.length && sent.every((x) => x.ok), channels: sent, message: sent.length ? sent.map((x) => `${x.channel}: ${x.ok ? 'gửi được' : 'lỗi ' + x.message}`).join('; ') : 'Chưa cấu hình nơi nhận nào, nhập rồi bấm Lưu trước' });
       }
       if (req.method === 'POST' && p === '/api/admin/env/delete') return store.deleteEnv(project.id, body.id), view();
       if (req.method === 'POST' && p === '/api/admin/env/test') {
@@ -512,6 +529,10 @@ const server = createServer(async (req, res) => {
       if (!project) return noProject();
       const path = qc(name.endsWith('.xlsx') ? `testcases/${project.id}/${name}` : `features/${project.id}/${name}`);
       if (!path) return json(res, { errors: ['Chỉ nhận file .xlsx hoặc .feature'] }, 400);
+      if (q('dry')) { // xem trước, không ghi: tên kịch bản trong file và file này có thay file cũ không
+        const { errors, text } = convert(path, await readBody(req));
+        return json(res, { errors, path, exists: existsSync(join(ROOT, path)), scenarios: [...text.matchAll(/^\s*(?:Kịch bản|Scenario)\s*:\s*(.+?)\s*$/gm)].map((x) => x[1]) });
+      }
       if (running) return busy(res);
       const r = await save(path, await readBody(req), conn);
       return json(res, { ...r, path }, r.errors.length ? 400 : 200);
@@ -543,6 +564,12 @@ const server = createServer(async (req, res) => {
       store.setTicket(project.id, JSON.parse((await readBody(req)).toString('utf8') || '{}'));
       return json(res, { errors: [] });
     }
+    if (req.method === 'POST' && p === '/api/stop') {
+      const m = running && readMeta(running);
+      if (!m || m.projectId !== project?.id) return json(res, { errors: ['Không có lần chạy nào đang diễn ra trong dự án này'] }, 404);
+      if (!proc.stoppedBy) stopRun(session.user);
+      return json(res, { id: running });
+    }
     if (req.method === 'POST' && p === '/api/run') {
       if (running) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
       if (!project) return noProject();
@@ -573,6 +600,6 @@ const server = createServer(async (req, res) => {
 });
 
 // Lần chạy bị ngắt giữa chừng (server tắt) thì đánh dấu lỗi
-for (const m of listRuns()) if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: 'Server khởi động lại khi đang chạy' });
+for (const { progress, ...m } of listRuns()) if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: 'Server khởi động lại khi đang chạy' });
 setInterval(tickSchedules, 30_000);
 server.listen(PORT, () => console.log(`Web QC: http://localhost:${PORT}`));

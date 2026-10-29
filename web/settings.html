@@ -40,6 +40,7 @@
   .role { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; margin-top: 6px; } .role input { margin: 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   @media (max-width: 600px) { .grid2, .role { grid-template-columns: 1fr; } .tabs button { padding: 10px 9px; font-size: 14px; } .bar h2 { margin-top: 0; } }
+  .sum { background: var(--bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 12px 0 0; }
   .badge { display: inline-block; font-size: 13px; padding: 2px 9px; border-radius: 12px; background: #e8e8e8; color: #555; }
   .badge.ok { background: #e3f3e6; color: var(--ok); } .badge.bad { background: #fdecea; color: var(--bad); } .badge.warn { background: #fff1d6; color: var(--warn); }
   table { width: 100%; border-collapse: collapse; margin: 8px 0; }
@@ -61,7 +62,7 @@
 <script src="nav.js"></script>
 <header class="pg-head">
   <div><p class="pg-eyebrow">Quản trị dự án</p><h1>Cấu hình dự án</h1><p class="muted">Quản lý kết nối, quyền truy cập và AI cho <b id="title"></b>. Chỉ áp dụng cho dự án đang chọn ở thanh trên.</p></div>
-  <span class="status bad" id="dirtyBadge" role="status" hidden>● Chưa lưu thay đổi</span>
+  <span><span class="status bad" id="dirtyBadge" role="status" hidden>● Chưa lưu thay đổi</span> <span class="status wait" id="savingBadge" role="status" hidden>Đang lưu…</span></span>
 </header>
 <div id="page" hidden>
   <div class="tabs" role="tablist">
@@ -112,6 +113,7 @@
     <form id="fn" style="max-width:640px">
       <div id="channels"></div>
       <div class="acts"><button type="submit">Lưu nơi nhận</button><button type="button" class="alt" id="testNotify">Gửi thử</button><span class="badge" id="notifyStatus" hidden></span></div>
+      <div id="notifyDetail" aria-live="polite"></div>
     </form>
   </section>
 
@@ -148,12 +150,20 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 let toastTimer;
 const msg = (text, cls = 'err') => { const t = $('#toast'); clearTimeout(toastTimer); t.textContent = text; t.className = text ? cls : ''; if (text) toastTimer = setTimeout(() => (t.className = ''), 6000); };
-const post = async (url, body = {}) => {
-  try {
-    const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
-    const d = await r.json().catch(() => ({}));
-    return r.ok ? d : { errors: d.errors || [r.statusText] };
-  } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'] }; }
+let saving = null; // lời gọi lưu đang chạy gần nhất; "Lưu rồi tiếp tục" đợi nó xong
+// Đang lưu: khoá mọi nút Lưu và báo "Đang lưu…" cho tới khi server trả lời, lỗi thì mở lại và giữ nguyên nội dung đang nhập
+const post = (url, body = {}) => {
+  const run = (async () => {
+    $('#savingBadge').hidden = false;
+    for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = true;
+    try {
+      const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      return r.ok ? d : { errors: d.errors || [r.statusText] };
+    } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'] }; }
+    finally { $('#savingBadge').hidden = true; for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = false; }
+  })();
+  return (saving = run);
 };
 /** Hộp thoại xác nhận (hoặc nhập 1 dòng chữ nếu có input); trả về true / chuỗi đã nhập / false khi bấm Thôi */
 function ask({ title, text = '', ok, danger, input }) {
@@ -250,13 +260,40 @@ const schForm = (s) => `<form class="card" id="fs" data-id="${s ? s.id : ''}">
   <div class="acts" style="margin:0">${DAYS.map(([n, t]) => `<label style="display:inline;margin:0;font-weight:normal"><input type="checkbox" data-day="${n}" ${!s || s.days.includes(n) ? 'checked' : ''}> ${t}</label>`).join(' ')}</div>
   <label style="font-weight:normal"><input type="checkbox" id="sOnlyFail" ${s?.onlyFail ? 'checked' : ''}> Chỉ gửi tin khi có lỗi</label>
   <label style="font-weight:normal"><input type="checkbox" id="sEnabled" ${!s || s.enabled ? 'checked' : ''}> Đang bật</label>
+  <p class="sum" id="sSum" role="status" aria-live="polite"></p>
   <div class="acts"><button type="submit">Lưu lịch</button><button type="button" class="alt" data-act="cancel">Thôi</button></div>
 </form>`;
+const vnTime = (t, o = {}) => new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', ...o });
+const recipients = () => view.channels.filter(chanOn).map((c) => c.name); // kênh đã lưu đủ thông tin; dùng chung cho mọi lịch
+/** Lần chạy kế tiếp theo giờ Việt Nam (UTC+7), cùng cách tính với server (schedule.mjs nextRun) để xem trước khi chưa lưu */
+function nextVN(time, days, from = Date.now()) {
+  const [h, m] = time.split(':').map(Number), VN = 7 * 3600_000;
+  for (let i = 0; i < 8; i++) {
+    const t = new Date(from + VN + i * 864e5), at = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), h, m) - VN;
+    if (days.includes(t.getUTCDay()) && at > from) return at;
+  }
+  return null;
+}
+const sendText = () => { const r = recipients(); return r.length ? `Gửi kết quả tới ${r.join(', ')}` : '⚠ Chưa có nơi nhận nào, vào tab Thông báo để thêm'; };
 const schCard = (s) => `<div class="card" data-id="${s.id}">
-  <h3>${esc(s.name)} ${s.enabled ? '' : badge('', 'Đang tắt')}</h3>
-  <dl><dt>Môi trường</dt><dd>${esc(view.envs.find((e) => e.id === s.envId)?.name)}</dd><dt>Chạy</dt><dd>${s.tag ? `@${esc(s.tag)}` : 'Tất cả kịch bản'}</dd><dt>Giờ</dt><dd>${s.time} · ${dayText(s.days)}</dd><dt>Gửi tin</dt><dd>${s.onlyFail ? 'Chỉ khi có lỗi' : 'Mỗi lần chạy xong'}</dd><dt>Lần gần nhất</dt><dd>${esc(lastText(s.last))}</dd></dl>
+  <h3>${esc(s.name)} ${s.enabled ? '' : badge('', 'Đang tắt')} ${s.waiting ? badge('warn', 'Đã đến giờ, đang chờ lần chạy khác xong') : ''}</h3>
+  <dl><dt>Môi trường</dt><dd>${esc(view.envs.find((e) => e.id === s.envId)?.name)}</dd><dt>Chạy</dt><dd>${s.tag ? `@${esc(s.tag)}` : 'Tất cả kịch bản'}</dd><dt>Giờ</dt><dd>${s.time} · ${dayText(s.days)}</dd>
+    <dt>Lần tiếp theo</dt><dd>${s.next ? esc(vnTime(s.next)) + ' (giờ Việt Nam)' : '<span class="muted">Không có (lịch đang tắt)</span>'}</dd>
+    <dt>Lần gần nhất</dt><dd>${esc(lastText(s.last))}${s.last?.runId ? ` · <a href="results?run=${esc(s.last.runId)}">Xem lần chạy</a>` : ''}</dd>
+    <dt>Gửi tin</dt><dd>${s.onlyFail ? 'Chỉ khi có lỗi' : 'Mỗi lần chạy xong'} · ${recipients().length ? esc(recipients().join(', ')) : badge('bad', 'chưa có nơi nhận')}</dd></dl>
   <div class="acts"><button type="button" class="alt sm" data-act="edit">Sửa</button><button type="button" class="danger sm" data-act="del">Xoá</button></div>
 </div>`;
+/** Tóm tắt trước khi lưu, cập nhật theo từng thay đổi trong form */
+function schSummary() {
+  const f = $('#fs'); if (!f) return;
+  const days = [...f.querySelectorAll('[data-day]:checked')].map((i) => +i.dataset.day), time = $('#sTime').value || '02:00';
+  const env = view.envs.find((e) => e.id === $('#sEnv').value)?.name || '(chưa chọn môi trường)';
+  const next = $('#sEnabled').checked && days.length ? nextVN(time, days) : null;
+  $('#sSum').innerHTML = `<b>Tóm tắt:</b> chạy ${$('#sTag').value ? `kịch bản @${esc($('#sTag').value)}` : 'tất cả kịch bản'} trên <b>${esc(env)}</b> lúc <b>${esc(time)}</b> (giờ Việt Nam), ${days.length ? esc(dayText(days)) : '<b style="color:var(--bad)">chưa chọn ngày nào</b>'}.<br>`
+    + `${$('#sEnabled').checked ? (next ? `Lần chạy tới: <b>${esc(vnTime(next))}</b>.` : '') : 'Lịch đang tắt, sẽ không chạy.'} ${$('#sOnlyFail').checked ? 'Chỉ gửi tin khi có lỗi. ' : 'Gửi tin mỗi lần chạy xong. '}${esc(sendText())}.`;
+}
+document.addEventListener('input', (e) => e.target.closest('#fs') && schSummary());
+document.addEventListener('change', (e) => e.target.closest('#fs') && schSummary());
 let editingSch;
 function renderSchedules() {
   $('#schCount').textContent = view.schedules.length;
@@ -265,6 +302,7 @@ function renderSchedules() {
   if (editingSch === null) cards.push(schForm());
   $('#schedules').innerHTML = cards.join('') || `<div class="empty" style="grid-column:1/-1">${view.envs.length ? 'Chưa có lịch nào. Bấm "+ Thêm lịch", ví dụ chạy toàn bộ lúc 02:00 mỗi đêm.' : 'Cần thêm môi trường ở tab Môi trường trước.'}</div>`;
   $('#schedules').querySelector('input')?.focus();
+  schSummary();
 }
 const chanOn = (c) => c.fields.every((f) => f.optional || view.notify.values[f.key]);
 function renderNotify() {
@@ -310,24 +348,33 @@ const apply = (ok) => (r) => { if (r.errors) { msg(r.errors.join('\n')); return 
 const aiState = (cls, text) => { const b = $('#aiStatus'); b.hidden = !text; b.className = 'badge ' + cls; b.textContent = text; };
 const result = (r) => (r.ok ? { cls: 'ok', text: '✔ ' + r.message } : { cls: 'bad', text: '✘ ' + (r.message || r.errors.join(' ')) });
 
-/** Trước khi thay/đóng form đang sửa: còn thay đổi chưa lưu thì hỏi bỏ hay ở lại; true = được đi tiếp */
-async function leaveForm() {
+let dirtyForm = null; // form đang có thay đổi chưa lưu, để "Lưu rồi tiếp tục" gửi đúng form đó
+/** Còn thay đổi chưa lưu: hỏi ở lại / bỏ / lưu rồi tiếp tục. true = được đi tiếp (đã bỏ hoặc đã lưu thành công) */
+async function leaveForm(what = 'đi tiếp') {
   if (!dirty) return true;
-  if (!await ask({ title: 'Có thay đổi chưa lưu', text: 'Bỏ thay đổi trong form đang mở, hoặc ở lại để bấm Lưu.', ok: 'Bỏ thay đổi' })) return false;
+  const c = await qcAsk3({ text: `Bạn đã sửa nhưng chưa bấm Lưu. Ở lại để xem lại, bỏ thay đổi, hoặc lưu rồi ${what}.`, saveLabel: 'Lưu rồi tiếp tục' });
+  if (c === 'stay') return false;
+  if (c === 'save') {
+    const f = dirtyForm && document.contains(dirtyForm) ? dirtyForm : null;
+    saving = null;
+    f?.requestSubmit(); // form không hợp lệ (thiếu ô bắt buộc) thì trình duyệt báo và không gửi: saving vẫn null
+    await saving;
+    return !dirty && 'saved'; // lưu lỗi thì vẫn ở lại, nội dung còn nguyên
+  }
   dirty = false; $('#dirtyBadge').hidden = true;
-  return true;
+  return 'discarded';
 }
-// Chuyển tab khi còn thay đổi chưa lưu: hỏi ở lại hay bỏ (bỏ = vẽ lại form từ dữ liệu đã lưu)
+// Chuyển tab khi còn thay đổi chưa lưu; bỏ thay đổi = vẽ lại form từ dữ liệu đã lưu
 async function goTab(name) {
   if (name === current) return;
-  if (dirty) {
-    if (!await ask({ title: 'Có thay đổi chưa lưu', text: 'Bỏ thay đổi để chuyển tab, hoặc ở lại để bấm Lưu.', ok: 'Bỏ thay đổi' })) return;
-    editing = editingSch = undefined; show(view);
-  }
+  const left = await leaveForm('chuyển tab');
+  if (!left) return;
+  if (left === 'discarded') { editing = editingSch = undefined; show(view); }
   showTab(name);
 }
-const markDirty = () => { dirty = true; $('#dirtyBadge').hidden = false; };
-document.addEventListener('input', (e) => { if (!e.target.closest('#dlg') && e.target.closest('form')) markDirty(); });
+const markDirty = (form) => { dirty = true; dirtyForm = form || document.querySelector('#fe') || dirtyForm; $('#dirtyBadge').hidden = false; };
+window.qcGuard = () => leaveForm('chuyển dự án hoặc môi trường');
+document.addEventListener('input', (e) => { if (!e.target.closest('#dlg') && e.target.closest('form')) markDirty(e.target.closest('form')); });
 addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 document.querySelector('.tabs').onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) goTab(t.dataset.tab); };
 document.querySelector('.tabs').onkeydown = (e) => {
@@ -372,7 +419,8 @@ $('#envs').onclick = async (e) => {
     const r = result(await post('api/admin/env/test', envBody()));
     $('#formStatus').innerHTML = badge(r.cls, r.text);
   }
-  if (act === 'del' && await ask({ title: `Xoá môi trường ${env.name}?`, text: 'Lịch sử chạy cũ vẫn giữ tên môi trường.', ok: 'Xoá môi trường', danger: true })) {
+  const used = view.schedules.filter((x) => x.envId === id);
+  if (act === 'del' && await ask({ title: `Xoá môi trường ${env.name}?`, text: `${used.length ? `${used.length} lịch chạy dùng môi trường này cũng bị xoá (${used.map((x) => x.name).join(', ')}). ` : ''}Link ticket đã gắn cho môi trường này cũng bị gỡ. Lịch sử chạy cũ vẫn giữ tên môi trường.`, ok: used.length ? 'Xoá môi trường và lịch' : 'Xoá môi trường', danger: true })) {
     conn.delete(id);
     apply(`Đã xoá ${env.name}.`)(await post('api/admin/env/delete', { id }));
   }
@@ -417,9 +465,12 @@ $('#schedules').onsubmit = async (e) => {
 const notifyBody = () => ({ ...Object.fromEntries([...document.querySelectorAll('#channels [data-key]')].map((i) => [i.dataset.key, i.value])), clear: [...document.querySelectorAll('#channels [data-clear]:checked')].map((i) => i.dataset.clear), baseUrl: location.origin });
 $('#fn').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu nơi nhận kết quả. Bấm "Gửi thử" để kiểm tra.')(await post('api/admin/notify', notifyBody())); };
 $('#testNotify').onclick = async () => {
-  const b = $('#notifyStatus'); b.hidden = false; b.className = 'badge'; b.textContent = 'Đang gửi…';
-  const r = result(await post('api/admin/notify/test'));
-  b.className = 'badge ' + r.cls; b.textContent = r.text;
+  const b = $('#notifyStatus'); b.hidden = false; b.className = 'badge'; b.textContent = 'Đang gửi…'; $('#notifyDetail').innerHTML = '';
+  const r = await post('api/admin/notify/test');
+  if (r.errors) { b.className = 'badge bad'; b.textContent = '✘ ' + r.errors.join(' '); return; }
+  b.className = 'badge ' + (r.ok ? 'ok' : 'bad'); b.textContent = r.ok ? '✔ Đã gửi tin thử' : '✘ ' + (r.channels.length ? 'Có kênh gửi lỗi' : r.message);
+  // kết quả từng kênh, kênh lỗi kèm lý do
+  $('#notifyDetail').innerHTML = r.channels.map((c) => `<p>${badge(c.ok ? 'ok' : 'bad', c.ok ? '✔ ' + c.channel + ': gửi được' : '✘ ' + c.channel + ': ' + c.message)}</p>`).join('');
 };
 
 // Tab AI

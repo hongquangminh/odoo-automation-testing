@@ -41,6 +41,10 @@
     #runs td.acts > * { margin: 0 0 6px 6px; }
     #runs td:nth-child(5) { min-width: 180px; }
   }
+  .why { margin-top: 4px; }
+  .hint { margin-top: 8px; padding: 8px 10px; background: #fff8e1; border-radius: 8px; font-size: 13px; }
+  .sc.focus { outline: 3px solid var(--brand); outline-offset: 2px; }
+  td progress { display: block; width: 150px; max-width: 100%; margin-bottom: 2px; }
   .tk { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
 </style>
 </head>
@@ -84,7 +88,8 @@ const shown = (p) => esc(p.replace(/^(testcases|features)\/[^/]+\//, '$1/')); //
 const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
 const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
 const want = new URLSearchParams(location.search).get('run'); // ?run=<id>: mở sẵn và cuộn tới lần chạy này
-let focused = false;
+const wantTitle = new URLSearchParams(location.search).get('t'); // &t=<tên kịch bản>: cuộn tới đúng kịch bản lỗi trong lần chạy đó (từ Tổng quan)
+let focused = false, focusedCase = false;
 /** fetch + parse JSON; lỗi mạng hoặc phản hồi không phải JSON trả { errors, net } thay vì ném lỗi */
 async function api(url, opts) {
   try { return await (await fetch(url, opts)).json(); } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'], net: true }; }
@@ -105,13 +110,29 @@ const tkOf = (m, t) => tickets.get(tkKey(m.envId, t.file, t.title));
 const tkLabel = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').slice(0, 60); } catch { return u; } };
 
 function result(m) {
-  if (m.status === 'running') return '<span class="run">⏳ Đang chạy…</span>';
+  if (m.status === 'running') return `<span class="run">⏳ Đang chạy…</span><div class="muted">${qcProgress(m)}</div>`;
   const s = m.stats || {};
   const detail = s.passed !== undefined ? ` — đạt ${s.passed}, lỗi ${s.failed}${s.skipped ? `, bỏ qua ${s.skipped}` : ''}` : '';
   const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "Log" để xem lỗi';
+  if (m.status === 'stopped') return `<span class="run">■ Đã dừng${detail}</span>${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}`;
   return m.status === 'passed' ? `<span class="ok">✔ Đạt${detail}</span>` : `<span class="bad">✘ Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
 }
 
+const plain = (x) => String(x || '').replace(/\u001b\[\d+m/g, '');
+/** Mong đợi / thực tế đọc từ thông báo gốc của Playwright, nếu lỗi là so sánh giá trị */
+function expectActual(raw) {
+  const m = plain(raw), e = /Expected(?: string| pattern)?: (.+)/.exec(m)?.[1], r = /Received(?: string)?: (.+)/.exec(m)?.[1];
+  return e ? { expected: e.trim(), actual: (r ?? '(không thấy)').trim() } : null;
+}
+/** Gợi ý cách xử lý theo kiểu lỗi, để QC không phải đọc log */
+function hintOf(t) {
+  const m = plain(t.raw || t.error);
+  if (expectActual(m)) return 'Giá trị trên màn hình khác với kịch bản. Nếu Odoo đúng thì sửa giá trị mong đợi trong kịch bản (mở Soạn kịch bản); nếu Odoo sai thì đây là lỗi cần báo: gắn ticket bên dưới.';
+  if (/Không kết nối được tới Odoo/.test(t.error || '')) return 'Kiểm tra địa chỉ Odoo của môi trường ở Cấu hình → Môi trường (bấm Kiểm tra kết nối), rồi chạy lại.';
+  if (/Không thấy hoặc không bấm được|^Không thấy/.test(t.error || '')) return 'Chữ này không có trên màn hình lúc đó. Mở Soạn kịch bản, đặt con trỏ vào dấu "" của bước để lấy gợi ý nhãn thật từ Odoo. Nếu nhãn đã đúng, thử Chạy lại lỗi (Odoo có thể đang chậm).';
+  if (/Hết thời gian chờ/.test(t.error || '')) return 'Odoo không phản hồi kịp. Thử Chạy lại lỗi; nếu vẫn lỗi, xem ảnh màn hình lúc lỗi để biết trang đang ở đâu.';
+  return 'Xem ảnh màn hình lúc lỗi và Thông báo gốc bên dưới. Nếu nghi do Odoo chậm, thử Chạy lại lỗi; còn lại thì gắn ticket để người xử lý theo dõi.';
+}
 const LABEL = { passed: '✔ Đạt', flaky: '✔ Đạt ở lần chạy lại', failed: '✘ Lỗi', skipped: '– Bỏ qua' };
 const opened = new Set(want ? [want] : []); // lần chạy đang mở chi tiết, giữ lại khi trang tự cập nhật
 /** Nút mở/đóng chi tiết nằm trong ô Kết quả; nội dung chi tiết nằm ở dòng riêng chiếm cả bề ngang bảng nên cột Kết quả không bị bóp hẹp */
@@ -121,9 +142,9 @@ function toggle(m) {
 }
 function details(m) {
   if (!m.tests?.length || !opened.has(m.id)) return '';
-  const sc = m.tests.map((t, i) => `<div class="sc ${t.status === 'failed' ? 'failed' : ''}">
+  const sc = m.tests.map((t, i) => `<div class="sc ${t.status === 'failed' ? 'failed' : ''}" data-title="${esc(t.title)}">
     <b class="${t.status === 'failed' ? 'bad' : 'ok'}">${LABEL[t.status]}</b> ${esc(t.title)} <span class="muted">${shown(t.file)}</span>
-    ${t.status === 'failed' ? `<div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div><div class="bad">${esc(t.error)}</div>
+    ${t.status === 'failed' ? `<div class="why"><div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div>${(() => { const ea = expectActual(t.raw); return ea ? `<div>Mong đợi: <b>${esc(ea.expected)}</b></div><div>Thực tế: <b class="bad">${esc(ea.actual)}</b></div>` : `<div class="bad">${esc(t.error)}</div>`; })()}<div class="hint">💡 ${esc(hintOf(t))}</div></div>
       ${t.shot ? `<a href="runs/${m.id}/${t.shot}" target="_blank"><img src="runs/${m.id}/${t.shot}" alt="Màn hình lúc lỗi: ${esc(t.title)}" loading="lazy"></a>` : ''}
       <div class="tk">${tkOf(m, t) ? `🎫 Ticket: <a href="${esc(tkOf(m, t))}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(tkOf(m, t)))}</a> ` : ''}<button type="button" class="link" data-tk="${m.id}" data-i="${i}">${tkOf(m, t) ? 'Sửa link / sao chép tóm tắt' : 'Gắn ticket / sao chép tóm tắt'}</button></div>
       <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
@@ -155,10 +176,12 @@ function render() {
     <td class="pick">${m.status === 'running' ? '' : `<input type="checkbox" data-pick="${m.id}" aria-label="Chọn lần chạy ${esc(time(m.startedAt))} để so sánh" ${picked.has(m.id) ? 'checked' : ''}>`}</td>
     <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td>
     <td>${m.retryOf ? `<span class="tag" title="Chạy lại các file lỗi của lần chạy ${esc(m.retryOf)}">↻ chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${m.files.map(shown).join('<br>')}</td><td>${result(m)}${toggle(m)}</td>
-    <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a>`
+    <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a><button type="button" class="alt" data-stop="${m.id}">Dừng lần chạy</button>`
       : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a> <button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>${m.tests?.some((t) => t.status === 'failed') ? `<button type="button" class="alt" data-retry="${m.id}" ${running ? 'disabled title="Đang có lần chạy khác"' : ''}>Chạy lại lỗi</button>` : ''}`}</td></tr>${details(m)}`).join('')
     || '<tr><td colspan="6" class="muted">Chưa chạy lần nào.</td></tr>';
   if (want && !focused && document.getElementById('r-' + want)) { focused = true; document.getElementById('r-' + want).scrollIntoView({ block: 'center' }); }
+  const sc = want && wantTitle && !focusedCase && [...document.querySelectorAll(`tr[data-detail="${want}"] .sc`)].find((el) => el.dataset.title === wantTitle);
+  if (sc) { focusedCase = true; sc.classList.add('focus'); sc.scrollIntoView({ block: 'center' }); }
 }
 
 $('#runs').addEventListener('click', (e) => {
@@ -176,6 +199,14 @@ $('#exportRange').onclick = async () => {
   await exportXlsx('api/export?' + new URLSearchParams({ from: iso($('#from').value, 0), to: iso($('#to').value, 1) }));
 };
 $('#runs').addEventListener('click', async (e) => {
+  if (e.target.dataset.stop) {
+    if (!await ask({ title: 'Dừng lần chạy đang diễn ra?', text: 'Kịch bản đã chạy xong vẫn được ghi lại. Kịch bản đang chạy dở bị bỏ, không tính là lỗi. Trạng thái trên Odoo có thể còn dở dang (đơn nháp, phiên POS chưa đóng).', ok: 'Dừng lần chạy' })) return;
+    e.target.disabled = true;
+    const d = await api('api/stop', { method: 'POST' });
+    if (d.errors) { e.target.disabled = false; return msg(d.errors.join('\n')); }
+    msg('Đang dừng… vài giây nữa kết quả phần đã chạy sẽ hiện ở đây.', 'info');
+    return refresh();
+  }
   if (e.target.dataset.export) return exportXlsx(`api/export?run=${e.target.dataset.export}`);
   const id = e.target.dataset.retry;
   if (!id) return;

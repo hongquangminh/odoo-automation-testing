@@ -12,20 +12,34 @@ export function dueSlot(s, now = Date.now()) {
   return late < 0 ? null : { key, expired: late > GRACE_MIN };
 }
 
+/** Lần chạy kế tiếp (ISO) của lịch đang bật: giờ hẹn sớm nhất còn ở tương lai, tính theo giờ Việt Nam; null nếu lịch tắt */
+export function nextRun(s, now = Date.now()) {
+  if (!s.enabled || !s.days.length) return null;
+  const [h, m] = s.time.split(':').map(Number);
+  for (let i = 0; i < 8; i++) {
+    const t = new Date(now + VN_MS + i * 864e5);
+    const at = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), h, m) - VN_MS;
+    if (s.days.includes(t.getUTCDay()) && at > now) return new Date(at).toISOString();
+  }
+  return null;
+}
+
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 /** Tin kết quả cho 1 lần chạy; m.tests trống = không chạy được, lý do ở m.note. Giữ dưới 2000 ký tự để Discord nhận được */
-export function runMessage(m, { project, schedule, baseUrl }) {
+export function runMessage(m, { project, schedule, baseUrl, ticketOf = () => undefined }) {
   const ok = m.status === 'passed';
-  const head = `${ok ? '✅' : '❌'} ${schedule.name} · ${project.name} · ${m.envName}`;
+  const head = `${ok ? '✅' : m.status === 'stopped' ? '⏹' : '❌'} ${schedule.name} · ${project.name} · ${m.envName}`;
   const body = [];
   if (m.tests) {
     const { passed, failed, flaky, skipped, loginFailed } = m.stats;
     body.push(loginFailed ? `Không đăng nhập được Odoo (kiểm tra tài khoản/mật khẩu của môi trường), ${m.tests.length} kịch bản không chạy`
       : `Đạt ${passed}/${m.tests.length}, lỗi ${failed}${flaky ? `, chập chờn ${flaky}` : ''}${skipped ? `, bỏ qua ${skipped}` : ''}`);
     const bad = m.tests.filter((t) => t.status === 'failed');
-    body.push(...bad.slice(0, 8).map((t) => `• ${cut(t.title, 70)}: ${cut(t.error, 120)}`));
+    body.push(...bad.slice(0, 8).map((t) => { const u = ticketOf(m.envId, t.file, t.title); return `• ${cut(t.title, 70)}: ${cut(t.error, 120)}${u ? `\n  🎫 ${u}` : ''}`; }));
     if (bad.length > 8) body.push(`… và ${bad.length - 8} kịch bản lỗi khác`);
+    const open = bad.filter((t) => !ticketOf(m.envId, t.file, t.title)).length;
+    if (bad.length && open) body.push(`Chưa có ticket: ${open}/${bad.length} kịch bản lỗi`);
   } else body.push(m.note || 'Không chạy được');
   if (baseUrl && m.id) body.push(`Báo cáo: ${baseUrl}/runs/${m.id}/report/index.html`);
   return cut([head, ...body].join('\n'), 1900);

@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import { fmtTime } from './stats.mjs';
 
 const RESULT = { passed: 'Đạt', flaky: 'Đạt ở lần chạy lại', failed: 'Lỗi', skipped: 'Bỏ qua' };
-const RUN = { passed: 'Đạt', failed: 'Lỗi', running: 'Đang chạy' };
+const RUN = { passed: 'Đạt', failed: 'Lỗi', running: 'Đang chạy', stopped: 'Đã dừng' };
 
 const link = (u) => (u ? { text: u, hyperlink: u } : ''); // link ticket bấm được trong Excel; server đã chỉ nhận http/https
 

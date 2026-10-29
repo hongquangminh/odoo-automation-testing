@@ -121,7 +121,18 @@ html body.login { margin: 0 auto; padding: 12vh 20px 40px; }
 .qc-dlg { border: 1px solid var(--line); width: min(440px, 90vw); }
 .qc-dlg::backdrop { background: #2121218c; }
 
+/* Trạng thái toàn trang (nav.js): mất mạng, đang tải, hộp đăng nhập lại khi hết phiên, hộp 3 lựa chọn cho nội dung chưa lưu */
+.qc-net { position: fixed; z-index: 40; left: var(--side-w); right: 0; top: 64px; background: #fff0f0; color: var(--bad); border-bottom: 1px solid #f0b4b4; padding: 8px 40px; font-weight: 600; font-size: 14px; }
+.qc-net[hidden] { display: none; }
+html.qc-loading body > :not(.qc-nav, .qc-top, .qc-scrim, script, dialog) { opacity: .5; pointer-events: none; }
+.qc-dlg p { margin: 10px 0 0; overflow-wrap: anywhere; }
+.qc-dlg .acts { flex-wrap: wrap; }
+dialog .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
+dialog { box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }
+.qc-noproject { margin-top: 0; }
+
 @media (max-width: 860px) {
+  .qc-net { left: 0; top: auto; bottom: 0; padding: 10px 14px; }
   .qc-nav { transform: translateX(-102%); box-shadow: 0 8px 30px #21212126; }
   .qc-nav.open { transform: none; }
   .qc-scrim.open { display: block; position: fixed; inset: 0; z-index: 25; background: #2121218c; }

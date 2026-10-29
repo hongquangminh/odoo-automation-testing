@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Invalid, openStore } from './projects.mjs';
-import { CHANNELS, dueSlot, runMessage, sendNotify } from './schedule.mjs';
+import { CHANNELS, dueSlot, nextRun, runMessage, sendNotify } from './schedule.mjs';
 
 const vn = (iso) => Date.parse(iso + '+07:00'); // 2026-10-27 là thứ Ba (getUTCDay = 2)
 const sch = (o = {}) => ({ enabled: true, time: '02:00', days: [0, 1, 2, 3, 4, 5, 6], ...o });
@@ -30,6 +30,15 @@ test('00:30 giờ VN vẫn tính đúng ngày VN (đã sang ngày mới theo UTC
   assert.equal(dueSlot(sch({ time: '00:30' }), vn('2026-10-27T00:30:00')).key, '2026-10-27');
 });
 
+test('lần chạy kế tiếp: hôm nay nếu chưa tới giờ, không thì ngày hợp lệ sau; lịch tắt thì không có', () => {
+  const at = (iso) => new Date(nextRun(sch(), vn(iso))).toLocaleString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  assert.equal(at('2026-10-27T01:00:00'), '2026-10-27 02:00:00');
+  assert.equal(at('2026-10-27T02:00:00'), '2026-10-28 02:00:00'); // đúng giờ hẹn thì lần sau là ngày mai
+  assert.equal(new Date(nextRun(sch({ days: [1] }), vn('2026-10-27T03:00:00'))).toLocaleString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }), '2026-11-02 02:00:00'); // chỉ thứ Hai
+  assert.equal(nextRun(sch({ enabled: false }), vn('2026-10-27T01:00:00')), null);
+  assert.equal(nextRun(sch({ days: [] }), vn('2026-10-27T01:00:00')), null);
+});
+
 const ctx = { project: { name: 'KH A' }, schedule: { name: 'Đêm' }, baseUrl: 'https://qc.vn' };
 test('tin kết quả: đạt, lỗi (liệt kê kịch bản), không chạy được', () => {
   const ok = { id: '20261027-020000', status: 'passed', envName: 'UAT', stats: { passed: 2, failed: 0, flaky: 0 }, tests: [{ status: 'passed' }, { status: 'passed' }] };
@@ -37,6 +46,10 @@ test('tin kết quả: đạt, lỗi (liệt kê kịch bản), không chạy đ
   const bad = { ...ok, status: 'failed', stats: { passed: 1, failed: 1, flaky: 0 }, tests: [{ status: 'passed' }, { status: 'failed', title: 'Tạo đơn', error: 'Không thấy nút' }] };
   assert.match(runMessage(bad, ctx), /^❌ .*\nĐạt 1\/2, lỗi 1\n• Tạo đơn: Không thấy nút\n/);
   assert.equal(runMessage({ status: 'failed', envName: 'UAT', note: 'Chưa đủ thông tin' }, { ...ctx, baseUrl: '' }), '❌ Đêm · KH A · UAT\nChưa đủ thông tin');
+  const ticketOf = (env, file, title) => (title === 'Tạo đơn' ? 'https://t.example/QC-9' : undefined);
+  const withTicket = runMessage({ ...bad, envId: 'uat', tests: [{ status: 'failed', file: 'f', title: 'Tạo đơn', error: 'x' }, { status: 'failed', file: 'f', title: 'Khác', error: 'y' }] }, { ...ctx, ticketOf });
+  assert.match(withTicket, /• Tạo đơn: x\n  🎫 https:\/\/t\.example\/QC-9\n• Khác: y\nChưa có ticket: 1\/2 kịch bản lỗi/);
+  assert.match(runMessage({ ...bad, status: 'stopped' }, ctx), /^⏹ /);
   const login = { ...ok, status: 'failed', stats: { passed: 0, failed: 0, skipped: 2, flaky: 0, loginFailed: true } };
   assert.match(runMessage(login, ctx), /Không đăng nhập được Odoo .*, 2 kịch bản không chạy/);
   const many = { ...bad, tests: Array.from({ length: 30 }, (_, i) => ({ status: 'failed', title: 'T'.repeat(200), error: 'E'.repeat(500) + i })), stats: { passed: 0, failed: 30, flaky: 0 } };
