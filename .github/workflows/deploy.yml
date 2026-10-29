@@ -26,6 +26,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - name: Sinh kịch bản từ Excel + Gherkin (bddgen)
+        # Bắt feature/step lệch nhau trước khi deploy; không cần Odoo thật, chỉ cần biến môi trường giả.
+        run: npm run pretest
+        env:
+          ODOO_URL: http://odoo.invalid
+          ODOO_USER: ci
+          ODOO_PASSWORD: ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:web
 
@@ -60,16 +67,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Chuẩn bị SSH
+        # Có VPS_KNOWN_HOSTS: chỉ tin đúng host key đã khai báo. Chưa có: cảnh báo và tin máy trả lời như trước.
+        env:
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
           echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+            strict=yes
+          else
+            echo "::warning::Chưa có secret VPS_KNOWN_HOSTS nên không xác minh được VPS (xem docs/CI-CD.md)"
+            strict=accept-new
+          fi
           cat >> ~/.ssh/config <<CFG
           Host vps
             HostName ${{ secrets.VPS_HOST }}
             User ${{ secrets.VPS_USER }}
             Port ${{ secrets.VPS_PORT || 22 }}
             IdentityFile ~/.ssh/id_deploy
-            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            StrictHostKeyChecking $strict
           CFG
       - name: Chép docker-compose.yml lên VPS
         run: |
