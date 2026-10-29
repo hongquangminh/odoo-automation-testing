@@ -223,6 +223,7 @@ Tính năng: Bán hàng
   <li>Dưới kịch bản lỗi bấm <b>Gắn ticket / sao chép tóm tắt</b>. Dán link ticket (bắt đầu bằng <code>http://</code> hoặc <code>https://</code>, không chứa tên đăng nhập hay mật khẩu) rồi bấm <b>Lưu link</b>. Bấm <b>Gỡ link</b> khi ticket đã xong.</li>
   <li>Link gắn theo <b>môi trường + kịch bản</b>: cùng kịch bản đó lỗi ở lần chạy khác trên cùng môi trường vẫn hiện đúng ticket, nên người khác nhìn là biết đã có người xử lý, không báo trùng. Mọi tài khoản trong dự án đều thấy link. Xoá môi trường thì các link ticket của môi trường đó cũng mất.</li>
   <li><b>Sao chép tóm tắt</b>: lấy sẵn tên kịch bản, file, môi trường, giờ chạy, bước lỗi, lý do lỗi và đường dẫn tới kết quả cùng ảnh màn hình lúc lỗi (người nhận cần đăng nhập trang này và chọn đúng dự án mới mở được). Nếu trình duyệt không cho sao chép, nội dung được chọn sẵn, bạn nhấn <b>Ctrl+C</b> (Mac: <b>Cmd+C</b>).</li>
+  <li>Link ticket cũng hiện ở trang <a href="#dashboard">Tổng quan</a> và ở cột <b>Ticket</b> của file Excel xuất ra.</li>
   <li>Hệ thống <b>chỉ lưu link</b>, không tự tạo ticket, không gửi gì sang công cụ quản lý lỗi và không cập nhật trạng thái ticket.</li>
 </ul>
 <h3 id="so-sanh">So sánh hai lần chạy và chạy lại lỗi</h3>
@@ -241,10 +242,10 @@ Tính năng: Bán hàng
 <h2 id="dashboard">8. Tổng quan và xuất Excel</h2>
 <figure><img src="huong-dan/img/10-dashboard.png" alt="Trang Tổng quan" loading="lazy"><figcaption>Trang <b>Tổng quan</b>: mục <b>Cần xử lý</b> ở trên cùng, số liệu bên dưới.</figcaption></figure>
 <ul>
-  <li><b>Cần xử lý</b> (theo khoảng thời gian và môi trường đang chọn, lỗi xếp trước): kịch bản <b>✘ Lỗi mới</b> (lần chạy trước đạt), <b>✘ Lỗi lặp lại · N lần liên tiếp</b> (lần trước cũng lỗi) và <b>⚠ Chập chờn</b>. Kịch bản mới có 1 lần chạy trong khoảng này thì hiện <b>✘ Đang lỗi</b> kèm ghi chú "chưa đủ lịch sử": hệ thống không đoán là lỗi mới. Bấm <b>Kiểm tra lỗi</b> để mở đúng lần chạy và ảnh màn hình.</li>
+  <li><b>Cần xử lý</b> (theo khoảng thời gian và môi trường đang chọn, lỗi xếp trước): kịch bản <b>✘ Lỗi mới</b> (lần chạy trước đạt), <b>✘ Lỗi lặp lại · N lần liên tiếp</b> (lần trước cũng lỗi) và <b>⚠ Chập chờn</b>. Kịch bản mới có 1 lần chạy trong khoảng này thì hiện <b>✘ Đang lỗi</b> kèm ghi chú "chưa đủ lịch sử": hệ thống không đoán là lỗi mới. Mỗi kịch bản lỗi có dòng <b>🎫 Ticket</b> nếu đã <a href="#ticket">gắn link</a> (hoặc <b>Chưa có ticket</b>), để biết lỗi đã có người xử lý chưa trước khi báo. Bấm <b>Kiểm tra lỗi</b> để mở đúng lần chạy và ảnh màn hình.</li>
   <li><b>⏰ Lịch thất bại</b>: lịch chạy tự động có lần gần nhất không chạy được hoặc có lỗi (kèm lý do). Admin có nút <b>Mở cấu hình lịch</b>; tài khoản User thấy "Liên hệ admin để kiểm tra lịch".</li>
   <li>Số liệu: tỷ lệ đạt, số lần chạy, số kịch bản đang lỗi (kèm bao nhiêu mới/lặp lại), kịch bản chập chờn, kết quả theo ngày và theo phân hệ Odoo, các lần chạy gần đây. Lọc theo <b>môi trường</b> và <b>7 / 30 / 90 ngày</b>.</li>
-  <li><b>Xuất Excel</b>: ở trang Kết quả chạy, chọn <i>từ ngày – đến ngày</i> rồi bấm <b>⬇ Xuất Excel</b>; hoặc bấm <b>Excel</b> cạnh một lần chạy. File có 2 sheet: <i>Các lần chạy</i> và <i>Kịch bản</i> (mỗi dòng 1 kịch bản: kết quả, bước lỗi, lý do lỗi) để gửi báo cáo cho quản lý.</li>
+  <li><b>Xuất Excel</b>: ở trang Kết quả chạy, chọn <i>từ ngày – đến ngày</i> rồi bấm <b>⬇ Xuất Excel</b>; hoặc bấm <b>Excel</b> cạnh một lần chạy. File có 2 sheet: <i>Các lần chạy</i> và <i>Kịch bản</i> (mỗi dòng 1 kịch bản: kết quả, bước lỗi, lý do lỗi và cột <b>Ticket</b> là link ticket đã gắn, bấm mở được) để gửi báo cáo cho quản lý.</li>
 </ul>
 
 <h2 id="loi">9. Gặp lỗi thì làm gì</h2>
@@ -336,14 +337,14 @@ Tính năng: Bán hàng
 <div class="tip">Thứ tự thiết lập một dự án mới: <b>Tạo dự án</b> → <b>Thêm môi trường</b> (Kiểm tra kết nối) → điền <b>Dữ liệu cho bộ test mẫu</b> → tạo tài khoản ở <b>Tài khoản hệ thống</b> và giao dự án ở <b>Quyền truy cập</b> → (tùy chọn) bật <b>AI</b>, đặt <b>Lịch chạy</b> và <b>Thông báo</b>. Sau đó QC vào <a href="#bo-mau">Bộ test mẫu</a> và chạy.</div>
 
 <h2 id="dien-thoai">11. Dùng trên điện thoại</h2>
-<p>Có thể mở trang này trên điện thoại để chạy test, xem kết quả và theo dõi lỗi khi không ngồi máy tính. Ba trang dùng nhiều nhất là <b>Kịch bản kiểm thử</b>, <b>Kết quả chạy</b> và <b>Tổng quan</b>.</p>
+<p>Có thể mở trang này trên điện thoại để chạy test, xem kết quả và theo dõi lỗi khi không ngồi máy tính. Ba trang dùng nhiều nhất là <b>Kịch bản kiểm thử</b>, <b>Kết quả chạy</b> và <b>Tổng quan</b>. Các trang <b>Cấu hình</b>, <b>Soạn kịch bản</b>, <b>Sinh bằng AI</b>, <b>Bộ test mẫu</b> và <b>Tài khoản hệ thống</b> cũng xem và thao tác được ở bề ngang điện thoại.</p>
 <div class="shots">
 <figure><img src="huong-dan/img/22-di-dong-kich-ban.png" alt="Trang Kịch bản kiểm thử trên điện thoại" loading="lazy"><figcaption>Kịch bản kiểm thử: <b>Dự án</b> và <b>Môi trường</b> ở thanh trên cùng, bộ lọc xếp theo hàng.</figcaption></figure>
 <figure><img src="huong-dan/img/23-di-dong-menu.png" alt="Menu bên trái mở bằng nút ☰ trên điện thoại" loading="lazy"><figcaption>Bấm <b>☰</b> để mở menu, bấm ra ngoài hoặc phím Esc để đóng.</figcaption></figure>
 <figure><img src="huong-dan/img/24-di-dong-ket-qua.png" alt="Trang Kết quả chạy trên điện thoại" loading="lazy"><figcaption>Kết quả chạy: mỗi lần chạy là một thẻ gồm giờ chạy, môi trường, kết quả, file và các nút.</figcaption></figure>
 </div>
 <ul>
-  <li>Bảng chuyển thành từng thẻ; nút xếp xuống nhiều hàng khi hẹp. Cách dùng giống hệt trên máy tính: tích chọn, chạy, mở <b>▸ Chi tiết N kịch bản</b>, <a href="#ticket">gắn ticket</a>, so sánh hai lần chạy.</li>
+  <li>Bảng chuyển thành từng thẻ; nút xếp xuống nhiều hàng khi hẹp. Thanh tab của <b>Cấu hình</b> cuộn ngang được, tab đang chọn tự đưa vào khung nhìn. Cách dùng giống hệt trên máy tính: tích chọn, chạy, mở <b>▸ Chi tiết N kịch bản</b>, <a href="#ticket">gắn ticket</a>, so sánh hai lần chạy.</li>
   <li>Ảnh minh họa phần còn lại của hướng dẫn chụp ở màn hình máy tính, nên bố cục trên điện thoại sẽ khác nhưng tên nút và các bước giữ nguyên.</li>
 </ul>
 

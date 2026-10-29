@@ -15,7 +15,7 @@ import { Invalid, openStore, slug } from './projects.mjs';
 import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
 import { caseInfo, summarize } from './results.mjs';
 import { CHANNEL_INFO, dueSlot, runMessage, sendNotify } from './schedule.mjs';
-import { compareRuns, dashboard, forEnv, failedSchedules, histories, retryFiles } from './stats.mjs';
+import { compareRuns, dashboard, forEnv, failedSchedules, histories, retryFiles, ticketIndex } from './stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -457,7 +457,9 @@ const server = createServer(async (req, res) => {
       const envId = q('env') === 'all' ? null : q('env') || env?.id;
       const days = Math.min(Math.max(Number(q('days')) || 30, 1), 365);
       const from = new Date(Date.now() - days * 864e5).toISOString();
-      return json(res, { ...dashboard(runsBetween(project.id, envId, from), appOf(project.id)), failedSchedules: failedSchedules(project.schedules, project.envs, envId, from), env: envId, period: days });
+      const d = dashboard(runsBetween(project.id, envId, from), appOf(project.id)), ticketOf = ticketIndex(project.tickets);
+      d.failing.forEach((t) => { t.ticket = ticketOf(t.envId, t.file, t.title); });
+      return json(res, { ...d, failedSchedules: failedSchedules(project.schedules, project.envs, envId, from), env: envId, period: days });
     }
     if (req.method === 'GET' && p === '/api/export') {
       let runs, name;
@@ -472,7 +474,7 @@ const server = createServer(async (req, res) => {
         name = `ket-qua-${project.id}-${new Date().toISOString().slice(0, 10)}.xlsx`;
       }
       if (!runs?.length) return json(res, { errors: ['Không có lần chạy nào để xuất'] }, 404);
-      return send(res, 200, await exportRuns(runs, appOf(runs[0].projectId)), MIME['.xlsx'], name);
+      return send(res, 200, await exportRuns(runs, appOf(runs[0].projectId), ticketIndex(store.project(runs[0].projectId)?.tickets)), MIME['.xlsx'], name);
     }
     if (req.method === 'GET' && p === '/api/keywords') return sendFile(res, join(ROOT, 'src/bdd/keywords.json'));
     if (req.method === 'GET' && p === '/mau.xlsx') {

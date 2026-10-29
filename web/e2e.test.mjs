@@ -529,3 +529,61 @@ test('Kết quả chạy: gắn ticket cho kịch bản lỗi, link dùng lại 
     assert.deepEqual(errs, []);
   } finally { for (const id of ids) rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
 });
+
+test('Ticket: hiện ở Tổng quan (kịch bản đang lỗi) và trong cột Ticket của file Excel', async () => {
+  const envId = (await get('/api/state')).body.envs.find((e) => e.name === 'UAT').id;
+  const file = 'features/default/ban-hang/a.feature', id = '20261202-000001';
+  mkdirSync(join(root, 'runs', id), { recursive: true });
+  const err = (title) => ({ file, title, tags: [], status: 'failed', step: 'Khi bấm nút "Save"', error: `Lỗi ${title}` });
+  meta(id, { envId, envName: 'UAT', startedAt: '2026-12-02T00:00:00Z', finishedAt: '2026-12-02T00:00:00Z', status: 'failed', files: [file], tests: [err('Có ticket'), err('Chưa ticket')], stats: { passed: 0, failed: 2 } });
+  try {
+    await fetch(`${BASE}/api/ticket`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ envId, file, title: 'Có ticket', url: 'https://tracker.example.com/QC-7' }) });
+    const { body } = await get(`/api/dashboard?env=${envId}&days=30`);
+    const mine = body.failing.filter((t) => t.runId === id);
+    assert.deepEqual(mine.map((t) => [t.title, t.envId, t.ticket]).sort(), [['Chưa ticket', envId, undefined], ['Có ticket', envId, 'https://tracker.example.com/QC-7']]);
+    const page = await newPage();
+    await page.goto(BASE + '/dashboard');
+    await page.waitForSelector('.todo-row');
+    await page.selectOption('#env', envId);
+    await page.waitForSelector('.todo a[href="https://tracker.example.com/QC-7"]');
+    assert.equal(await page.getAttribute('.todo a[href="https://tracker.example.com/QC-7"]', 'rel'), 'noopener noreferrer');
+    assert.match(await page.innerText('.todo'), /Chưa có ticket/);
+    assert.equal(await page.locator('table a[href="https://tracker.example.com/QC-7"]').count(), 1); // cả bảng "Kịch bản đang lỗi"
+    // Excel của chính lần chạy này
+    const r = await fetch(`${BASE}/api/export?run=${id}`, { headers: { cookie } });
+    const { default: ExcelJS } = await import('exceljs');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(await r.arrayBuffer()));
+    const rows = wb.getWorksheet('Kịch bản').getSheetValues().slice(2).map((x) => [x[6], x[11]?.hyperlink ?? x[11]]);
+    assert.deepEqual(rows.sort(), [['Chưa ticket', ''], ['Có ticket', 'https://tracker.example.com/QC-7']]);
+  } finally { rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
+});
+
+test('Điện thoại 390px: nút và bảng không bị cắt ở Tài khoản hệ thống, Tổng quan, Cấu hình', async () => {
+  browser ??= await chromium.launch();
+  const page = await (await browser.newContext({ extraHTTPHeaders: { cookie }, viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true })).newPage();
+  const inView = (sel) => page.$$eval(sel, (els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }));
+  await fetch(`${BASE}/api/admin/users`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ user: 'qc-di-dong', password: TEST_PW }) });
+  await page.goto(BASE + '/accounts');
+  await page.waitForSelector('[data-pw]');
+  assert.ok((await inView('[data-pw], [data-del]')).every(Boolean)); // Đổi mật khẩu / Xoá nằm trong khung nhìn, không phải cuộn ngang
+  // Tổng quan: mọi bảng vừa bề ngang, nút Xem báo cáo / Chi tiết / Excel thấy được
+  const ids = seedTrend(); // có lỗi + lần chạy gần đây để các bảng của Tổng quan có dòng
+  try {
+    await page.goto(BASE + '/dashboard');
+    await page.waitForSelector('#env option', { state: 'attached' });
+    await page.selectOption('#env', 'all');
+    await page.waitForSelector('#out table td.acts [data-export]');
+    assert.equal(await page.$$eval('#out table', (t) => t.filter((x) => x.scrollWidth > x.clientWidth + 1).length), 0);
+    assert.ok((await inView('#out td.acts > *')).every(Boolean));
+  } finally { for (const id of ids) rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
+  // Cấu hình: tab đang chọn tự cuộn vào khung nhìn; thẻ môi trường không ngắt giữa từ
+  await page.goto(BASE + '/settings');
+  await page.waitForSelector('.tabs');
+  await page.click('#tab-env');
+  await page.waitForSelector('#envs dd');
+  assert.notEqual(await page.$eval('#envs dd', (e) => getComputedStyle(e).wordBreak), 'break-all');
+  await page.evaluate(() => document.querySelector('.tabs').scrollTo(0, 0));
+  await page.evaluate(() => document.querySelector('#tab-notify').click());
+  await page.waitForFunction(() => { const r = document.querySelector('#tab-notify').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; });
+});

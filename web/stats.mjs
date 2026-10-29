@@ -83,7 +83,7 @@ export function dashboard(runs, appOf) {
     bad ? (failed++, d.failed++, mod.failed++) : (passed++, d.passed++, mod.passed++);
     if (t.status === 'flaky') flaky++;
     const key = `${t.file}\0${t.title}`;
-    if (!seen.has(key)) { seen.add(key); latest.push({ ...t, runId: m.id, at: m.startedAt, app: appOf(t.file) }); }
+    if (!seen.has(key)) { seen.add(key); latest.push({ ...t, runId: m.id, envId: m.envId, at: m.startedAt, app: appOf(t.file) }); }
   }
   const flakyList = latest.filter((t) => hist[t.file]?.scenarios[t.title]?.flaky).map((t) => ({ file: t.file, title: t.title, h: hist[t.file].scenarios[t.title].h }));
   // Lỗi mới = lần chạy trước (trong khoảng đang xem) đạt; lặp lại = lần trước cũng lỗi; chưa có lần trước thì không khẳng định là mới
@@ -94,7 +94,7 @@ export function dashboard(runs, appOf) {
     return { trend: h.length < 2 ? 'unknown' : h.at(-2).status === 'failed' ? 'repeat' : 'new', streak };
   };
   const rank = { new: 0, unknown: 1, repeat: 2 };
-  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, at }) => ({ file, title, step, error, runId, at, ...trend({ file, title }) }))
+  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, envId, at }) => ({ file, title, step, error, runId, envId, at, ...trend({ file, title }) }))
     .sort((x, y) => rank[x.trend] - rank[y.trend]); // sort ổn định: cùng loại giữ thứ tự mới nhất trước
   const failingByApp = latest.filter((t) => t.status === 'failed').reduce((o, t) => ({ ...o, [t.app]: (o[t.app] || 0) + 1 }), {});
   return {
@@ -113,4 +113,11 @@ export function failedSchedules(schedules = [], envs = [], envId, from) {
     .filter((s) => s.last?.status === 'failed' && (!from || s.last.at >= from) && (!envId || s.envId === envId))
     .map((s) => ({ id: s.id, name: s.name, envName: envs.find((e) => e.id === s.envId)?.name ?? '(đã xoá)', at: s.last.at, runId: s.last.runId, note: s.last.note }))
     .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Tra link ticket (project.tickets) theo môi trường + file + tên kịch bản; không có thì undefined */
+export function ticketIndex(tickets = []) {
+  const key = (envId, file, title) => JSON.stringify([envId, file, title]);
+  const map = new Map(tickets.map((t) => [key(t.envId, t.file, t.title), t.url]));
+  return (envId, file, title) => map.get(key(envId, file, title));
 }
