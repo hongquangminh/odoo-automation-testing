@@ -31,6 +31,7 @@ Sau khi Action hoạt động ổn định, tắt lịch review trong chat để
 - Đọc source head/base của file thay đổi (kể cả tên cũ khi rename), có số dòng, qua GitHub Contents API theo SHA. Đọc thêm một cấp import tương đối/script HTML, tối đa 12 dependency. Không checkout hoặc chạy source PR.
 - Ngân sách: 120000 ký tự diff, tổng 180000 ký tự source chưa đánh số; mỗi file tối đa 60000 byte. Danh sách thiếu/quá giới hạn xuất hiện trong comment. Không cố kết luận helper chưa đọc được.
 - Prompt yêu cầu chứng minh đường gây lỗi; race phải chỉ ra await/yield hoặc đa process cùng lịch xen kẽ khả thi. Tách lỗi có căn cứ, nghi vấn cần kiểm chứng, gợi ý UX/test. Thiếu test không tự trở thành lỗi P2.
+- Tệp nhị phân (ảnh, pdf, zip, font) được gộp thành một dòng trong "Phần chưa review"; nhóm trống thì chỉ ghi "Trống".
 - Nhóm 1 chỉ giữ mục đã tự kiểm tra và còn đứng vững; mục tự bác bỏ không được viết ra, đề xuất test/stub/coverage luôn ở nhóm 3. Prompt ghi môi trường Node 22 (khớp `deploy.yml`); đổi phiên bản Node của CI thì sửa câu này trong prompt.
 - Marker đổi sang `custom-provider-review:context-v2:<PR>:<SHA>` để được review lại cùng SHA bằng phiên bản mới, sau đó vẫn bỏ trùng.
 
