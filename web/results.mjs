@@ -34,7 +34,7 @@ export function summarize(report, dir) {
   for (const sp of specs) for (const t of sp.tests) {
     if (t.projectName === 'setup') { loginFailed ||= t.status === 'unexpected'; continue; }
     const last = t.results.at(-1) || {};
-    const status = { expected: 'passed', flaky: 'flaky', unexpected: 'failed', skipped: 'skipped' }[t.status] || 'failed';
+    const status = last.status === 'interrupted' ? 'skipped' : { expected: 'passed', flaky: 'flaky', unexpected: 'failed', skipped: 'skipped' }[t.status] || 'failed'; // kịch bản bị ngắt khi bấm Dừng: chưa chạy xong nên không tính là lỗi
     const item = { file: sourceOf(sp.file), title: sp.title, tags: sp.tags || [], status };
     if (status === 'failed') {
       const step = last.steps?.find((s) => s.error);

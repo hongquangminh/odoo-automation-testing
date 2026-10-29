@@ -5,9 +5,45 @@ const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k)
 const ctx = { project: store('qc_project') || '', env: store('qc_env') || '' };
 const headers = (h) => { const x = new Headers(h); x.set('x-project', ctx.project); x.set('x-env', ctx.env); return x; };
 const rawFetch = window.fetch;
+let qcUser = ''; // tài khoản đang đăng nhập (biết sau khi /api/state trả lời), để đăng nhập lại đúng tài khoản khi hết phiên
+// Mất mạng: báo bằng dải đỏ ngay dưới thanh trên; nội dung đang nhập vẫn nằm trên trang, có mạng lại là tự ẩn
+let netBar;
+const qcNet = (ok) => {
+  if (!ok && !netBar) { netBar = Object.assign(document.createElement('div'), { className: 'qc-net', role: 'alert', textContent: 'Mất kết nối tới máy chủ. Nội dung bạn đang nhập vẫn còn trên trang, chưa được lưu. Khi có mạng lại, thao tác sẽ dùng được tiếp.' }); document.body.append(netBar); }
+  if (netBar) netBar.hidden = ok;
+};
+addEventListener('offline', () => qcNet(false));
+addEventListener('online', () => qcNet(true));
+// Hết phiên đăng nhập: hộp đăng nhập lại ngay trên trang (đúng tài khoản cũ) thay vì chuyển trang, để không mất nội dung đang soạn
+let expired;
+function sessionExpired() {
+  if (expired) return;
+  const d = expired = document.createElement('dialog');
+  d.className = 'qc-dlg';
+  d.innerHTML = `<form method="dialog"><h2 style="margin:0">Phiên đăng nhập đã hết</h2><p>Đăng nhập lại để tiếp tục. Nội dung bạn đang nhập vẫn còn trên trang; sau khi đăng nhập hãy bấm lại nút vừa thao tác.</p>
+    <label for="qcLu">Tài khoản</label><input id="qcLu" autocomplete="username" ${qcUser ? 'readonly' : ''} required><label for="qcLp">Mật khẩu</label><input id="qcLp" type="password" autocomplete="current-password" required><p class="err" role="alert"></p>
+    <div class="acts"><button type="button" class="alt qc-leave">Về trang đăng nhập</button><button class="ok">Đăng nhập lại</button></div></form>`;
+  document.body.append(d);
+  d.querySelector('#qcLu').value = qcUser;
+  const err = d.querySelector('.err'), ok = d.querySelector('.ok');
+  d.oncancel = (e) => e.preventDefault(); // Esc không đóng: còn hết phiên thì mọi thao tác đều báo lỗi
+  d.querySelector('.qc-leave').onclick = toLogin;
+  d.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    ok.disabled = true; err.textContent = '';
+    const r = await rawFetch('/api/login', { method: 'POST', body: JSON.stringify({ user: d.querySelector('#qcLu').value, password: d.querySelector('#qcLp').value }) }).then(async (x) => (x.ok ? {} : await x.json())).catch(() => ({ errors: ['Không kết nối được máy chủ'] }));
+    ok.disabled = false;
+    if (r.errors) return void (err.textContent = r.errors.join(' '));
+    expired = null; d.close(); d.remove();
+  };
+  d.showModal();
+  d.querySelector(qcUser ? '#qcLp' : '#qcLu').focus();
+}
 window.fetch = async (url, opts = {}) => {
-  const r = await rawFetch(url, { ...opts, headers: headers(opts.headers) });
-  if (r.status === 401) toLogin();
+  let r;
+  try { r = await rawFetch(url, { ...opts, headers: headers(opts.headers) }); } catch (e) { qcNet(false); throw e; }
+  qcNet(true);
+  if (r.status === 401) sessionExpired();
   return r;
 };
 /** Tải file từ API (có header dự án/môi trường); lỗi thì trả thông báo để trang hiển thị, thành công trả '' */
@@ -43,9 +79,52 @@ const qcNewProject = () => {
   };
   d.showModal();
 };
+/** Dòng tiến độ thật của lần chạy đang diễn ra (web/progress-reporter.mjs ghi): đã xong k/N, kịch bản và bước đang chạy; chưa có số liệu thì báo đang chuẩn bị */
+window.qcProgress = (m) => {
+  const p = m.progress;
+  if (!p?.total) return 'Đang chuẩn bị chạy…';
+  return `<progress max="${p.total}" value="${p.done}" aria-label="Tiến độ lần chạy"></progress> Đã xong ${p.done}/${p.total} kịch bản${p.failed ? `, lỗi ${p.failed}` : ''}${p.current ? `<br>Đang chạy: <b>${qcEsc(p.current)}</b>${p.step ? ` · bước: ${qcEsc(p.step)}` : ''}` : ''}`;
+};
+/** Hộp thoại 3 lựa chọn cho nội dung chưa lưu: trả 'stay' (ở lại), 'discard' (bỏ thay đổi) hoặc 'save' (lưu rồi tiếp tục; bỏ saveLabel thì không có nút này) */
+window.qcAsk3 = ({ title = 'Có thay đổi chưa lưu', text, discardLabel = 'Bỏ thay đổi', saveLabel }) => new Promise((done) => {
+  const d = document.createElement('dialog');
+  d.className = 'qc-dlg';
+  d.innerHTML = `<form method="dialog"><h2 style="margin:0"></h2><p></p><div class="acts"><button type="button" class="alt" value="stay">Ở lại</button><button type="button" class="alt" value="discard"></button>${saveLabel ? '<button type="button" class="ok" value="save"></button>' : ''}</div></form>`;
+  d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text;
+  d.querySelector('[value=discard]').textContent = discardLabel;
+  if (saveLabel) d.querySelector('[value=save]').textContent = saveLabel;
+  let choice = 'stay';
+  d.querySelectorAll('button').forEach((b) => (b.onclick = () => { choice = b.value; d.close(); }));
+  d.onclose = () => { d.remove(); done(choice); };
+  document.body.append(d);
+  d.showModal();
+  d.querySelector('[value=stay]').focus();
+});
+/** Hộp xác nhận có/không; true khi bấm nút chính (danger = nút đỏ) */
+window.qcConfirm = ({ title, text, ok, danger }) => new Promise((done) => {
+  const d = document.createElement('dialog');
+  d.className = 'qc-dlg';
+  d.innerHTML = '<form method="dialog"><h2 style="margin:0"></h2><p></p><div class="acts"><button type="button" class="alt" value="no">Thôi</button><button type="button" class="ok" value="yes"></button></div></form>';
+  d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text;
+  const yes = d.querySelector('[value=yes]');
+  yes.textContent = ok; if (danger) yes.style.cssText = 'background:var(--bad);color:#fff';
+  let choice = false;
+  d.querySelectorAll('button').forEach((b) => (b.onclick = () => { choice = b.value === 'yes'; d.close(); }));
+  d.onclose = () => { d.remove(); done(choice); };
+  document.body.append(d);
+  d.showModal();
+  d.querySelector('[value=no]').focus();
+});
+/** Trang có nội dung chưa lưu đặt window.qcGuard = async () => true nếu được đi tiếp; đổi dự án/môi trường hỏi qua hàm này trước khi tải lại trang */
+const leaveOk = async () => (window.qcGuard ? window.qcGuard() : true);
 const QC_ROLE = { admin: 'Admin hệ thống', own: 'Admin dự án', user: 'User' };
-rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? toLogin() : r.json())).then((st) => {
+// trong lúc chờ /api/state (quá 0,25 giây) làm mờ và khoá nội dung trang để không thao tác nhầm khi chưa biết dự án/môi trường
+const loadingTimer = setTimeout(() => document.documentElement.classList.add('qc-loading'), 250);
+const loaded = () => { clearTimeout(loadingTimer); document.documentElement.classList.remove('qc-loading'); };
+rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(false); throw e; }).then((r) => (r.status === 401 ? toLogin() : r.json())).then((st) => {
+  loaded();
   if (!st) return;
+  qcUser = st.user;
   store('qc_project', st.project?.id ?? ''); store('qc_env', st.env ?? '');
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const groups = [['Kiểm thử', [['/dashboard', 'Tổng quan', '<path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-8"/>'], ['/', 'Kịch bản kiểm thử', '<polygon points="6 3 20 12 6 21"/>'], ['/results', 'Kết quả chạy', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
@@ -77,10 +156,13 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
     if (list.length < 2) { sel.disabled = true; sel.title = list.length ? 'Chỉ có 1 lựa chọn, nhờ admin thêm nếu cần' : ''; }
     return sel;
   };
-  fill('#navProject', st.projects, st.project?.id, '(chưa được giao dự án)', 'Dự án').onchange = (e) => window.qcSelectProject(e.target.value);
-  fill('#navEnv', st.envs, st.env, '(chưa có môi trường)', 'Môi trường').onchange = (e) => { store('qc_env', e.target.value); location.reload(); };
+  // đổi dự án/môi trường khi trang còn nội dung chưa lưu: hỏi trước, ở lại thì trả ô chọn về giá trị cũ
+  const guarded = (cur, go) => async (e) => { if (await leaveOk()) return go(e.target.value); e.target.value = cur ?? ''; };
+  fill('#navProject', st.projects, st.project?.id, '(chưa được giao dự án)', 'Dự án').onchange = guarded(st.project?.id, (v) => window.qcSelectProject(v));
+  fill('#navEnv', st.envs, st.env, '(chưa có môi trường)', 'Môi trường').onchange = guarded(st.env, (v) => { store('qc_env', v); location.reload(); });
   top.querySelector('.qc-new')?.addEventListener('click', qcNewProject);
   bar.querySelector('.qc-user button').onclick = async () => {
+    if (!await leaveOk()) return;
     await rawFetch('/api/logout', { method: 'POST' });
     location.assign('/login');
   };
@@ -91,6 +173,17 @@ rawFetch('/api/state', { headers: headers() }).then((r) => (r.status === 401 ? t
   menu.onclick = () => toggle(!bar.classList.contains('open'));
   scrim.onclick = () => toggle(false);
   bar.addEventListener('click', (e) => e.target.closest('a') && toggle(false));
+  // đi sang trang khác khi trang này còn nội dung chưa lưu: hỏi ở lại / bỏ / lưu rồi đi (không có thì trình duyệt tự đi)
+  bar.addEventListener('click', async (e) => {
+    const a = e.target.closest('a[href]');
+    if (!a || !window.qcGuard || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target) return;
+    e.preventDefault();
+    if (await leaveOk()) location.assign(a.href);
+  });
   document.addEventListener('keydown', (e) => e.key === 'Escape' && bar.classList.contains('open') && toggle(false));
   document.body.prepend(bar, top, scrim);
+  if (!st.project) { // chưa được giao dự án nào: trạng thái trống rõ ràng thay vì để từng trang tự báo lỗi
+    const b = Object.assign(document.createElement('div'), { className: 'banner qc-noproject', role: 'status', textContent: st.canConfig ? 'Bạn chưa có dự án nào. Bấm ＋ Tạo dự án ở thanh trên để bắt đầu.' : 'Tài khoản này chưa được giao dự án nào. Nhờ admin hệ thống thêm bạn vào dự án (Cấu hình → Quyền truy cập) rồi tải lại trang.' });
+    scrim.after(b);
+  }
 });

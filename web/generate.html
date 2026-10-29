@@ -96,8 +96,8 @@ $('#gen').onclick = async () => {
   const f = $('#file').files[0];
   const text = $('#paste').value.trim();
   if (!f && !text) return msg('Chọn file hoặc dán nội dung test case trước');
+  if (!$('#out').hidden && !saved && !await ask({ title: 'Thay bản nháp đang có?', text: 'Bản nháp hiện tại chưa lưu. Sinh lại sẽ thay nó bằng bản mới, nội dung bạn đã sửa sẽ mất.', ok: 'Sinh lại, bỏ bản nháp' })) return;
   msg('');
-  $('#out').hidden = true;
   $('#gen').disabled = true;
   $('#hint').textContent = '🤖 AI đang đọc test case và đối chiếu menu trên Odoo…';
   const name = f ? f.name : 'dan-noi-dung.txt';
@@ -147,6 +147,14 @@ async function save() {
   msg((same ? 'Đã lưu ' : 'Đã lưu bản trước khi bạn sửa tiếp vào ') + r.path + (same ? '' : '. Bản hiện tại trên màn hình chưa lưu.') + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length || !same ? 'warn' : 'info');
   return same ? r.path : null; // đã sửa tiếp thì không chuyển trang, tránh mất phần sửa
 }
+// đi sang trang khác / đổi dự án khi bản nháp chưa lưu: hỏi ở lại / bỏ / lưu rồi tiếp tục (lưu chỉ khi đã tích xem hết ghi chú và cảnh báo)
+window.qcGuard = async () => {
+  if (saved) return true;
+  const c = await qcAsk3({ text: 'Bản nháp AI chưa lưu vào dự án. Ở lại để xem và lưu, hoặc bỏ bản nháp.', saveLabel: $('#save').disabled ? undefined : 'Lưu rồi tiếp tục' });
+  if (c === 'save') return !!await save();
+  if (c === 'discard') saved = true;
+  return c === 'discard';
+};
 $('#save').onclick = save;
 $('#edit').onclick = async () => { const p = await save(); if (p) location.href = 'editor?path=' + encodeURIComponent(p); };
 </script>

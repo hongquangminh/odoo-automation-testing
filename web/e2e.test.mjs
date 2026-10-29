@@ -12,6 +12,8 @@ const SRC = resolve(import.meta.dirname, '..');
 const PORT = 18000 + (process.pid % 1000);
 const BASE = `http://localhost:${PORT}`;
 const FEATURE = (name) => `# language: vi\nTính năng: ${name}\n\n  Kịch bản: ${name}\n    * mở menu "Sales > Orders"\n`;
+// lệnh chạy test giả: ghi tiến độ như progress-reporter rồi treo, để thử nút Dừng mà không cần Odoo
+const RUN_CMD = `echo '{"total":3,"done":1,"failed":0,"current":"Tạo báo giá","step":"Khi bấm nút \\"New\\""}' > "$QC_PROGRESS_FILE"; sleep 60`;
 let root, server, cookie, browser;
 const TEST_PW = randomBytes(9).toString('hex'); // mật khẩu giả cho tài khoản thử, sinh mới mỗi lần chạy
 
@@ -32,7 +34,7 @@ before(async () => {
   mkdirSync(join(root, 'runs/20260901-000000'), { recursive: true });
   meta('20260901-000000', { projectId: 'khong-ton-tai' });
 
-  server = spawn('node', ['web/server.mjs'], { cwd: root, env: { ...process.env, ODOO_URL: '', ODOO19E_URL: '', AI_API_KEY: 'khoa-gia', PORT, WEB_PASSWORD: 'x', ADMIN_PASSWORD: 'y', SECRET_KEY: 'z' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  server = spawn('node', ['web/server.mjs'], { cwd: root, env: { ...process.env, ODOO_URL: '', ODOO19E_URL: '', AI_API_KEY: 'khoa-gia', PORT, QC_RUN_CMD: RUN_CMD, WEB_PASSWORD: 'x', ADMIN_PASSWORD: 'y', SECRET_KEY: 'z' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, fail) => { server.stdout.on('data', (d) => /Web QC/.test(d) && ok()); server.on('exit', () => fail(new Error('server thoát sớm'))); });
   const r = await fetch(`${BASE}/api/login`, { method: 'POST', body: JSON.stringify({ user: 'admin', password: 'y' }) });
   cookie = r.headers.get('set-cookie').split(';')[0];
@@ -84,11 +86,11 @@ test('Cấu hình: đổi form môi trường khi còn thay đổi chưa lưu th
   await edit('UAT').click();
   await page.fill('#eName', 'Nội dung chưa lưu');
   await edit('Dev').click();
-  await page.waitForSelector('#dlg[open]');
-  await page.click('#dlgNo'); // ở lại
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=stay]'); // ở lại
   assert.equal(await page.inputValue('#eName'), 'Nội dung chưa lưu');
   await edit('Dev').click();
-  await page.click('#dlgYes'); // bỏ thay đổi
+  await page.click('.qc-dlg [value=discard]'); // bỏ thay đổi
   await page.waitForFunction(() => document.querySelector('#eName')?.value === 'Dev'); // form vẽ lại sau khi hộp thoại đóng
 });
 
@@ -122,11 +124,11 @@ test('Cấu hình: chỉ xoá một vai trò Odoo cũng là thay đổi chưa l�
   await page.click('[data-act=delRole]');
   assert.equal(await page.isVisible('#dirtyBadge'), true);
   await page.click('[data-tab=ai]');
-  await page.waitForSelector('#dlg[open]');
-  await page.click('#dlgNo'); // ở lại: form vẫn không có vai trò
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=stay]'); // ở lại: form vẫn không có vai trò
   assert.equal(await page.locator('#roles .role').count(), 0);
   await page.click('[data-tab=ai]');
-  await page.click('#dlgYes'); // bỏ thay đổi: về cấu hình đã lưu
+  await page.click('.qc-dlg [value=discard]'); // bỏ thay đổi: về cấu hình đã lưu
   await page.click('[data-tab=env]');
   await page.locator('#envs [data-id]', { hasText: 'Co-vai-tro' }).locator('[data-act=edit]').first().click();
   assert.equal(await page.locator('#roles .role').count(), 1);
@@ -273,7 +275,9 @@ test('Kịch bản: lưu, áp dụng và xoá bộ lọc đã lưu, riêng theo 
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
   const raw = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('qc_filters:')));
   assert.equal(raw.length, 1);
-  assert.deepEqual(JSON.parse(raw[0][1]), [{ name: 'Bán hàng chưa chạy', q: 'ban-hang', app: '', tag: '', suite: '', fres: 'none' }]);
+  const { env, envName, ...cond } = JSON.parse(raw[0][1])[0]; // bộ lọc nhớ cả môi trường đang chọn
+  assert.deepEqual(cond, { name: 'Bán hàng chưa chạy', q: 'ban-hang', app: '', tag: '', suite: '', fres: 'none' });
+  assert.ok(env && envName);
   // tải lại: bộ lọc còn, chọn thì áp dụng điều kiện
   await page.reload();
   await page.waitForSelector('#cases input[data-name]');
@@ -586,4 +590,423 @@ test('Điện thoại 390px: nút và bảng không bị cắt ở Tài khoản 
   await page.evaluate(() => document.querySelector('.tabs').scrollTo(0, 0));
   await page.evaluate(() => document.querySelector('#tab-notify').click());
   await page.waitForFunction(() => { const r = document.querySelector('#tab-notify').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; });
+});
+
+const code = async (path) => (await fetch(BASE + path, { headers: { cookie } })).status;
+const post = async (path, body, headers = {}) => { const r = await fetch(BASE + path, { method: 'POST', headers: { cookie, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body ?? {}) }); return { status: r.status, body: await r.json() }; };
+const ensureEnv = async (name) => { if (!(await get('/api/state')).body.envs.some((e) => e.name === name)) await post('/api/admin/env', { name, url: 'https://odoo.example', user: 'qc', password: TEST_PW }); return (await get('/api/state')).body.envs.find((e) => e.name === name).id; };
+
+test('Chạy test: tiến độ thật hiện ở Kịch bản và Kết quả; nút Dừng ngắt lần chạy, giữ kết quả, không tính là lỗi', async () => {
+  await ensureEnv('Dev');
+  assert.equal((await post('/api/stop')).status, 404); // chưa chạy gì
+  const run = await post('/api/run?file=' + encodeURIComponent('features/default/ban-hang/a.feature'));
+  assert.equal(run.status, 200);
+  try {
+    let st;
+    for (let i = 0; i < 40; i++) { st = (await get('/api/state')).body; if (st.runs.find((r) => r.id === run.body.id)?.progress) break; await new Promise((r) => setTimeout(r, 150)); }
+    assert.equal(st.running, run.body.id);
+    assert.deepEqual(st.runs.find((r) => r.id === run.body.id).progress, { total: 3, done: 1, failed: 0, current: 'Tạo báo giá', step: 'Khi bấm nút "New"' });
+    // dự án khác không dừng được lần chạy của dự án này
+    const other = (await post('/api/admin/projects', { name: 'Dự án không liên quan' })).body.id;
+    assert.equal((await post('/api/stop', {}, { 'x-project': other })).status, 404);
+    const page = await newPage();
+    await page.goto(BASE + '/');
+    await page.waitForSelector('#banner:not([hidden]) progress');
+    const banner = await page.innerText('#banner');
+    assert.match(banner, /Đã xong 1\/3 kịch bản/);
+    assert.match(banner, /Đang chạy: Tạo báo giá · bước: Khi bấm nút "New"/);
+    await page.goto(BASE + '/results');
+    const row = `#r-${run.body.id}`;
+    await page.waitForSelector(`${row} progress`);
+    assert.match(await page.innerText(row), /Đã xong 1\/3 kịch bản/);
+    await page.click(`${row} [data-stop]`);
+    await page.click('#dlgYes'); // xác nhận dừng
+    await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes('Đã dừng'), row, { timeout: 20000 });
+    const done = (await get('/api/state')).body, mine = done.runs.find((r) => r.id === run.body.id);
+    assert.equal(done.running, null);
+    assert.equal(mine.status, 'stopped');
+    assert.match(mine.note, /Đã dừng bởi admin/);
+    assert.match(await page.innerText(row), /■ Đã dừng/);
+  } finally { if ((await get('/api/state')).body.running) await post('/api/stop'); }
+  for (let i = 0; i < 60 && (await get('/api/state')).body.running; i++) await new Promise((r) => setTimeout(r, 250)); // đợi tiến trình thoát hẳn trước khi test sau
+});
+
+test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file trùng tên hỏi trước khi thay', async () => {
+  const dry = (name, text) => post('/api/upload?dry=1&name=' + encodeURIComponent(name), text);
+  const first = await dry('xem-truoc.feature', FEATURE('Xem trước'));
+  assert.deepEqual([first.status, first.body.errors, first.body.exists, first.body.scenarios], [200, [], false, ['Xem trước']]);
+  assert.equal(await code('/api/file?path=features/default/xem-truoc.feature'), 404); // xem trước chưa ghi gì
+  const bad = await dry('hong.feature', 'không phải gherkin');
+  assert.ok(bad.body.errors.length);
+  const page = await newPage();
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases input[data-name]');
+  await page.setInputFiles('#up', [{ name: 'xem-truoc.feature', mimeType: 'text/plain', buffer: Buffer.from(FEATURE('Xem trước')) }, { name: 'hong.feature', mimeType: 'text/plain', buffer: Buffer.from('không phải gherkin') }]);
+  await page.waitForSelector('#upDlg[open]');
+  let text = await page.innerText('#upList');
+  assert.match(text, /xem-truoc\.feature[\s\S]*File mới[\s\S]*Xem trước[\s\S]*1 kịch bản/);
+  assert.match(text, /hong\.feature[\s\S]*Có lỗi, sẽ bỏ qua/);
+  assert.equal(await page.innerText('#upYes'), 'Nhập 1 file');
+  await page.click('#upNo');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã huỷ'));
+  assert.equal(await code('/api/file?path=features/default/xem-truoc.feature'), 404);
+  await page.setInputFiles('#up', [{ name: 'xem-truoc.feature', mimeType: 'text/plain', buffer: Buffer.from(FEATURE('Xem trước')) }]);
+  await page.waitForSelector('#upDlg[open]');
+  await page.click('#upYes');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã nhập'));
+  assert.equal((await dry('xem-truoc.feature', FEATURE('Bản mới'))).body.exists, true);
+  await page.setInputFiles('#up', [{ name: 'xem-truoc.feature', mimeType: 'text/plain', buffer: Buffer.from(FEATURE('Bản mới')) }]);
+  await page.waitForSelector('#upDlg[open]');
+  assert.match(await page.innerText('#upList'), /Thay file cũ cùng tên/);
+  assert.match(await page.innerText('#upNote'), /sẽ thay nội dung cũ/);
+  await page.click('#upNo');
+});
+
+test('Dự án mới: ba bước thêm môi trường → thêm kịch bản → chạy thử, hết khi đủ cả ba', async () => {
+  const id = (await post('/api/admin/projects', { name: 'Dự án ba bước' })).body.id;
+  const page = await newPage();
+  await page.addInitScript((pid) => localStorage.setItem('qc_project', pid), id);
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#onboard:not([hidden])');
+  assert.deepEqual(await page.$$eval('#onboard li', (l) => l.map((x) => x.className)), ['now', '', '']);
+  assert.equal(await page.locator('#onboard a[href="settings#env"]').count(), 1);
+  await post('/api/admin/env', { name: 'Dev', url: 'https://odoo.example', user: 'qc', password: TEST_PW }, { 'x-project': id });
+  await page.reload();
+  await page.waitForSelector('#onboard li.done');
+  assert.deepEqual(await page.$$eval('#onboard li', (l) => l.map((x) => x.className)), ['done', 'now', '']);
+  // dự án có sẵn môi trường + kịch bản + lần chạy thì không hiện
+  await page.addInitScript(() => localStorage.setItem('qc_project', 'default'));
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases input[data-name]');
+  assert.equal(await page.isHidden('#onboard'), true);
+});
+
+test('Lịch chạy: thẻ hiện lần tiếp theo (giờ VN), nơi nhận, chờ lượt; form có tóm tắt trước khi lưu', async () => {
+  const id = (await post('/api/admin/projects', { name: 'Dự án lịch' })).body.id;
+  const h = { 'x-project': id };
+  await post('/api/admin/env', { name: 'UAT', url: 'https://odoo.example', user: 'qc', password: TEST_PW }, h);
+  const envId = (await get('/api/admin/project')).status && (await (await fetch(`${BASE}/api/admin/project`, { headers: { cookie, ...h } })).json()).envs[0].id;
+  const v = (await post('/api/admin/schedule', { name: 'Đêm', envId, time: '02:00', days: [0, 1, 2, 3, 4, 5, 6], enabled: true, onlyFail: false }, h)).body;
+  const s = v.schedules[0];
+  assert.ok(Date.parse(s.next) > Date.now() && Date.parse(s.next) - Date.now() <= 864e5 + 6e4); // trong vòng 24 giờ
+  assert.equal(s.waiting, false);
+  const page = await newPage();
+  await page.addInitScript((pid) => localStorage.setItem('qc_project', pid), id);
+  await page.goto(BASE + '/settings#schedule');
+  await page.waitForSelector('#schedules .card');
+  const card = await page.innerText('#schedules .card');
+  assert.match(card, /Lần tiếp theo[\s\S]*giờ Việt Nam/);
+  assert.match(card, /chưa có nơi nhận/);
+  await page.click('#addSch');
+  await page.fill('#sName', 'Sáng');
+  await page.fill('#sTime', '07:30');
+  const sum = await page.innerText('#sSum');
+  assert.match(sum, /lúc 07:30 \(giờ Việt Nam\)/);
+  assert.match(sum, /Lần chạy tới:/);
+  assert.match(sum, /Chưa có nơi nhận nào/);
+  await page.uncheck('#sEnabled');
+  assert.match(await page.innerText('#sSum'), /Lịch đang tắt, sẽ không chạy/);
+  const t = await post('/api/admin/notify/test', {}, h);
+  assert.deepEqual([t.body.ok, t.body.channels], [false, []]);
+});
+
+test('Cấu hình: "Lưu rồi tiếp tục" lưu form đang sửa rồi mới chuyển tab; đổi dự án trên thanh trên cũng hỏi', async () => {
+  const id = (await post('/api/admin/projects', { name: 'Tên cũ' })).body.id;
+  const page = await newPage();
+  await page.addInitScript((pid) => localStorage.setItem('qc_project', pid), id);
+  await page.goto(BASE + '/settings');
+  await page.waitForSelector('#name');
+  await page.fill('#name', 'Tên mới đã lưu');
+  await page.click('[data-tab=schedule]');
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=save]');
+  await page.waitForFunction(() => document.querySelector('#tab-schedule').getAttribute('aria-selected') === 'true'); // chuyển tab sau khi lưu xong
+  assert.equal(await page.isVisible('#dirtyBadge'), false);
+  assert.equal((await (await fetch(`${BASE}/api/admin/project`, { headers: { cookie, 'x-project': id } })).json()).name, 'Tên mới đã lưu');
+  // thanh trên: đổi dự án khi còn thay đổi chưa lưu → hỏi; ở lại thì ô chọn quay về dự án cũ
+  await page.click('[data-tab=project]');
+  await page.fill('#name', 'Chưa lưu nữa');
+  await page.selectOption('#navProject', 'default');
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=stay]');
+  await page.waitForFunction((pid) => document.querySelector('#navProject').value === pid, id); // ô chọn quay về dự án cũ
+  assert.equal(await page.inputValue('#name'), 'Chưa lưu nữa');
+  // lưu lỗi (ví dụ tên trống do server từ chối) thì ở lại và giữ nội dung
+  await page.route('**/api/admin/project', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 400, json: { errors: ['Tên không hợp lệ'] } }) : r.continue()));
+  await page.selectOption('#navProject', 'default');
+  await page.click('.qc-dlg [value=save]');
+  await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Tên không hợp lệ'));
+  assert.equal(await page.isVisible('#dirtyBadge'), true);
+  assert.equal(await page.inputValue('#name'), 'Chưa lưu nữa');
+});
+
+test('Soạn kịch bản: báo chưa lưu/đã lưu, hỏi trước khi ghi đè file trùng tên, mất mạng không mất nội dung', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  assert.equal(await page.isHidden('#state'), true);
+  await page.fill('#name', 'soan-thu.feature');
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  await page.route('**/api/save**', (r) => r.abort());
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Không kết nối được'));
+  assert.equal(await page.innerText('#state'), '● Chưa lưu'); // lưu lỗi vẫn là chưa lưu
+  assert.match(await page.inputValue('#text'), /Kịch bản: Tên kịch bản/);
+  await page.unroute('**/api/save**');
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#state').textContent === '✔ Đã lưu');
+  // file mới trùng tên file đã có: hỏi
+  await page.fill('#name', 'ban-hang/a.feature');
+  await page.click('#save');
+  await page.waitForSelector('.qc-dlg[open]');
+  assert.match(await page.innerText('.qc-dlg'), /Ghi đè ban-hang\/a\.feature/);
+  await page.click('.qc-dlg [value=no]');
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.match(await (await fetch(BASE + '/api/file?path=features/default/ban-hang/a.feature', { headers: { cookie } })).text(), /Bán hàng/); // file cũ còn nguyên
+  // bấm sang trang khác ở menu trái khi còn chưa lưu: hỏi, ở lại thì không đi; bỏ thì đi mà không bị hỏi lần nữa
+  await page.click('.qc-links a[href="/dashboard"]');
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=stay]');
+  await page.waitForFunction(() => !document.querySelector('.qc-dlg'));
+  assert.match(page.url(), /\/editor/);
+  await page.click('.qc-links a[href="/dashboard"]');
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=discard]');
+  await page.waitForURL('**/dashboard');
+});
+
+test('Hết phiên và mất mạng: đăng nhập lại ngay trên trang, nội dung đang soạn còn nguyên', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#text', '# nội dung đang soạn dở');
+  let expired = true;
+  await page.route('**/api/check**', (r) => (expired ? r.fulfill({ status: 401, json: { errors: ['Phiên đăng nhập đã hết'] } }) : r.continue()));
+  await page.click('#check');
+  await page.waitForSelector('.qc-dlg[open] #qcLp');
+  assert.equal(await page.inputValue('#qcLu'), 'admin');
+  assert.equal(await page.inputValue('#text'), '# nội dung đang soạn dở'); // không bị chuyển trang
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('.qc-dlg'), true); // Esc không đóng hộp khi còn hết phiên
+  await page.fill('#qcLp', 'sai-mat-khau');
+  await page.click('.qc-dlg .ok');
+  await page.waitForFunction(() => document.querySelector('.qc-dlg .err').textContent);
+  await page.fill('#qcLp', 'y');
+  await page.click('.qc-dlg .ok');
+  await page.waitForFunction(() => !document.querySelector('.qc-dlg'));
+  expired = false;
+  assert.equal(await page.inputValue('#text'), '# nội dung đang soạn dở');
+  // mất mạng: dải báo hiện, có mạng lại thì ẩn
+  await page.context().setOffline(true);
+  await page.click('#check');
+  await page.waitForSelector('.qc-net:not([hidden])');
+  assert.match(await page.innerText('.qc-net'), /Mất kết nối/);
+  assert.equal(await page.inputValue('#text'), '# nội dung đang soạn dở');
+  await page.context().setOffline(false);
+  await page.waitForSelector('.qc-net', { state: 'hidden' });
+});
+
+test('Tài khoản chưa được giao dự án: trang hiện trạng thái trống rõ ràng', async () => {
+  await post('/api/admin/users', { user: 'chua-du-an', password: TEST_PW });
+  const login = await fetch(`${BASE}/api/login`, { method: 'POST', body: JSON.stringify({ user: 'chua-du-an', password: TEST_PW }) });
+  browser ??= await chromium.launch();
+  const page = await (await browser.newContext({ extraHTTPHeaders: { cookie: login.headers.get('set-cookie').split(';')[0] } })).newPage();
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.qc-noproject');
+  assert.match(await page.innerText('.qc-noproject'), /chưa được giao dự án nào/);
+  assert.equal(await page.locator('.qc-new').count(), 0); // User không có nút Tạo dự án
+});
+
+test('Bộ lọc đã lưu nhớ cả môi trường: áp dụng ở môi trường khác thì chuyển về môi trường đã lưu', async () => {
+  const a = await ensureEnv('Dev'), b = await ensureEnv('UAT');
+  const page = await newPage();
+  await page.addInitScript(([env]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('qc_env', env); } }, [a]);
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases input[data-name]');
+  assert.equal(await page.inputValue('#navEnv'), a);
+  await page.fill('#q', 'kho');
+  await page.click('#saveFilter');
+  assert.match(await page.innerText('#dlgText'), /nhớ cả môi trường/);
+  await page.fill('#dlgInput', 'Kho ở Dev');
+  await page.click('#dlgYes');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu bộ lọc'));
+  await page.selectOption('#navEnv', b); // sang môi trường khác (tải lại trang)
+  await page.waitForFunction((env) => document.querySelector('#navEnv')?.value === env, b);
+  await page.waitForSelector('#cases input[data-name]');
+  await page.fill('#q', '');
+  await page.selectOption('#saved', 'Kho ở Dev');
+  await page.waitForFunction((env) => document.querySelector('#navEnv')?.value === env && document.querySelector('#q').value === 'kho', a);
+  assert.match(await page.innerText('#msg'), /Đã chuyển sang môi trường Dev và áp dụng bộ lọc "Kho ở Dev"/);
+});
+
+test('Kết quả chạy: lỗi hiện mong đợi/thực tế và gợi ý; mở từ Tổng quan thì cuộn tới đúng kịch bản; Tổng quan bỏ qua phản hồi đến trễ', async () => {
+  const at = new Date(Date.now() - 2 * 3600e3), id = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  mkdirSync(join(root, 'runs', id), { recursive: true });
+  const file = 'features/default/ban-hang/goi-y.feature';
+  const failed = (title, error, raw) => ({ file, title, tags: [], status: 'failed', step: 'Thì kiểm tra', error, raw });
+  meta(id, { startedAt: at.toISOString(), finishedAt: at.toISOString(), status: 'failed', files: [file], stats: { passed: 0, failed: 3 }, tests: [
+    failed('So giá trị', 'Giá trị không khớp: mong đợi "Done", thực tế "Ready"', 'Error: expect(locator).toHaveText(expected) failed\n\nExpected: "Done"\nReceived: "Ready"'),
+    failed('Thiếu nút', 'Không thấy hoặc không bấm được "Confirm" trên màn hình (hết thời gian chờ)', 'Error: locator.click: Timeout'),
+    failed('Lỗi lạ', 'Lỗi không rõ', 'boom'),
+  ] });
+  try {
+    const page = await newPage();
+    await page.goto(`${BASE}/results?run=${id}&t=${encodeURIComponent('Thiếu nút')}`);
+    await page.waitForSelector('.sc.focus');
+    assert.equal(await page.getAttribute('.sc.focus', 'data-title'), 'Thiếu nút');
+    const text = await page.innerText('tr.detail');
+    assert.match(text, /Mong đợi: "Done"[\s\S]*Thực tế: "Ready"/);
+    assert.match(text, /Giá trị trên màn hình khác với kịch bản/);
+    assert.match(text, /Chữ này không có trên màn hình lúc đó/);
+    assert.match(text, /Xem ảnh màn hình lúc lỗi/);
+    // Tổng quan: phản hồi cũ đến sau không ghi đè kết quả mới
+    const dash = await newPage();
+    let n = 0;
+    await dash.route('**/api/dashboard*', async (r) => {
+      const real = await (await r.fetch()).json();
+      if (++n === 1) { await new Promise((ok) => setTimeout(ok, 1200)); return r.fulfill({ json: { ...real, runs: 111 } }); } // lần tải đầu trả chậm, số liệu "cũ"
+      return r.fulfill({ json: { ...real, runs: 222 } });
+    });
+    await dash.goto(BASE + '/dashboard');
+    await dash.waitForSelector('#env option', { state: 'attached' });
+    await dash.selectOption('#days', '7');
+    await dash.waitForSelector('.tile b:text-is("222")');
+    await dash.waitForTimeout(1500);
+    assert.equal(await dash.locator('.tile b:text-is("111")').count(), 0);
+  } finally { rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
+});
+
+test('Điện thoại 390px: lỗi cú pháp dài ở Soạn kịch bản và mọi hộp thoại vừa khung nhìn', async () => {
+  browser ??= await chromium.launch();
+  const page = await (await browser.newContext({ extraHTTPHeaders: { cookie }, viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true })).newPage();
+  const noOverflow = async (what) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${what}: trang bị tràn ngang`);
+  const dialogFits = async (sel, what) => { const r = await page.$eval(sel, (d) => { const b = d.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight }; }); assert.ok(r.l >= 0 && r.r <= r.w + 1 && r.t >= 0 && r.b <= r.h + 1, `${what}: hộp thoại tràn khung nhìn ${JSON.stringify(r)}`); };
+  // Soạn kịch bản: thông báo lỗi cú pháp rất dài, không có khoảng trắng
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.route('**/api/check**', (r) => r.fulfill({ json: { errors: ['Dòng 3: ' + 'khong-co-khoang-trang-'.repeat(12) + '\nDòng 7: Bước "' + 'x'.repeat(150) + '" không có trong bộ từ khoá'], warnings: [] } }));
+  await page.click('#check');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Có lỗi'));
+  await noOverflow('lỗi cú pháp dài');
+  // hộp 3 lựa chọn (chưa lưu) và hộp ghi đè
+  await page.fill('#text', '# sửa dở');
+  await page.evaluate(() => { window.qcGuard(); });
+  await page.waitForSelector('.qc-dlg[open]');
+  await dialogFits('.qc-dlg', 'chưa lưu');
+  await page.click('.qc-dlg [value=stay]');
+  // Kết quả chạy: hộp Theo dõi lỗi, hộp chạy lại
+  const at = new Date(Date.now() - 3600e3), id = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  mkdirSync(join(root, 'runs', id), { recursive: true });
+  meta(id, { startedAt: at.toISOString(), status: 'failed', files: ['features/default/ban-hang/a.feature'], stats: { passed: 0, failed: 1 }, tests: [{ file: 'features/default/ban-hang/a.feature', title: 'T', tags: [], status: 'failed', step: 'Khi bấm', error: 'x'.repeat(200), raw: 'y' }] });
+  try {
+    await page.goto(`${BASE}/results?run=${id}`);
+    await page.waitForSelector('[data-tk]');
+    await page.click('[data-tk]');
+    await dialogFits('#tkDlg', 'theo dõi lỗi');
+    await page.click('#tkNo');
+    await page.click(`[data-retry="${id}"]`);
+    await page.waitForSelector('#dlg[open]');
+    await dialogFits('#dlg', 'chạy lại');
+    await page.click('#dlgNo');
+    await noOverflow('kết quả chạy');
+  } finally { rmSync(join(root, 'runs', id), { recursive: true, force: true }); }
+  // Kịch bản: xem trước nhập file, lưu bộ lọc
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases input[data-name]');
+  await page.setInputFiles('#up', [{ name: 'tên-rất-dài-' + 'a'.repeat(60) + '.feature', mimeType: 'text/plain', buffer: Buffer.from(FEATURE('Kịch bản có tên rất dài ' + 'b'.repeat(80))) }]);
+  await page.waitForSelector('#upDlg[open]');
+  await dialogFits('#upDlg', 'xem trước nhập file');
+  await page.click('#upNo');
+  await page.fill('#q', 'kho');
+  await page.click('#saveFilter');
+  await dialogFits('#dlg', 'lưu bộ lọc');
+  await page.click('#dlgNo');
+  await noOverflow('kịch bản');
+  // Cấu hình: hộp xác nhận xoá, hộp hết phiên
+  await ensureEnv('Dev');
+  await page.goto(BASE + '/settings#env');
+  await page.waitForSelector('#envs [data-act=del]');
+  await page.click('#envs [data-act=del]');
+  await dialogFits('#dlg', 'xoá môi trường');
+  await page.click('#dlgNo');
+  await page.evaluate(() => fetch('/api/zz').catch(() => {}));
+  await page.route('**/api/state', (r) => r.fulfill({ status: 401, json: { errors: ['hết phiên'] } }));
+  await page.evaluate(() => fetch('/api/state'));
+  await page.waitForSelector('.qc-dlg[open] #qcLp');
+  await dialogFits('.qc-dlg', 'hết phiên');
+});
+
+test('Kịch bản: nút Dừng ở banner đang chạy hỏi xác nhận rồi gửi lệnh dừng', async () => {
+  await ensureEnv('Dev');
+  const run = await post('/api/run?file=' + encodeURIComponent('features/default/ban-hang/a.feature'));
+  assert.equal(run.status, 200);
+  try {
+    const page = await newPage();
+    await page.goto(BASE + '/');
+    await page.waitForSelector('#banner:not([hidden]) [data-stop]');
+    await page.click('#banner [data-stop]');
+    await page.waitForSelector('.qc-dlg[open]');
+    assert.match(await page.innerText('.qc-dlg'), /Dừng lần chạy đang diễn ra/);
+    await page.click('.qc-dlg [value=yes]');
+    for (let i = 0; i < 80 && (await get('/api/state')).body.runs.find((r) => r.id === run.body.id)?.status !== 'stopped'; i++) await new Promise((r) => setTimeout(r, 250));
+    assert.equal((await get('/api/state')).body.runs.find((r) => r.id === run.body.id).status, 'stopped');
+  } finally { if ((await get('/api/state')).body.running) await post('/api/stop'); }
+  for (let i = 0; i < 60 && (await get('/api/state')).body.running; i++) await new Promise((r) => setTimeout(r, 250));
+});
+
+test('Soạn kịch bản: đổi tên trong lúc kiểm tra file thì vẫn ghi đúng tên đã chụp; lỗi 500 khi kiểm tra thì không ghi', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#name', 'doi-ten-a.feature');
+  let release; const gate = new Promise((ok) => (release = ok));
+  const saved = [];
+  await page.route('**/api/save?**', (r) => { saved.push(decodeURIComponent(new URL(r.request().url()).searchParams.get('path'))); return r.continue(); });
+  await page.route('**/api/file?**', async (r) => { await gate; await r.fulfill({ status: 404, body: 'Không có file' }); });
+  await page.click('#save');
+  await page.fill('#name', 'doi-ten-b.feature'); // đổi tên khi GET kiểm tra file còn đang chờ
+  release();
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu'));
+  assert.deepEqual(saved, ['features/default/doi-ten-a.feature']);
+  assert.equal(await page.innerText('#state'), '● Chưa lưu'); // ô tên đang là B, file đã lưu là A
+  await page.unroute('**/api/file?**');
+  await page.route('**/api/file?**', (r) => r.fulfill({ status: 500, body: 'lỗi' }));
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('không kiểm tra được file đã có'));
+  assert.equal(saved.length, 1); // HTTP 500 không được coi là "chưa có file"
+});
+
+test('Cấu hình: đang lưu thì không sửa tiếp được, phản hồi của server không ghi đè nội dung vừa gõ', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/settings');
+  await page.waitForSelector('#fp');
+  let release; const gate = new Promise((ok) => (release = ok));
+  let hit = false;
+  await page.route('**/api/admin/project', async (r) => { if (r.request().method() === 'POST') { hit = true; await gate; } await r.continue(); });
+  await page.fill('#name', 'Dự án đổi tên A');
+  await page.click('#fp button[type=submit]');
+  while (!hit) await page.waitForTimeout(50);
+  assert.equal(await page.$eval('#page', (e) => e.inert), true); // ô nhập bị khoá cho tới khi server trả lời
+  release();
+  await page.waitForFunction(() => !document.querySelector('#page').inert);
+  assert.equal(await page.inputValue('#name'), 'Dự án đổi tên A');
+  assert.equal(await page.isHidden('#dirtyBadge'), true);
+});
+
+test('Sinh AI: sinh lại khi bản nháp chưa lưu thì hỏi; lỗi khi sinh lại vẫn giữ bản nháp trên màn hình', async () => {
+  const page = await newPage();
+  await aiDraft(page);
+  await page.fill('#text', FEATURE('Bản đã sửa tay'));
+  await page.click('#gen');
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgNo'); // thôi: không sinh, không mất chỉnh sửa
+  assert.match(await page.inputValue('#text'), /Bản đã sửa tay/);
+  await page.unroute('**/api/generate?**');
+  await page.route('**/api/generate?**', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ errors: ['AI lỗi'] }) }));
+  await page.click('#gen');
+  await page.waitForSelector('#dlg[open]');
+  await page.click('#dlgYes');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('AI lỗi'));
+  assert.equal(await page.isHidden('#out'), false); // thấy lại bản nháp để lưu
+  assert.match(await page.inputValue('#text'), /Bản đã sửa tay/);
 });

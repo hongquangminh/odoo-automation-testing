@@ -28,6 +28,16 @@
   .dot.failed { background: var(--bad); } .dot.flaky { background: #e0a800; }
   .flaky { color: #b7791f; font-size: 12px; white-space: nowrap; }
   details summary { cursor: pointer; font-size: 13px; }
+  .onboard { padding: 16px 18px; margin-bottom: 18px; }
+  .onboard h2 { margin: 0; }
+  .onboard ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .onboard li { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .onboard li.done { background: #edf7f0; border-color: #bfe0c8; }
+  .onboard li.now { background: #fff4d6; border-color: #ffb700; }
+  .onboard li p { margin: 4px 0 8px; }
+  .up-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; overflow-wrap: anywhere; }
+  .up-item ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
+  #banner progress { vertical-align: middle; width: 160px; max-width: 100%; }
   .sc-h { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 2px 0; }
 </style>
 </head>
@@ -42,7 +52,7 @@
       <div id="addMenu" class="menu-list" role="menu" hidden>
         <a role="menuitem" href="editor">Tự soạn bằng Gherkin<small>Viết từng bước, có gợi ý nhãn từ Odoo</small></a>
         <a role="menuitem" href="templates">Chọn bộ test mẫu<small>Theo phân hệ Odoo, dùng dữ liệu của môi trường</small></a>
-        <label role="menuitem" tabindex="0" for="up">Nhập file Excel / Gherkin<small>File trùng tên sẽ thay file cũ</small></label>
+        <label role="menuitem" tabindex="0" for="up">Nhập file Excel / Gherkin<small>Hiện trước tên kịch bản; file trùng tên sẽ hỏi trước khi thay</small></label>
         <a role="menuitem" href="generate">Sinh bằng AI<small>Từ mô tả hoặc tài liệu, ra bản nháp để duyệt</small></a>
       </div>
       <input id="up" type="file" accept=".xlsx,.feature" multiple hidden>
@@ -53,6 +63,7 @@
 <div id="ai"></div>
 <div id="banner" class="banner" role="status" hidden></div>
 
+<section class="panel onboard" id="onboard" aria-label="Bắt đầu với dự án mới" hidden></section>
 <section class="stats" id="stats" aria-label="Tóm tắt"></section>
 <div class="chips" id="chips" role="group" aria-label="Lọc theo phân hệ"></div>
 
@@ -77,6 +88,11 @@
   </div>
 </div>
 
+<dialog id="upDlg"><form method="dialog">
+  <h2 style="margin-top:0">Nhập file vào dự án</h2>
+  <div id="upList"></div><p class="muted" id="upNote"></p>
+  <div class="acts"><button type="button" id="upNo" class="alt">Thôi</button><button type="submit" id="upYes" value="yes"></button></div>
+</form></dialog>
 <dialog id="dlg"><form method="dialog">
   <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
   <input id="dlgInput" aria-label="Tên bộ lọc" maxlength="40" hidden>
@@ -96,6 +112,8 @@ let aiEnabled = false;
 let envName = '';
 let last = null; // lần /api/state gần nhất, để lọc lại ngay không cần gọi server
 let filterKey = '';
+let pendingFilter; // bộ lọc cần áp dụng sau khi tải lại trang để đổi môi trường (undefined = chưa kiểm tra)
+const takePending = () => { try { const n = sessionStorage.getItem('qc_apply_filter'); sessionStorage.removeItem('qc_apply_filter'); return n; } catch { return null; } };
 let appNow = ''; // phân hệ đang lọc ('' = tất cả)
 let visibleNow = []; // các file đang hiện sau bộ lọc: "Chọn tất cả" chỉ áp dụng cho tập này
 /** Hộp thoại xác nhận, hoặc nhập 1 dòng nếu có input; trả về true / chuỗi đã nhập / false khi bấm Thôi */
@@ -186,13 +204,34 @@ function render() {
   $('#run').disabled = !!st.running || !sel;
 }
 
+/** Dự án mới đi 3 bước: thêm môi trường → thêm kịch bản → chạy thử; hết khi đã đủ cả ba */
+function renderOnboard(st) {
+  const steps = [
+    [st.envs.length > 0, 'Thêm môi trường', 'Nơi test chạy: địa chỉ Odoo, tài khoản và mật khẩu.', st.canConfig ? '<a class="btn" href="settings#env">Thêm môi trường</a>' : '<span class="muted">Nhờ admin dự án thêm trong Cấu hình.</span>'],
+    [st.cases.length > 0, 'Thêm kịch bản', 'Tự soạn, chọn bộ mẫu, nhập Excel/Gherkin hoặc để AI sinh bản nháp.', '<a class="btn" href="templates">Chọn bộ test mẫu</a> <button type="button" class="alt" data-onb="add">＋ Thêm kịch bản</button>'],
+    [st.runs.length > 0, 'Chạy thử', 'Chạy vài kịch bản để chắc môi trường và kịch bản dùng được.', '<button type="button" class="alt" data-onb="run">Tới nút Chạy</button>'],
+  ];
+  const first = steps.findIndex(([done]) => !done);
+  $('#onboard').hidden = !st.project || first < 0;
+  if (!st.project || first < 0) return;
+  $('#onboard').innerHTML = `<h2>Bắt đầu với dự án này</h2><p class="muted">Ba bước để có kết quả test đầu tiên.</p><ol>${steps.map(([done, name, text, act], i) => `<li class="${done ? 'done' : i === first ? 'now' : ''}">
+    <b>${i + 1}. ${name}</b> <span class="status ${done ? '' : 'wait'}">${done ? '✔ Xong' : i === first ? 'Làm bước này' : 'Chờ'}</span><p>${text}</p>${done || i > first ? '' : act}</li>`).join('')}</ol>`;
+}
+$('#onboard').addEventListener('click', (e) => {
+  const a = e.target.dataset.onb;
+  if (a === 'add') $('#addBtn').click();
+  if (a === 'run') $('#run').scrollIntoView({ block: 'center' });
+});
+
 async function refresh() {
-  const st = await (await fetch('api/state')).json();
+  const st = await (await fetch('api/state')).json().catch(() => null); // mất mạng: giữ nguyên màn hình, nav.js đã báo, lần sau tự thử lại
+  if (!st || st.errors) return;
   if (!known) st.cases.forEach((c) => checked.add(c.path));
   else st.cases.forEach((c) => { if (!known.has(c.path)) checked.add(c.path); });
   known = new Set(st.cases.map((c) => c.path));
   last = st;
   if (filterKey !== fkey()) { filterKey = fkey(); renderFilters(); } // đổi tài khoản/dự án thì nạp lại bộ lọc đã lưu
+  pendingFilter = pendingFilter === undefined ? takePending() : null;
   const tags = [...new Set(st.cases.flatMap((c) => c.tags))].sort();
   const curF = $('#ftag').value;
   $('#ftag').innerHTML = '<option value="">Mọi tag</option>' + tags.map((t) => `<option value="${esc(t)}" ${t === curF ? 'selected' : ''}>@${esc(t)}</option>`).join('');
@@ -202,6 +241,8 @@ async function refresh() {
   $('#fsuite').innerHTML = '<option value="">Mọi bộ kịch bản</option>' + suites.map((x) => `<option value="${esc(x)}" ${x === curS ? 'selected' : ''}>${esc(x)}</option>`).join('');
   $('#fsuite').hidden = suites.length < 2 && !$('#fsuite').value; // chỉ có 1 bộ thì lọc không có tác dụng, trừ khi đang lọc dở thì vẫn hiện để bỏ lọc
   render();
+  if (pendingFilter) { envName = st.envs.find((e) => e.id === st.env)?.name || ''; renderFilters(pendingFilter); applyFilter(pendingFilter, true); pendingFilter = null; }
+  renderOnboard(st);
   const cur = $('#tag').value;
   $('#tag').innerHTML = tags.map((t) => `<option value="${esc(t)}" ${t === cur ? 'selected' : ''}>@${esc(t)} (${st.cases.filter((c) => c.tags.includes(t)).length} file)</option>`).join('');
   $('#bytag').hidden = !tags.length;
@@ -211,13 +252,21 @@ async function refresh() {
     : `Chọn kịch bản, kiểm tra môi trường và bắt đầu chạy trên ${envNow ? `${envNow.name} (${envNow.url})` : '(chưa có môi trường, admin thêm trong Cấu hình dự án)'}.`;
   envName = envNow?.name || '';
   aiEnabled = st.aiEnabled;
-  const b = $('#banner'), runNow = st.runs.find((m) => m.status === 'running');
+  const b = $('#banner'), runNow = st.runs.find((m) => m.id === st.running) ?? st.runs.find((m) => m.status === 'running'); // st.running = lần chạy thật của server
   b.hidden = !st.running;
-  if (st.running) b.innerHTML = `⏳ Đang có lần chạy${runNow ? ` trên ${esc(runNow.envName || envName)}` : ''}. Trang tự cập nhật. <a href="results${runNow ? `?run=${runNow.id}` : ''}">Theo dõi kết quả →</a>`;
+  if (st.running) b.innerHTML = `⏳ <b>Đang chạy${runNow ? ` trên ${esc(runNow.envName || envName)}` : ''}.</b> ${runNow ? qcProgress(runNow) : ''}<br><a href="results${runNow ? `?run=${runNow.id}` : ''}">Theo dõi kết quả →</a> <button type="button" class="alt" data-stop>Dừng lần chạy</button>`;
   $('#run').textContent = st.running ? '⏳ Đang chạy…' : '▶ Chạy các file đã chọn';
   $('#up').disabled = !!st.running;
 }
 
+$('#banner').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-stop]');
+  if (!btn) return;
+  if (!await qcConfirm({ title: 'Dừng lần chạy đang diễn ra?', text: 'Kịch bản đã chạy xong vẫn được ghi lại. Kịch bản đang chạy dở bị bỏ, không tính là lỗi. Trạng thái trên Odoo có thể còn dở dang (đơn nháp, phiên POS chưa đóng).', ok: 'Dừng lần chạy', danger: true })) return;
+  btn.disabled = true;
+  try { await api('api/stop'); msg('Đang dừng… vài giây nữa kết quả phần đã chạy sẽ hiện ở trang Kết quả chạy.', 'info'); } catch (err) { msg(err.message); btn.disabled = false; }
+  refresh();
+});
 $('#cases').addEventListener('change', (e) => {
   const n = e.target.dataset.name;
   if (n) e.target.checked ? checked.add(n) : checked.delete(n);
@@ -228,31 +277,38 @@ $('#cases').addEventListener('change', (e) => {
 $('#cases').addEventListener('toggle', (e) => { const id = e.target.dataset.case; if (id) e.target.open ? caseOpen.add(id) : caseOpen.delete(id); }, true);
 $('#all').addEventListener('change', (e) => { visibleNow.forEach((c) => (e.target.checked ? checked.add(c.path) : checked.delete(c.path))); render(); });
 $('#q').oninput = $('#fres').onchange = $('#ftag').onchange = $('#fsuite').onchange = () => { $('#saved').value = ''; $('#delFilter').hidden = true; render(); };
-$('#saved').onchange = () => {
-  const f = readFilters().find((x) => x.name === $('#saved').value);
+/** Áp dụng bộ lọc đã lưu. Bộ lọc nhớ cả môi trường: khác môi trường đang chọn thì chuyển môi trường (tải lại trang) rồi áp dụng; môi trường đã xoá thì bỏ điều kiện đó và báo */
+function applyFilter(name, switched = false) {
+  const f = readFilters().find((x) => x.name === name);
   $('#delFilter').hidden = !f;
   if (!f) return;
+  const gone = [];
+  if (f.env && f.env !== last.env) {
+    if (last.envs.some((e) => e.id === f.env)) {
+      try { sessionStorage.setItem('qc_apply_filter', f.name); localStorage.setItem('qc_env', f.env); location.reload(); return; } catch { gone.push('(trình duyệt không cho đổi môi trường)'); }
+    } else gone.push(`môi trường "${f.envName || f.env}"`);
+  }
   const apps = new Set(last.cases.map((c) => c.app));
   $('#q').value = f.q || ''; $('#fres').value = f.fres || '';
-  const gone = [];
   if (f.app && !apps.has(f.app)) gone.push(`phân hệ "${f.app}"`);
   $('#ftag').value = f.tag || '';
   if (f.tag && $('#ftag').value !== f.tag) gone.push(`tag @${f.tag}`);
   $('#fsuite').value = f.suite || '';
   if (f.suite && $('#fsuite').value !== f.suite) gone.push(`bộ kịch bản "${f.suite}"`);
   appNow = gone.some((g) => g.startsWith('phân hệ')) ? '' : f.app || '';
-  msg(gone.length ? `${gone.join(' và ')} không còn trong dự án này, đã bỏ điều kiện đó của bộ lọc "${f.name}".` : '', 'info');
+  msg(gone.length ? `${gone.join(' và ')} không còn trong dự án này, đã bỏ điều kiện đó của bộ lọc "${f.name}".` : switched ? `Đã chuyển sang môi trường ${envName} và áp dụng bộ lọc "${f.name}".` : '', 'info');
   render();
-};
+}
+$('#saved').onchange = () => applyFilter($('#saved').value);
 $('#saveFilter').onclick = async () => {
   const cond = { q: $('#q').value.trim(), app: appNow, tag: $('#ftag').value, suite: $('#fsuite').value, fres: $('#fres').value };
   if (!cond.q && !cond.app && !cond.tag && !cond.suite && !cond.fres) return msg('Chưa có điều kiện lọc nào để lưu: gõ từ khoá, chọn phân hệ, tag, bộ kịch bản hoặc kết quả trước.');
-  const name = await ask({ title: 'Lưu bộ lọc', text: 'Đặt tên cho bộ lọc hiện tại. Trùng tên sẽ thay bộ lọc cũ. Bộ lọc chỉ lưu điều kiện, không lưu danh sách file, và chỉ có trên trình duyệt này.', ok: 'Lưu', input: 'Tên bộ lọc (vd Lỗi ở Bán hàng)' });
+  const name = await ask({ title: 'Lưu bộ lọc', text: `Đặt tên cho bộ lọc hiện tại. Bộ lọc nhớ cả môi trường đang chọn${envName ? ` (${envName})` : ''}: áp dụng lại sẽ tự chuyển về môi trường đó. Trùng tên sẽ thay bộ lọc cũ. Chỉ lưu điều kiện, không lưu danh sách file, và chỉ có trên trình duyệt này.`, ok: 'Lưu', input: 'Tên bộ lọc (vd Lỗi ở Bán hàng)' });
   if (!name) return;
   const l = readFilters(); // đọc sau khi hộp thoại đóng: tab khác có thể đã lưu bộ lọc trong lúc người dùng đặt tên
   const i = l.findIndex((f) => f.name.toLowerCase() === name.toLowerCase());
   if (i < 0 && l.length >= MAX_FILTERS) return msg(`Chỉ lưu tối đa ${MAX_FILTERS} bộ lọc, xoá bớt bộ lọc cũ trước.`);
-  const next = { name, ...cond };
+  const next = { name, ...cond, env: last.env || '', envName };
   i < 0 ? l.push(next) : (l[i] = next);
   if (!writeFilters(l)) return msg('Trình duyệt không cho lưu bộ lọc (có thể đang ở chế độ riêng tư).');
   msg(`Đã lưu bộ lọc "${name}".`, 'info');
@@ -282,10 +338,31 @@ $('#addMenu').addEventListener('click', () => { $('#addMenu').hidden = true; $('
 $('#addMenu label').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#up').click(); } };
 document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('#addMenu').hidden && menu(false));
 document.addEventListener('click', (e) => { if (!$('#addMenu').hidden && !e.target.closest('.menu')) menu(false); });
+/** Xem trước file sắp nhập: tên kịch bản trong file, file trùng tên sẽ bị thay, file lỗi bị bỏ; xác nhận mới ghi vào dự án */
+function uploadPreview(plans) {
+  const ok = plans.filter((p) => !p.errors?.length);
+  $('#upList').innerHTML = plans.map((p) => `<div class="up-item"><b>${esc(p.f.name)}</b> ${p.errors?.length ? '<span class="status bad">✘ Có lỗi, sẽ bỏ qua</span>' : p.exists ? '<span class="status bad">Thay file cũ cùng tên</span>' : '<span class="status">File mới</span>'}
+    ${p.errors?.length ? `<div class="bad">${p.errors.map(esc).join('<br>')}</div>` : `<ul>${p.scenarios.slice(0, 8).map((t) => `<li>${esc(t)}</li>`).join('')}${p.scenarios.length > 8 ? `<li>… và ${p.scenarios.length - 8} kịch bản khác</li>` : ''}</ul><span class="muted">${p.scenarios.length} kịch bản</span>`}</div>`).join('');
+  const replacing = ok.filter((p) => p.exists).length;
+  $('#upNote').textContent = replacing ? `${replacing} file trùng tên với file đã có trong dự án: nhập sẽ thay nội dung cũ bằng nội dung mới (lịch sử chạy vẫn giữ).` : ok.length ? 'Nhập chỉ thêm file vào dự án, không tự chạy.' : 'Không có file nào dùng được.';
+  $('#upYes').textContent = `Nhập ${ok.length} file`; $('#upYes').disabled = !ok.length;
+  const d = $('#upDlg'); d.returnValue = ''; d.showModal(); (ok.length ? $('#upYes') : $('#upNo')).focus();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); $('#upNo').onclick = () => d.close('no'); });
+}
 $('#up').addEventListener('change', async (e) => {
-  const errors = [];
-  const warnings = [];
-  for (const f of e.target.files) {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  msg('Đang kiểm tra file…', 'info');
+  const plans = [];
+  for (const f of files) { // kiểm tra thật (đọc Excel/Gherkin) nhưng chưa ghi vào dự án
+    try { plans.push({ f, ...await api(`api/upload?dry=1&name=${encodeURIComponent(f.name)}`, { body: f }) }); }
+    catch (err) { plans.push({ f, errors: [err.message], scenarios: [] }); }
+  }
+  msg('');
+  if (!await uploadPreview(plans)) return msg('Đã huỷ, chưa nhập file nào.', 'info');
+  const errors = plans.filter((p) => p.errors?.length).map((p) => `${p.f.name}: ${p.errors.join(' ')}`), warnings = [];
+  for (const { f } of plans.filter((p) => !p.errors?.length)) {
     try {
       const { path, warnings: w } = await api(`api/upload?name=${encodeURIComponent(f.name)}`, { body: f });
       checked.add(path);
@@ -294,9 +371,8 @@ $('#up').addEventListener('change', async (e) => {
     }
     catch (err) { errors.push(`${f.name}: ${err.message}`); }
   }
-  e.target.value = '';
   if (errors.length) msg('Không nhận file. ' + errors.join(' | '));
-  else msg(warnings.length ? 'Đã upload, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Đã upload.', warnings.length ? 'warn' : 'info');
+  else msg(warnings.length ? 'Đã nhập, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Đã nhập file vào dự án.', warnings.length ? 'warn' : 'info');
   refresh();
 });
 $('#run').addEventListener('click', async () => {

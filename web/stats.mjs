@@ -70,7 +70,9 @@ const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
 /** Dashboard của các lần chạy đã lọc theo dự án/môi trường/thời gian; appOf(file) → phân hệ Odoo */
 export function dashboard(runs, appOf) {
   const finished = runs.filter((m) => m.tests?.length);
-  const hist = histories(finished, 10);
+  const byEnv = {}; // lịch sử và "kết quả mới nhất" tính riêng từng môi trường: kết quả đạt ở Dev không được che lỗi ở UAT khi xem tất cả môi trường
+  for (const m of finished) (byEnv[m.envId] ||= []).push(m);
+  const hist = Object.fromEntries(Object.entries(byEnv).map(([e, rs]) => [e, histories(rs, 10)]));
   const seen = new Set();
   const latest = []; // kết quả mới nhất của từng kịch bản (finished đã mới nhất trước)
   const days = {}, mods = {};
@@ -82,19 +84,19 @@ export function dashboard(runs, appOf) {
     const mod = (mods[appOf(t.file)] ||= { app: appOf(t.file), passed: 0, failed: 0 });
     bad ? (failed++, d.failed++, mod.failed++) : (passed++, d.passed++, mod.passed++);
     if (t.status === 'flaky') flaky++;
-    const key = `${t.file}\0${t.title}`;
+    const key = `${m.envId}\0${t.file}\0${t.title}`;
     if (!seen.has(key)) { seen.add(key); latest.push({ ...t, runId: m.id, envId: m.envId, at: m.startedAt, app: appOf(t.file) }); }
   }
-  const flakyList = latest.filter((t) => hist[t.file]?.scenarios[t.title]?.flaky).map((t) => ({ file: t.file, title: t.title, h: hist[t.file].scenarios[t.title].h }));
+  const flakyList = latest.filter((t) => hist[t.envId]?.[t.file]?.scenarios[t.title]?.flaky).map((t) => ({ file: t.file, title: t.title, envId: t.envId, h: hist[t.envId][t.file].scenarios[t.title].h }));
   // Lỗi mới = lần chạy trước (trong khoảng đang xem) đạt; lặp lại = lần trước cũng lỗi; chưa có lần trước thì không khẳng định là mới
   const trend = (t) => {
-    const h = hist[t.file]?.scenarios[t.title]?.h ?? [];
+    const h = hist[t.envId]?.[t.file]?.scenarios[t.title]?.h ?? [];
     let streak = 0;
     for (let i = h.length - 1; i >= 0 && h[i].status === 'failed'; i--) streak++;
     return { trend: h.length < 2 ? 'unknown' : h.at(-2).status === 'failed' ? 'repeat' : 'new', streak };
   };
   const rank = { new: 0, unknown: 1, repeat: 2 };
-  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, envId, at }) => ({ file, title, step, error, runId, envId, at, ...trend({ file, title }) }))
+  const failing = latest.filter((t) => t.status === 'failed').map(({ file, title, step, error, runId, envId, at }) => ({ file, title, step, error, runId, envId, at, ...trend({ file, title, envId }) }))
     .sort((x, y) => rank[x.trend] - rank[y.trend]); // sort ổn định: cùng loại giữ thứ tự mới nhất trước
   const failingByApp = latest.filter((t) => t.status === 'failed').reduce((o, t) => ({ ...o, [t.app]: (o[t.app] || 0) + 1 }), {});
   return {

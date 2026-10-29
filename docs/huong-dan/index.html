@@ -51,7 +51,7 @@
 </ol>
 
 <h2 id="dang-nhap">1. Đăng nhập</h2>
-<p>Mở địa chỉ trang web do nhóm dev gửi, nhập <b>tài khoản</b> và <b>mật khẩu</b> QC được cấp rồi bấm <b>Đăng nhập</b>. Phiên đăng nhập giữ khoảng 12 giờ; hết phiên trang tự đưa về màn hình đăng nhập. Dùng xong bấm <b>Đăng xuất</b> ở góc dưới thanh bên trái, nhất là khi dùng máy chung.</p>
+<p>Mở địa chỉ trang web do nhóm dev gửi, nhập <b>tài khoản</b> và <b>mật khẩu</b> QC được cấp rồi bấm <b>Đăng nhập</b>. Phiên đăng nhập giữ khoảng 12 giờ; hết phiên thì hiện hộp <b>Phiên đăng nhập đã hết</b>: nhập lại mật khẩu ngay trên trang, nội dung đang soạn vẫn còn, rồi bấm lại nút vừa thao tác. Mất mạng thì có thanh báo màu đỏ ở đầu trang; nội dung đang nhập không mất, chỉ chưa lưu được. Dùng xong bấm <b>Đăng xuất</b> ở góc dưới thanh bên trái, nhất là khi dùng máy chung.</p>
 <figure><img src="huong-dan/img/01-dang-nhap.png" alt="Màn hình đăng nhập" loading="lazy"><figcaption>Màn hình đăng nhập.</figcaption></figure>
 
 <h2 id="man-hinh">2. Làm quen màn hình, chọn dự án và môi trường</h2>
@@ -91,8 +91,9 @@
   <li>Điền <b>Tên file</b>, vd <code>ban-hang/tao-bao-gia.feature</code> (phải kết thúc bằng <code>.feature</code>).</li>
   <li>Gõ vài chữ vào ô <b>Thêm bước</b> (vd "bấm") rồi chọn bước và nhấn Enter, hoặc bấm vào bước ở danh sách <b>Các bước có sẵn</b> bên phải để chèn vào vị trí con trỏ.</li>
   <li>Điền chữ trên màn hình Odoo vào giữa hai dấu <code>""</code>. Khi con trỏ nằm trong dấu <code>""</code>, khung <b>Gợi ý từ Odoo</b> hiện menu, nút, ô, trạng thái, tên khách hàng/sản phẩm có thật trên Odoo: bấm vào gợi ý để điền.</li>
-  <li>Bấm <b>Kiểm tra cú pháp</b> trước khi lưu, rồi <b>Lưu</b> hoặc <b>Lưu và chạy</b>. Cảnh báo vàng "nhãn không thấy trên Odoo" không chặn lưu; nút hoặc ô nằm trong cửa sổ bật lên (vd khi bấm <i>Create Invoice</i>) không có trên form chính nên có thể bị cảnh báo nhầm.</li>
+  <li>Bấm <b>Kiểm tra cú pháp</b> trước khi lưu, rồi <b>Lưu</b> hoặc <b>Lưu và chạy</b>. Cạnh ô <b>Tên file</b> có nhãn <b>● Chưa lưu</b> / <b>✔ Đã lưu</b>; bước sai cú pháp được báo kèm số dòng và các mẫu câu hợp lệ. Đang soạn dở mà bấm sang trang khác, một hộp hỏi hiện ra: <b>Lưu rồi tiếp tục</b>, <b>Bỏ thay đổi</b> hoặc <b>Ở lại</b>. Cảnh báo vàng "nhãn không thấy trên Odoo" không chặn lưu; nút hoặc ô nằm trong cửa sổ bật lên (vd khi bấm <i>Create Invoice</i>) không có trên form chính nên có thể bị cảnh báo nhầm.</li>
 </ol>
+<figure><img src="huong-dan/img/27-chua-luu.png" alt="Hộp hỏi khi rời trang soạn dở" loading="lazy"><figcaption>Rời trang khi còn thay đổi chưa lưu: chọn lưu rồi đi tiếp, bỏ thay đổi hoặc ở lại soạn tiếp.</figcaption></figure>
 <p>Ví dụ một kịch bản (mỗi dòng bắt đầu bằng <code>Biết</code> / <code>Khi</code> / <code>Thì</code> / <code>Và</code>, nghĩa như nhau, chỉ để dễ đọc):</p>
 <pre># language: vi
 Tính năng: Bán hàng
@@ -160,8 +161,9 @@ Tính năng: Bán hàng
   <li>Ở trang <b>Kịch bản kiểm thử</b> bấm <b>Tải Excel mẫu</b>.</li>
   <li><b>Mỗi sheet là 1 kịch bản</b> (tên sheet là tên kịch bản), <b>mỗi dòng là 1 bước</b>. Cột <b>Hành động</b> chọn từ danh sách thả xuống; cột <b>Đối tượng</b> và <b>Giá trị</b> điền như bảng trên.</li>
   <li>Tag: thêm một dòng Hành động <code>Tag</code>, cột Đối tượng ghi tên tag (nhiều tag cách nhau bằng dấu cách).</li>
-  <li>Bấm <b>＋ Thêm kịch bản → Nhập file Excel / Gherkin</b> và chọn file. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay, kèm số dòng lỗi. Upload file trùng tên sẽ thay file cũ.</li>
+  <li>Bấm <b>＋ Thêm kịch bản → Nhập file Excel / Gherkin</b> và chọn file. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay, kèm số dòng lỗi. Trước khi nhập, hộp <b>Nhập file vào dự án</b> liệt kê tên các kịch bản trong từng file: file mới, file <b>thay file cũ cùng tên</b> (lịch sử chạy vẫn giữ) và file lỗi (sẽ bị bỏ qua, kèm lý do). Bấm <b>Nhập</b> mới ghi vào dự án, bấm <b>Thôi</b> thì không có gì thay đổi.</li>
 </ol>
+<figure><img src="huong-dan/img/26-nhap-file.png" alt="Xem trước khi nhập file" loading="lazy"><figcaption>Xem trước khi nhập file: file mới, file thay file cũ, file lỗi bị bỏ qua.</figcaption></figure>
 <table class="xl">
   <thead><tr><th>Bước</th><th>Hành động</th><th>Đối tượng</th><th>Giá trị</th></tr></thead>
   <tbody>
@@ -196,7 +198,7 @@ Tính năng: Bán hàng
 <ul>
   <li><b>Hàng nút phân hệ</b> (Accounting, CRM, Inventory...): bấm để chỉ xem một phân hệ, bấm <b>Tất cả</b> để xem lại hết.</li>
   <li>Ô <b>Tìm tên file</b>, ô <b>kết quả gần nhất</b> (Đạt / Có lỗi / Chưa chạy), ô <b>tag</b> và ô <b>bộ kịch bản</b> kết hợp được với nhau. Ô tag chỉ hiện khi dự án có kịch bản gắn tag. <b>Bộ kịch bản</b> là tên ở dòng <code>Tính năng:</code> đầu file (bộ test mẫu mỗi bộ một tên; file Excel lấy theo tên file), ô này chỉ hiện khi dự án có từ 2 bộ trở lên.</li>
-  <li><b>Lưu bộ lọc này</b>: đặt tên cho tổ hợp đang chọn (vd "Smoke lỗi UAT") để dùng lại bằng ô <b>Bộ lọc đã lưu</b>; <b>Xoá bộ lọc</b> chỉ xoá bộ lọc, không đụng tới kịch bản. Bộ lọc chỉ lưu <b>điều kiện</b> (từ khóa, phân hệ, tag, bộ kịch bản, kết quả), không lưu danh sách file, nên luôn áp lên dữ liệu mới nhất. Bộ lọc lưu <b>trên trình duyệt này</b>, riêng cho từng tài khoản và từng dự án (đổi máy hoặc trình duyệt thì không có).</li>
+  <li><b>Lưu bộ lọc này</b>: đặt tên cho tổ hợp đang chọn (vd "Smoke lỗi UAT") để dùng lại bằng ô <b>Bộ lọc đã lưu</b>; <b>Xoá bộ lọc</b> chỉ xoá bộ lọc, không đụng tới kịch bản. Bộ lọc chỉ lưu <b>điều kiện</b> (từ khóa, phân hệ, tag, bộ kịch bản, kết quả và môi trường lúc lưu; chọn bộ lọc đã lưu ở môi trường khác thì trang tự chuyển sang môi trường đó), không lưu danh sách file, nên luôn áp lên dữ liệu mới nhất. Bộ lọc lưu <b>trên trình duyệt này</b>, riêng cho từng tài khoản và từng dự án (đổi máy hoặc trình duyệt thì không có).</li>
 </ul>
 <figure><img src="huong-dan/img/06-chay-test.png" alt="Nút chạy test" loading="lazy"><figcaption>Dải dưới bảng: số file đã chọn, môi trường sẽ chạy, nút chạy các file đã chọn và chạy theo tag.</figcaption></figure>
 <h3>Chạy</h3>
@@ -204,15 +206,18 @@ Tính năng: Bán hàng
   <li>Kiểm tra <b>Dự án</b> và <b>Môi trường</b> ở thanh trên cùng.</li>
   <li>Tick các file cần chạy (tick ô tên phân hệ để chọn cả nhóm; bấm tên nhóm để thu gọn). Mặc định tất cả đã tick. Ô tick đầu bảng chỉ chọn các file <b>đang hiện sau khi lọc</b>; dải dưới bảng cho biết còn bao nhiêu file đang bị lọc ẩn <b>vẫn được chạy</b> nếu đã tick.</li>
   <li>Bấm <b>▶ Chạy các file đã chọn</b>. Hoặc chọn một tag rồi bấm <b>▶ Chạy theo tag</b> để chạy mọi kịch bản có tag đó (vd <code>smoke</code>).</li>
-  <li>Trang tự cập nhật khi đang chạy; xem tiến trình ở <b>Kết quả chạy</b>. <b>Mỗi lần chỉ chạy 1 lượt</b> (dùng chung 1 tài khoản Odoo); trong lúc chạy không upload hoặc sửa kịch bản được, đợi xong rồi làm tiếp.</li>
+  <li>Trang tự cập nhật khi đang chạy: thanh tiến độ ghi <b>đã xong k/N kịch bản</b>, kịch bản và bước đang chạy (ở trang Kịch bản và ở <b>Kết quả chạy</b>). <b>Mỗi lần chỉ chạy 1 lượt</b> (dùng chung 1 tài khoản Odoo); trong lúc chạy không upload hoặc sửa kịch bản được, đợi xong rồi làm tiếp.</li>
+  <li>Chạy nhầm hoặc quá lâu: bấm <b>Dừng</b> rồi xác nhận. Kịch bản đang chạy bị ngắt, lần chạy ghi <b>Đã dừng</b>; các kịch bản chưa chạy không tính là lỗi.</li>
 </ol>
+<figure><img src="huong-dan/img/25-tien-do-chay.png" alt="Tiến độ lần chạy và nút Dừng" loading="lazy"><figcaption>Lần chạy đang diễn ra: tiến độ, kịch bản và bước hiện tại, nút <b>Dừng</b>.</figcaption></figure>
+<p>Dự án mới chưa có gì thì đầu trang Kịch bản có khung <b>Bắt đầu với dự án này</b> gồm ba bước (thêm môi trường, thêm kịch bản, chạy thử); bước đang cần làm được tô nổi và tự đánh dấu xong khi hoàn thành.</p>
 <p>Bấm <b>Xóa</b> cạnh file để xóa kịch bản (hỏi xác nhận trước khi xóa).</p>
 
 <h2 id="ket-qua">7. Đọc kết quả</h2>
 <p>Trang <b>Kết quả chạy</b> (menu bên trái) liệt kê các lần chạy của môi trường đang chọn: thời gian, môi trường, nguồn (↻ chạy lại lỗi, ⏰ chạy theo lịch, tag), ✔ <b>Đạt</b> hoặc ✘ <b>Lỗi</b> kèm số kịch bản đạt/lỗi.</p>
 <figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b>▸ Chi tiết N kịch bản</b>: danh sách kịch bản mở ngay dưới lần chạy, trải hết bề ngang bảng. Kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt, ảnh màn hình lúc lỗi (ảnh minh họa, không phải Odoo thật) và dòng <b>Ticket</b> nếu đã gắn.</figcaption></figure>
 <ul>
-  <li><b>Bước lỗi</b>: dòng trong kịch bản mà test dừng lại.</li>
+  <li><b>Bước lỗi</b>: dòng trong kịch bản mà test dừng lại. Lỗi so sánh giá trị hiện riêng <b>Mong đợi</b> và <b>Thực tế</b>; mỗi loại lỗi thường gặp có dòng <b>💡 gợi ý</b> cách xử lý.</li>
   <li><b>Ảnh màn hình</b>: bấm vào ảnh để phóng to. Đây là thứ Odoo đang hiển thị lúc lỗi, xem trước để biết nút hoặc ô có mặt không.</li>
   <li><b>Thông báo gốc (cho người kỹ thuật)</b>: gửi kèm cho dev khi cần báo lỗi.</li>
   <li><b>Xem báo cáo</b>: báo cáo chi tiết từng bước, có video và từng thao tác. <b>Log</b>: nhật ký chạy. <b>Excel</b>: tải kết quả lần chạy này.</li>
@@ -223,7 +228,7 @@ Tính năng: Bán hàng
   <li>Dưới kịch bản lỗi bấm <b>Gắn ticket / sao chép tóm tắt</b>. Dán link ticket (bắt đầu bằng <code>http://</code> hoặc <code>https://</code>, không chứa tên đăng nhập hay mật khẩu) rồi bấm <b>Lưu link</b>. Bấm <b>Gỡ link</b> khi ticket đã xong.</li>
   <li>Link gắn theo <b>môi trường + kịch bản</b>: cùng kịch bản đó lỗi ở lần chạy khác trên cùng môi trường vẫn hiện đúng ticket, nên người khác nhìn là biết đã có người xử lý, không báo trùng. Mọi tài khoản trong dự án đều thấy link. Xoá môi trường thì các link ticket của môi trường đó cũng mất.</li>
   <li><b>Sao chép tóm tắt</b>: lấy sẵn tên kịch bản, file, môi trường, giờ chạy, bước lỗi, lý do lỗi và đường dẫn tới kết quả cùng ảnh màn hình lúc lỗi (người nhận cần đăng nhập trang này và chọn đúng dự án mới mở được). Nếu trình duyệt không cho sao chép, nội dung được chọn sẵn, bạn nhấn <b>Ctrl+C</b> (Mac: <b>Cmd+C</b>).</li>
-  <li>Link ticket cũng hiện ở trang <a href="#dashboard">Tổng quan</a> và ở cột <b>Ticket</b> của file Excel xuất ra.</li>
+  <li>Link ticket cũng hiện ở trang <a href="#dashboard">Tổng quan</a>, ở cột <b>Ticket</b> của file Excel xuất ra và trong tin báo kết quả theo lịch (Telegram, Zalo, Teams, webhook) cạnh từng kịch bản lỗi đã gắn.</li>
   <li>Hệ thống <b>chỉ lưu link</b>, không tự tạo ticket, không gửi gì sang công cụ quản lý lỗi và không cập nhật trạng thái ticket.</li>
 </ul>
 <h3 id="so-sanh">So sánh hai lần chạy và chạy lại lỗi</h3>
@@ -266,6 +271,7 @@ Tính năng: Bán hàng
     <tr><td><code>hành động "..." không có trong danh sách</code></td><td>(Excel) chọn lại hành động từ danh sách thả xuống.</td></tr>
     <tr><td><code>Không đăng nhập được Odoo</code>, <code>Không kết nối được tới Odoo</code></td><td>Tài khoản test sai hoặc hết hạn, hoặc Odoo đang tắt. Báo admin kiểm tra môi trường.</td></tr>
     <tr><td><code>Đang chạy test, đợi chạy xong rồi thử lại</code></td><td>Đang có người khác chạy. Đợi lượt chạy xong.</td></tr>
+    <tr><td>Thanh đỏ <i>Mất kết nối tới máy chủ</i></td><td>Mạng của bạn hoặc máy chủ đang gián đoạn. Nội dung đang soạn vẫn còn trên trang; đợi có mạng rồi bấm lại <b>Lưu</b>.</td></tr>
     <tr><td><code>Tài khoản chưa được giao dự án nào</code></td><td>Nhờ admin giao dự án cho tài khoản của bạn.</td></tr>
   </tbody>
 </table>
@@ -315,14 +321,14 @@ Tính năng: Bán hàng
   <li>Bấm <b>+ Thêm lịch</b> (cần có ít nhất một môi trường), đặt <b>Tên lịch</b>, chọn <b>Môi trường</b> và <b>Chạy</b> (tất cả kịch bản hoặc chỉ một tag, vd <code>@smoke</code>).</li>
   <li>Chọn <b>Giờ chạy</b> (giờ Việt Nam) và các <b>ngày trong tuần</b> (ít nhất một ngày). Tick <b>Chỉ gửi tin khi có lỗi</b> nếu không cần báo khi đạt; bỏ tick <b>Đang bật</b> để tạm dừng lịch mà không xóa.</li>
   <li>Đến giờ hệ thống tự chạy; mỗi lịch chỉ chạy một lần mỗi ngày. Nếu đang có lần chạy khác thì đợi chạy xong, quá <b>3 giờ</b> sau giờ hẹn thì bỏ lần đó và báo lý do. Lần chạy theo lịch hiện ở <b>Kết quả chạy</b> với nhãn ⏰ tên lịch.</li>
-  <li>Thẻ lịch ghi <b>Lần gần nhất</b>. Lịch thất bại (không đăng nhập được Odoo, không có kịch bản nào gắn tag, hoặc có kịch bản lỗi) cũng hiện ở mục <b>Cần xử lý</b> của trang Tổng quan. Xóa lịch không xóa lịch sử đã chạy; xóa một môi trường thì xóa luôn các lịch chạy trên môi trường đó.</li>
+  <li>Thẻ lịch ghi <b>Lần chạy tiếp theo</b> (giờ Việt Nam; nếu lần hôm nay đang chờ lượt thì ghi rõ), nơi nhận tin và <b>Lần gần nhất</b>. Khi sửa lịch, dòng tóm tắt ngay trong form đọc lại lịch bằng lời (vd "Thứ 2 đến thứ 6 lúc 02:00, chỉ gửi tin khi có lỗi") và cảnh báo nếu dự án chưa có nơi nhận tin. Lịch thất bại (không đăng nhập được Odoo, không có kịch bản nào gắn tag, hoặc có kịch bản lỗi) cũng hiện ở mục <b>Cần xử lý</b> của trang Tổng quan. Xóa lịch không xóa lịch sử đã chạy; xóa một môi trường thì xóa luôn các lịch chạy trên môi trường đó.</li>
 </ol>
 
 <h3>Tab "Thông báo"</h3>
 <figure><img src="huong-dan/img/18-thong-bao.png" alt="Tab Thông báo" loading="lazy"></figure>
 <ol>
   <li>Nơi nhận dùng chung cho mọi lịch của dự án. Mở kênh muốn dùng: <b>Telegram</b>, <b>Zalo</b>, <b>Microsoft Teams</b> (Workflows) hoặc <b>Webhook khác</b> (Slack, Discord, hệ thống riêng). Có thể bật nhiều kênh cùng lúc; mỗi kênh có hướng dẫn lấy token hoặc địa chỉ ngay trong thẻ.</li>
-  <li>Bấm <b>Lưu nơi nhận</b> <b>trước</b>, rồi bấm <b>Gửi thử</b> để nhận một tin kiểm tra. Điền dở một kênh (thiếu ô) thì không lưu được; tick xóa cấu hình để bỏ một kênh. Token và địa chỉ webhook được mã hóa, không hiện lại.</li>
+  <li>Bấm <b>Lưu nơi nhận</b> <b>trước</b>, rồi bấm <b>Gửi thử</b> để nhận một tin kiểm tra; kết quả hiện theo từng kênh, kênh lỗi kèm lý do. Điền dở một kênh (thiếu ô) thì không lưu được; tick xóa cấu hình để bỏ một kênh. Token và địa chỉ webhook được mã hóa, không hiện lại.</li>
   <li>Tin kết quả có số kịch bản đạt/lỗi, các kịch bản lỗi và đường dẫn tới báo cáo.</li>
 </ol>
 

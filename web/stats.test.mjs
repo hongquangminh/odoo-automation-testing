@@ -108,6 +108,16 @@ test('lịch sử theo môi trường: cùng file lỗi ở UAT, đạt ở Dev 
   assert.equal(forEnv(runs, null).length, 2);
 });
 
+test('Tổng quan tất cả môi trường: đạt ở Dev không che lỗi ở UAT, lịch sử không trộn môi trường', () => {
+  const mixed = [
+    { id: '3', envId: 'dev', startedAt: '2026-10-28T03:00:00Z', tests: [t('a.feature', 'A', 'passed')] },
+    { id: '2', envId: 'uat', startedAt: '2026-10-28T02:00:00Z', tests: [t('a.feature', 'A', 'failed')] },
+    { id: '1', envId: 'uat', startedAt: '2026-10-28T01:00:00Z', tests: [t('a.feature', 'A', 'passed')] },
+  ];
+  const d = dashboard(mixed, () => 'Sales');
+  assert.deepEqual(d.failing.map((x) => [x.envId, x.trend]), [['uat', 'new']]); // lần trước của UAT đạt; lần đạt ở Dev không phải lịch sử của UAT
+});
+
 test('so sánh 2 lần chạy: lỗi mới, đã hết, còn lỗi, thiếu/bỏ qua là chưa đủ dữ liệu', () => {
   const t = (title, status, file = 'a.feature') => ({ file, title, status });
   const a = { tests: [t('mới', 'passed'), t('hết', 'failed'), t('còn', 'failed'), t('đổi', 'passed'), t('biến mất', 'failed'), t('skip', 'failed'), t('chập chờn đã hết', 'failed')] };

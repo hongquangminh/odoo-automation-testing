@@ -26,6 +26,16 @@ test('kết quả theo kịch bản, map Excel về file gốc, bỏ bước đ�
   assert.equal(tests[2].error, 'boom');
 });
 
+test('kịch bản bị ngắt khi Dừng không tính là lỗi', () => {
+  const report = { suites: [{ specs: [
+    { file: '../.features-gen/features/a.feature.spec.js', title: 'Xong', tests: [{ projectName: 'qc', status: 'expected', results: [{ status: 'passed' }] }] },
+    { file: '../.features-gen/features/a.feature.spec.js', title: 'Dang chay', tests: [{ projectName: 'qc', status: 'unexpected', results: [{ status: 'interrupted', errors: [{ message: 'Test was interrupted' }] }] }] },
+  ] }] };
+  const { stats, tests } = summarize(report);
+  assert.deepEqual(tests.map((t) => t.status), ['passed', 'skipped']);
+  assert.equal(stats.failed, 0);
+});
+
 test('tag và phân hệ của kịch bản', () => {
   assert.deepEqual(caseInfo('@smoke\nTính năng: A\n  @hoi-quy @smoke\n  Kịch bản: B\n    * mở menu "Sales > Orders"\n    * nhập "Email" là "a@b.vn"\n'), { tags: ['smoke', 'hoi-quy'], app: 'Sales', suite: 'A' });
   assert.deepEqual(caseInfo('Tính năng: A\n'), { tags: [], app: 'Khác', suite: 'A' });
