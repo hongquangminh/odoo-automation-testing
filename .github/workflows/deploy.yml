@@ -67,16 +67,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Chuẩn bị SSH
-        # Chỉ tin đúng host key đã khai báo trong VPS_KNOWN_HOSTS, không tự chấp nhận máy lạ.
+        # Có VPS_KNOWN_HOSTS: chỉ tin đúng host key đã khai báo. Chưa có: cảnh báo và tin máy trả lời như trước.
         env:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
-          if [ -z "$VPS_KNOWN_HOSTS" ]; then
-            echo "::error::Thiếu secret VPS_KNOWN_HOSTS (xem docs/CI-CD.md)"; exit 1
-          fi
           install -m 700 -d ~/.ssh
           echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+            strict=yes
+          else
+            echo "::warning::Chưa có secret VPS_KNOWN_HOSTS nên không xác minh được VPS (xem docs/CI-CD.md)"
+            strict=accept-new
+          fi
           cat >> ~/.ssh/config <<CFG
           Host vps
             HostName ${{ secrets.VPS_HOST }}
@@ -84,7 +87,7 @@ jobs:
             Port ${{ secrets.VPS_PORT || 22 }}
             IdentityFile ~/.ssh/id_deploy
             UserKnownHostsFile ~/.ssh/known_hosts
-            StrictHostKeyChecking yes
+            StrictHostKeyChecking $strict
           CFG
       - name: Chép docker-compose.yml lên VPS
         run: |

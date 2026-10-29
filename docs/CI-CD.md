@@ -43,7 +43,7 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 | `VPS_HOST` | IP hoặc tên miền SSH của VPS |
 | `VPS_USER` | `deploy` |
 | `VPS_SSH_KEY` | Private key copy ở bước 1 (cả dòng `-----BEGIN…` và `-----END…`) |
-| `VPS_KNOWN_HOSTS` | Output `ssh-keyscan` ở bước 1. **Bắt buộc**: thiếu thì job deploy dừng, host key đổi (cài lại VPS) thì cập nhật lại secret này |
+| `VPS_KNOWN_HOSTS` | *(nên có)* Output `ssh-keyscan` ở bước 1. Có thì deploy chỉ SSH vào đúng VPS; chưa có thì vẫn deploy nhưng job hiện cảnh báo. Host key đổi (cài lại VPS) thì cập nhật lại secret này |
 | `VPS_PORT` | *(không bắt buộc)* port SSH nếu không phải 22 |
 | `DEPLOY_PATH` | *(không bắt buộc)* mặc định `qc-web` = `/home/deploy/qc-web` |
 
