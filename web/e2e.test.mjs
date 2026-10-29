@@ -516,6 +516,7 @@ test('Kết quả chạy: gắn ticket cho kịch bản lỗi, link dùng lại 
     await page.press('#tkUrl', 'Enter'); // Enter trong ô link = Lưu
     await page.waitForFunction(() => !document.querySelector('#tkDlg').open);
     await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu link ticket'));
+    await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('href') === 'https://tracker.example.com/QC-9', `tr[data-detail="${ids[1]}"] .tk a`); // thông báo hiện trước khi bảng vẽ lại, nên chờ đúng dòng bảng
     assert.equal(await page.getAttribute(`tr[data-detail="${ids[1]}"] .tk a`, 'href'), 'https://tracker.example.com/QC-9');
     assert.equal(await page.getAttribute(`tr[data-detail="${ids[1]}"] .tk a`, 'rel'), 'noopener noreferrer');
     // lần chạy khác, cùng môi trường + kịch bản: dùng lại link; tải lại trang vẫn còn
@@ -528,6 +529,7 @@ test('Kết quả chạy: gắn ticket cho kịch bản lỗi, link dùng lại 
     assert.match(await page.inputValue('#tkUrl'), /QC-9/);
     await page.click('#tkDel');
     await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã gỡ link ticket'));
+    await page.waitForFunction((sel) => !document.querySelector(sel), `tr[data-detail="${ids[0]}"] .tk a`); // thông báo hiện trước khi bảng vẽ lại, nên chờ đúng dòng bảng
     assert.equal(await page.locator(`tr[data-detail="${ids[0]}"] .tk a`).count(), 0);
     assert.equal(await page.locator('#tkDel').isVisible(), false);
     assert.deepEqual(errs, []);
