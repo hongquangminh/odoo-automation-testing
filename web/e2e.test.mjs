@@ -638,6 +638,16 @@ test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file tr
   assert.equal(await code('/api/file?path=features/default/xem-truoc.feature'), 404); // xem trước chưa ghi gì
   const bad = await dry('hong.feature', 'không phải gherkin');
   assert.ok(bad.body.errors.length);
+  // Excel cũng qua check-feature: 2 sheet cùng id:SO-1 bị chặn, ID khác nhau thì nhận
+  const { default: ExcelJS } = await import('exceljs');
+  const xlsx = async (...ids) => {
+    const wb = new ExcelJS.Workbook();
+    ids.forEach((id, i) => wb.addWorksheet(`Kịch bản ${i + 1}`).addRows([['STT', 'Hành động', 'Đối tượng', 'Giá trị'], [1, 'Tag', id], [2, 'Bấm nút', 'New']]));
+    const r = await fetch(`${BASE}/api/upload?dry=1&name=id.xlsx`, { method: 'POST', headers: { cookie }, body: Buffer.from(await wb.xlsx.writeBuffer()) });
+    return (await r.json()).errors;
+  };
+  assert.match((await xlsx('id:SO-1', 'id:SO-1')).join('\n'), /id\.xlsx .*@id:SO-1 bị trùng/);
+  assert.deepEqual(await xlsx('id:SO-1', 'id:SO-2'), []);
   const page = await newPage();
   await page.goto(BASE + '/');
   await page.waitForSelector('#cases input[data-name]');

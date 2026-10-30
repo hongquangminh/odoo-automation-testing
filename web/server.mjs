@@ -152,7 +152,8 @@ function convert(path, buf) {
   const tmp = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);
   writeFileSync(tmp, buf);
   try {
-    return { errors: [], text: execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' }) };
+    const text = execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
+    return { errors: checkFeature(text, basename(path)), text }; // bước đã kiểm khi chuyển; check lại để bắt luật cấp file như @id trùng giữa các sheet
   } catch (e) {
     const msg = /^\w*Error: (.+ \/ sheet .+)$/m.exec(String(e.stderr))?.[1] || 'File không phải Excel .xlsx hoặc bị hỏng';
     return { errors: [msg.replaceAll(basename(tmp), basename(path))], text: '' };
