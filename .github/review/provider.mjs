@@ -9,6 +9,12 @@ function endpoints(baseUrl) {
   const base = u.href.replace(/\/$/, ''), root = base.replace(/\/v1$/, '');
   return { root, chat: base.endsWith('/v1') ? base : base + '/v1' };
 }
+function responseFormat(raw) {
+  if (!raw.trim()) return 'empty';
+  if (/^\s*</.test(raw)) return 'html';
+  if (/^\s*(?:data:|event:)/.test(raw)) return 'event-stream';
+  try { JSON.parse(raw); return 'json'; } catch { return 'invalid-json'; }
+}
 async function request(fetchFn, url, body, apiKey, anthropic) {
   const label = `${anthropic ? 'Messages' : 'Chat Completions'} ${body.stream ? 'stream' : 'tool challenge'}`;
   let r;
@@ -23,12 +29,13 @@ async function request(fetchFn, url, body, apiKey, anthropic) {
     // Never print a response excerpt or arbitrary header: either can echo credentials or private data.
     const mime = r.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
     const contentType = ['application/json', 'text/html', 'text/event-stream', 'text/plain'].includes(mime) ? mime : 'other-or-missing';
-    const format = !raw.trim() ? 'empty' : /^\s*</.test(raw) ? 'html' : /^\s*(?:data:|event:)/.test(raw) ? 'event-stream' : 'invalid-json';
+    const format = responseFormat(raw);
     throw new CapabilityError(`${label}: Provider HTTP ${r.status}; expected JSON, format=${format}, content-type=${contentType}, bytes=${Buffer.byteLength(raw)}; response omitted`, true);
   }
 }
 async function handshake(config, fetchFn, anthropic) {
   const { root, chat } = endpoints(config.baseUrl), nonce = randomUUID();
+  const protocol = anthropic ? 'Messages' : 'Chat Completions';
   const url = anthropic ? root + '/v1/messages' : chat + '/chat/completions';
   const schema = { type: 'object', properties: { nonce: { type: 'string' } }, required: ['nonce'], additionalProperties: false };
   const messages = [{ role: 'user', content: `NONCE:${nonce}\nCall report_capability with this exact nonce. After receiving the tool result, reply with READY:${nonce}. No other text.` }];
@@ -37,22 +44,23 @@ async function handshake(config, fetchFn, anthropic) {
   const first = await request(fetchFn, url, { ...common, stream: false, ...(anthropic ? { tool_choice: { type: 'tool', name: 'report_capability' } } : { tool_choice: { type: 'function', function: { name: 'report_capability' } } }) }, config.apiKey, anthropic);
   let call;
   if (anthropic) {
-    call = first.content?.find(c => c.type === 'tool_use' && c.name === 'report_capability');
-    if (!call || call.input?.nonce !== nonce || first.stop_reason !== 'tool_use') throw new CapabilityError('Provider did not complete the tool challenge', true);
+    call = Array.isArray(first?.content) ? first.content.find(c => c.type === 'tool_use' && c.name === 'report_capability') : undefined;
+    if (!call || call.input?.nonce !== nonce || first.stop_reason !== 'tool_use') throw new CapabilityError(`${protocol} tool challenge: tool_call=${!!call}, nonce_match=${call?.input?.nonce === nonce}, tool_stop=${first?.stop_reason === 'tool_use'}`, true);
     messages.push({ role: 'assistant', content: first.content }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: 'Accepted. Return the READY text now.' }] });
   } else {
-    const message = first.choices?.[0]?.message; call = message?.tool_calls?.find(c => c.function?.name === 'report_capability');
+    const message = first?.choices?.[0]?.message; call = Array.isArray(message?.tool_calls) ? message.tool_calls.find(c => c.function?.name === 'report_capability') : undefined;
     let input; try { input = JSON.parse(call?.function?.arguments); } catch {}
-    if (!call || input?.nonce !== nonce) throw new CapabilityError('Provider did not complete the tool challenge', true);
+    if (!call || input?.nonce !== nonce) throw new CapabilityError(`${protocol} tool challenge: tool_call=${!!call}, nonce_match=${input?.nonce === nonce}`, true);
     messages.push(message, { role: 'tool', tool_call_id: call.id, content: 'Accepted. Return the READY text now.' });
   }
   const raw = await request(fetchFn, url, { ...common, messages, stream: true, tool_choice: anthropic ? { type: 'none' } : 'none' }, config.apiKey, anthropic);
-  let result = '', complete = false;
+  let result = '', complete = false, frames = 0;
   for (const line of raw.split(/\r?\n/)) {
     if (!line.startsWith('data:')) continue;
     const payload = line.slice(5).trim();
     if (payload === '[DONE]') { if (!anthropic) complete = true; continue; }
     let event; try { event = JSON.parse(payload); } catch { throw new CapabilityError('Provider returned an invalid stream'); }
+    frames++;
     if (anthropic) {
       if (event.type === 'content_block_delta') result += event.delta?.text || '';
       if (event.type === 'message_stop') complete = true;
@@ -62,7 +70,7 @@ async function handshake(config, fetchFn, anthropic) {
       if (event.choices?.[0]?.finish_reason && event.choices[0].finish_reason !== 'stop') throw new CapabilityError('Provider returned a truncated stream');
     }
   }
-  if (!complete || result.trim() !== `READY:${nonce}`) throw new CapabilityError('Provider stream/tool round trip incomplete', true);
+  if (!complete || result.trim() !== `READY:${nonce}`) throw new CapabilityError(`${protocol} stream: format=${responseFormat(raw)}, frames=${frames}, terminal=${complete}, ready_match=${result.trim() === `READY:${nonce}`}, ready_contains=${result.includes(`READY:${nonce}`)}, text_chars=${result.length}, bytes=${Buffer.byteLength(raw)}; response omitted`, true);
   return { engine: anthropic ? 'claude' : 'opencode', baseUrl: anthropic ? root : chat, model: config.model, verified: true };
 }
 export async function selectProvider(config, fetchFn = fetch) {

@@ -189,6 +189,46 @@ test('unsupported Messages may fall back but a Chat authentication failure remai
     return true;
   });
 });
+test('a JSON response to a stream request reports its shape and missing terminal without leaking text', async () => {
+  const p = fakeProvider('chat');
+  await assert.rejects(selectProvider(config, async (url, opts) => {
+    if (JSON.parse(opts.body).stream) return Response.json({ choices: [{ message: { content: 'fake-key PRIVATE' }, finish_reason: 'stop' }] });
+    return p.fetchFn(url, opts);
+  }), error => {
+    assert.match(error.message, /Chat Completions stream/);
+    assert.match(error.message, /format=json/);
+    assert.match(error.message, /frames=0/);
+    assert.match(error.message, /terminal=false/);
+    assert.match(error.message, /ready_match=false/);
+    assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+    return true;
+  });
+});
+test('a mismatched streamed answer is distinguished from a missing stream terminator', async () => {
+  const p = fakeProvider('chat');
+  await assert.rejects(selectProvider(config, async (url, opts) => JSON.parse(opts.body).stream
+    ? new Response('data: {"choices":[{"delta":{"content":"fake-key PRIVATE"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+    : p.fetchFn(url, opts)), error => {
+    assert.match(error.message, /Chat Completions stream/);
+    assert.match(error.message, /format=event-stream/);
+    assert.match(error.message, /frames=1/);
+    assert.match(error.message, /terminal=true/);
+    assert.match(error.message, /ready_match=false/);
+    assert.match(error.message, /text_chars=\d+/);
+    assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+    return true;
+  });
+});
+test('a failed Messages tool challenge exposes only safe boolean diagnostics', async () => {
+  await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async () => Response.json({ content: [{ type: 'text', text: 'fake-key PRIVATE' }], stop_reason: 'fake-key PRIVATE' })), error => {
+    assert.match(error.message, /Messages tool challenge/);
+    assert.match(error.message, /tool_call=false/);
+    assert.match(error.message, /nonce_match=false/);
+    assert.match(error.message, /tool_stop=false/);
+    assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+    return true;
+  });
+});
 test('rejects incompatible tool calls, truncated streaming output and credential-bearing URLs', async () => {
   await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async () => Response.json({ content: [{ type: 'text', text: 'Hello' }] })), /tool/);
   const p = fakeProvider('anthropic');

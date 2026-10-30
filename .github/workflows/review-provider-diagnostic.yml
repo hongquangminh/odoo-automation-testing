@@ -1,0 +1,39 @@
+# Temporary, branch-scoped diagnostic; remove after the gateway is verified.
+name: Review provider diagnostics
+on:
+  push:
+    branches: [codex/fix-review-provider-probe]
+    paths: ['.github/review/provider.mjs', '.github/workflows/review-provider-diagnostic.yml']
+permissions:
+  contents: read
+concurrency:
+  group: provider-diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  capability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Check gateway tools and stream without a PR review
+        env:
+          REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
+          REVIEW_BASE_URL: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL || secrets.REVIEW_MODEL || 'kr/claude-sonnet-4.5' }}
+          REVIEW_ENGINE: ${{ vars.REVIEW_ENGINE || 'auto' }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { selectProvider } from './.github/review/provider.mjs';
+          try {
+            const result = await selectProvider({ baseUrl: process.env.REVIEW_BASE_URL, model: process.env.REVIEW_MODEL, apiKey: process.env.REVIEW_API_KEY, engine: process.env.REVIEW_ENGINE });
+            console.log(`Capability gate passed: engine=${result.engine}`);
+          } catch (error) {
+            console.error(error.message);
+            process.exitCode = 1;
+          }
+          NODE
