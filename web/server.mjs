@@ -152,7 +152,8 @@ function convert(path, buf) {
   const tmp = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);
   writeFileSync(tmp, buf);
   try {
-    return { errors: [], text: execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' }) };
+    const text = execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
+    return { errors: checkFeature(text, basename(path)), text }; // bước đã kiểm khi chuyển; check lại để bắt luật cấp file như @id trùng giữa các sheet
   } catch (e) {
     const msg = /^\w*Error: (.+ \/ sheet .+)$/m.exec(String(e.stderr))?.[1] || 'File không phải Excel .xlsx hoặc bị hỏng';
     return { errors: [msg.replaceAll(basename(tmp), basename(path))], text: '' };
@@ -216,8 +217,8 @@ function logReason(log) {
   return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
 }
 
-/** `by` = ghi chú ai bấm chạy (lịch); `onDone(meta)` gọi sau khi lần chạy kết thúc */
-function startRun(files, tag, project, target, { by, retryOf, onDone } = {}) {
+/** `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
+function startRun(files, tag, project, target, { by, retryOf, titles, onDone } = {}) {
   const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const dir = join(RUNS, id);
   mkdirSync(dir);
@@ -225,8 +226,13 @@ function startRun(files, tag, project, target, { by, retryOf, onDone } = {}) {
   writeMeta(id, meta);
   running = id;
   // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
-  const filters = files.map((f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${f.slice('testcases/'.length, -'.xlsx'.length)}.feature` : f) + '\\.spec');
+  const spec = (f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${f.slice('testcases/'.length, -'.xlsx'.length)}.feature` : f) + '\\.spec';
+  const filters = files.map(spec);
   if (tag) filters.push('--grep', `@${escapeRegex(tag)}(?![^\\s])`); // chỉ chạy kịch bản có đúng tag này
+  // Playwright so --grep với "dự án …/.features-gen/<file>.spec.js tính-năng [@tag] tên-kịch-bản [@tag…]" nối bằng dấu cách:
+  // ghép từng file với tên kịch bản lỗi của chính file đó (kịch bản trùng tên đã đạt ở file khác không chạy lại), neo tên ở cuối (trước các tag)
+  // shortcut: kịch bản có tên kết thúc bằng " <tên lỗi>" trong cùng file cũng chạy theo (chạy thừa, không bỏ sót); cần lọc theo vị trí nếu thành vấn đề
+  if (titles) filters.push('--grep', `\\.features-gen/(?:${Object.entries(titles).map(([f, ts]) => `${spec(f)}\\.js .* (?:${ts.map(escapeRegex).join('|')})`).join('|')})(?: @\\S+)*$`);
   const log = createWriteStream(join(dir, 'log.txt'));
   const s = store.conn(target);
   const child = spawn('sh', ['-c', RUN_CMD, 'sh', ...filters], {
@@ -475,7 +481,7 @@ const server = createServer(async (req, res) => {
       const days = Math.min(Math.max(Number(q('days')) || 30, 1), 365);
       const from = new Date(Date.now() - days * 864e5).toISOString();
       const d = dashboard(runsBetween(project.id, envId, from), appOf(project.id)), ticketOf = ticketIndex(project.tickets);
-      d.failing.forEach((t) => { t.ticket = ticketOf(t.envId, t.file, t.title); });
+      d.failing.forEach((t) => { t.ticket = ticketOf(t.envId, t); });
       return json(res, { ...d, failedSchedules: failedSchedules(project.schedules, project.envs, envId, from), env: envId, period: days });
     }
     if (req.method === 'GET' && p === '/api/export') {
@@ -573,16 +579,16 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/api/run') {
       if (running) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
       if (!project) return noProject();
-      if (q('retry')) { // chạy lại các file lỗi của 1 lần chạy, trên đúng môi trường của lần đó, với phiên bản kịch bản hiện tại
+      if (q('retry')) { // chạy lại các kịch bản lỗi của 1 lần chạy, trên đúng môi trường của lần đó, với phiên bản kịch bản hiện tại
         const from = q('retry'), m = /^\d{8}-\d{6}$/.test(from) ? readMeta(from) : null;
         if (!m || m.projectId !== project.id || m.status === 'running') return json(res, { errors: ['Không có lần chạy đã xong này trong dự án đang chọn'] }, 404);
         const target = project.envs.find((e) => e.id === m.envId);
         if (!target) return json(res, { errors: [`Môi trường "${m.envName}" của lần chạy này đã bị xoá nên không chạy lại được`] }, 400);
         const c = store.conn(target);
         if (!c.odooUrl || !c.odooUser || !c.odooPassword) return json(res, { errors: [`Môi trường "${target.name}" chưa đủ thông tin kết nối Odoo`] }, 400);
-        const { files, gone } = retryFiles(withTests(m), (f) => existsSync(join(ROOT, f)));
+        const { files, gone, titles, cases } = retryFiles(withTests(m), (f) => existsSync(join(ROOT, f)));
         if (!files.length) return json(res, { errors: [gone ? `Cả ${gone} file lỗi đã bị xoá khỏi dự án, không còn gì để chạy lại` : 'Lần chạy này không có kịch bản lỗi nào'] }, 400);
-        return json(res, { id: startRun(files, undefined, project, target, { retryOf: from }), files: files.length, gone });
+        return json(res, { id: startRun(files, undefined, project, target, { retryOf: from, titles }), files: files.length, cases, gone });
       }
       if (!conn.odooUrl || !conn.odooUser || !conn.odooPassword) return json(res, { errors: [env ? `Môi trường "${env.name}" chưa đủ thông tin: admin vào ⚙ Cấu hình dự án, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu` : 'Dự án chưa có môi trường Odoo nào: admin vào ⚙ Cấu hình dự án để thêm'] }, 400);
       const tag = q('tag');

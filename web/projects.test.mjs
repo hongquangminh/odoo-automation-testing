@@ -97,6 +97,12 @@ test('ticket: chỉ nhận link http/https, gắn lại thì thay, gỡ bằng l
   assert.deepEqual(store.project(id).tickets.map((t) => [t.title, t.url]), [['A', 'https://t.vn/2'], ['B', 'http://t.vn/3']]);
   store.setTicket(id, { ...k, url: '' });
   assert.deepEqual(store.project(id).tickets.map((t) => t.title), ['B']);
+  // gắn theo ID kịch bản: thay ticket cũ gắn theo tên của chính kịch bản đó; đổi tên vẫn sửa đúng ticket theo ID
+  assert.throws(() => store.setTicket(id, { ...k, title: 'B', caseId: 'có dấu cách', url: 'https://t.vn/4' }), /ID kịch bản/);
+  store.setTicket(id, { ...k, title: 'B', caseId: 'SO-1', url: 'https://t.vn/4' });
+  assert.deepEqual(store.project(id).tickets.map((t) => [t.title, t.caseId, t.url]), [['B', 'SO-1', 'https://t.vn/4']]);
+  store.setTicket(id, { ...k, title: 'B đổi tên', caseId: 'SO-1', url: 'https://t.vn/5' });
+  assert.deepEqual(store.project(id).tickets.map((t) => [t.title, t.caseId, t.url]), [['B đổi tên', 'SO-1', 'https://t.vn/5']]);
   store.deleteEnv(id, envId);
   assert.deepEqual(store.project(id).tickets, []);
 });

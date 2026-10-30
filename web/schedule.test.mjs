@@ -46,7 +46,7 @@ test('tin kết quả: đạt, lỗi (liệt kê kịch bản), không chạy đ
   const bad = { ...ok, status: 'failed', stats: { passed: 1, failed: 1, flaky: 0 }, tests: [{ status: 'passed' }, { status: 'failed', title: 'Tạo đơn', error: 'Không thấy nút' }] };
   assert.match(runMessage(bad, ctx), /^❌ .*\nĐạt 1\/2, lỗi 1\n• Tạo đơn: Không thấy nút\n/);
   assert.equal(runMessage({ status: 'failed', envName: 'UAT', note: 'Chưa đủ thông tin' }, { ...ctx, baseUrl: '' }), '❌ Đêm · KH A · UAT\nChưa đủ thông tin');
-  const ticketOf = (env, file, title) => (title === 'Tạo đơn' ? 'https://t.example/QC-9' : undefined);
+  const ticketOf = (env, t) => (t.title === 'Tạo đơn' ? 'https://t.example/QC-9' : undefined);
   const withTicket = runMessage({ ...bad, envId: 'uat', tests: [{ status: 'failed', file: 'f', title: 'Tạo đơn', error: 'x' }, { status: 'failed', file: 'f', title: 'Khác', error: 'y' }] }, { ...ctx, ticketOf });
   assert.match(withTicket, /• Tạo đơn: x\n  🎫 https:\/\/t\.example\/QC-9\n• Khác: y\nChưa có ticket: 1\/2 kịch bản lỗi/);
   assert.match(runMessage({ ...bad, status: 'stopped' }, ctx), /^⏹ /);

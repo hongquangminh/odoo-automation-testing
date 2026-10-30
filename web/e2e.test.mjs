@@ -221,7 +221,7 @@ test('So sánh run và chạy lại lỗi: API kiểm tra đúng dự án, môi 
 
 test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi hỏi xác nhận', async () => {
   const page = await newPage();
-  await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"gone":0}' }));
+  await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"cases":1,"gone":0}' }));
   await page.goto(BASE + '/results');
   await page.waitForSelector('#runs input[data-pick]');
   assert.equal(await page.isDisabled('#compare'), true);
@@ -234,9 +234,9 @@ test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi
   assert.match(await page.innerText('#cmp'), /Đã hết lỗi 1/);
   await page.click('[data-retry="20261101-000002"]');
   await page.waitForSelector('#dlg[open]');
-  assert.match(await page.innerText('#dlgTitle'), /Chạy lại 1 file lỗi/);
+  assert.match(await page.innerText('#dlgTitle'), /Chạy lại 1 kịch bản lỗi/);
   await page.click('#dlgYes');
-  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 file'));
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 kịch bản lỗi trong 1 file'));
 });
 
 test('Kết quả chạy: mất mạng khi So sánh hoặc Chạy lại thì báo lỗi, không văng lỗi trang', async () => {
@@ -640,6 +640,16 @@ test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file tr
   assert.equal(await code('/api/file?path=features/default/xem-truoc.feature'), 404); // xem trước chưa ghi gì
   const bad = await dry('hong.feature', 'không phải gherkin');
   assert.ok(bad.body.errors.length);
+  // Excel cũng qua check-feature: 2 sheet cùng id:SO-1 bị chặn, ID khác nhau thì nhận
+  const { default: ExcelJS } = await import('exceljs');
+  const xlsx = async (...ids) => {
+    const wb = new ExcelJS.Workbook();
+    ids.forEach((id, i) => wb.addWorksheet(`Kịch bản ${i + 1}`).addRows([['STT', 'Hành động', 'Đối tượng', 'Giá trị'], [1, 'Tag', id], [2, 'Bấm nút', 'New']]));
+    const r = await fetch(`${BASE}/api/upload?dry=1&name=id.xlsx`, { method: 'POST', headers: { cookie }, body: Buffer.from(await wb.xlsx.writeBuffer()) });
+    return (await r.json()).errors;
+  };
+  assert.match((await xlsx('id:SO-1', 'id:SO-1')).join('\n'), /id\.xlsx .*@id:SO-1 bị trùng/);
+  assert.deepEqual(await xlsx('id:SO-1', 'id:SO-2'), []);
   const page = await newPage();
   await page.goto(BASE + '/');
   await page.waitForSelector('#cases input[data-name]');
