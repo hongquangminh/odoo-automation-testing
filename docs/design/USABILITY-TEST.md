@@ -16,6 +16,7 @@ Thử trên web thật thay vì `prototype-preview.html`: bản mẫu chỉ ki�
 1. 4–6 kịch bản, vài kịch bản gắn `@smoke`, ít nhất 2 kịch bản có `@id`.
 2. **Lần chạy A:** kịch bản X lỗi (vd cố ý sai nhãn nút), còn lại đạt.
 3. Sửa X, cố ý làm Y lỗi. **Lần chạy B:** X đạt, Y lỗi. So sánh A–B ra đúng 1 lỗi mới (Y) và 1 lỗi đã hết (X).
+   Giữa A và B chỉ sửa bước, không đổi tên file/tên kịch bản và không thêm/đổi `@id`: so sánh ghép theo `@id`, chưa có thì theo file + tên; đổi một trong hai thì kịch bản thành "chưa đủ dữ liệu" thay vì lỗi mới/đã hết.
 4. Chưa cấu hình kênh thông báo cho dự án (nhiệm vụ 6).
 
 **Dụng cụ:** máy tính, 1 điện thoại thật, ghi màn hình nếu người thử đồng ý, [BIEN-BAN-R4.md](BIEN-BAN-R4.md) in hoặc mở sẵn.
@@ -36,11 +37,11 @@ Thử trên web thật thay vì `prototype-preview.html`: bản mẫu chỉ ki�
 | 4 | QC | "Gắn link ticket (link bất kỳ) cho lỗi này, rồi lấy tóm tắt để dán vào ticket" | Thấy lại link ở lần chạy lại cùng kịch bản/môi trường; không nghĩ hệ thống đã tạo ticket thật |
 | 5 | QC | "Lọc kịch bản @smoke đang lỗi, lưu tên 'Smoke lỗi UAT', bỏ lọc rồi áp dụng lại" | Khôi phục đúng môi trường và điều kiện; hiểu bộ lọc chỉ lưu trên trình duyệt của mình |
 | 6 | Admin | "Tạo lịch chạy các ngày làm việc; kiểm tra giờ, lần chạy tiếp theo và ai nhận thông báo" | Tự phát hiện chưa cấu hình kênh thông báo |
-| 7 | Admin | Đăng nhập Admin dự án, kể các dự án mình thấy. Người điều phối dùng Admin hệ thống hạ tài khoản đó về User, nhờ xem lại | Hiểu Admin hệ thống thấy cả dự án riêng (nhãn Riêng tư · tên chủ); Admin dự án thấy dự án riêng và dự án chung được giao; hạ về User thì dự án riêng thành dự án chung, không mất dữ liệu (quyết định 28/10, PR #63) |
+| 7 | Admin | Đăng nhập Admin dự án: "Anh/chị đang quản lý được những dự án nào, dự án nào là của riêng mình?" Người điều phối dùng Admin hệ thống hạ tài khoản đó về User, nhờ xem lại | Hiểu Admin hệ thống thấy cả dự án riêng (nhãn Riêng tư · tên chủ); Admin dự án thấy dự án riêng và dự án chung được giao; hạ về User thì dự án riêng thành dự án chung, không mất dữ liệu (quyết định 28/10, PR #63) |
 | 8 | Cả hai | Sửa một kịch bản trong trình soạn; người điều phối ngắt mạng (DevTools → Offline) rồi nhờ bấm Lưu; bật mạng lại và lưu lại | Nội dung được giữ; phân biệt chưa lưu/đã lưu |
 | 9 | Cả hai | Trên điện thoại: "Tìm kết quả lần chạy gần nhất" | Tìm được, không cần đoán có điều hướng cuộn ngang |
 
-Nhiệm vụ 3 chạy thật trên Odoo thử nghiệm nên kết quả của nó cũng là bằng chứng cho R5.
+"Cả hai" = mỗi người tự làm trong lượt của mình, biên bản ghi riêng từng người. Nhiệm vụ 3 chạy thật trên Odoo thử nghiệm nên kết quả của nó cũng là bằng chứng cho R5.
 
 ## 4. Ghi nhận và phân loại
 

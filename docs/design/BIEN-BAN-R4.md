@@ -48,7 +48,7 @@ Kết quả: **K** = hoàn thành không trợ giúp, **T** = có trợ giúp, *
 
 ## Vấn đề phát hiện
 
-Loại: **Phải sửa** (chọn sai môi trường, hiểu sai mất dữ liệu, nhầm đã lưu/đã chạy, nghĩ đã tạo ticket thật) / **Theo dõi** (phải hỏi lại, chậm, tự tin ≤ 2) / **Môi trường thử** (do dữ liệu/staging, không phải UX).
+Loại: **Phải sửa** (chọn sai môi trường, hiểu sai mất dữ liệu, nhầm đã lưu/đã chạy, nghĩ đã tạo ticket thật) / **Theo dõi** (phải hỏi lại, chậm, tự tin ≤ 2) / **Môi trường thử** (do dữ liệu/staging, không phải UX; vd Odoo thử nghiệm chậm làm lần chạy quá giờ, staging chưa triển khai bản mới nhất, dữ liệu chuẩn bị thiếu lỗi mới/đã hết).
 
 | # | Nhiệm vụ | Mô tả (thấy gì, người thử hiểu gì) | Loại | Issue/PR |
 | --- | --- | --- | --- | --- |
