@@ -47,6 +47,8 @@ Capability gate gửi rõ `stream: false` và `Accept: application/json` cho too
 
 Một số gateway Chat Completions đóng SSE sau frame `finish_reason: stop`, không gửi `[DONE]`. Gate chấp nhận tín hiệu stop này sau khi đọc hết response và xác nhận đúng câu trả lời challenge; không coi text đúng đơn thuần là hoàn tất nếu thiếu cả stop và `[DONE]`. Truncation (`length`, content filter, v.v.), stream error event và JSON giả làm stream vẫn bị từ chối. Log lỗi round trip ghi protocol/format, số frame, terminal/ready-match boolean và độ dài; không ghi nội dung model hay nonce. [Run chẩn đoán trước sửa](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41084147660) đã có `ready_match=true` nhưng `terminal=false`; bản sửa nhận stop đã qua gateway thật.
 
+OpenCode nộp kết quả qua MCP **`submit_review`**, có input schema riêng cho discovery và verification. Tool chỉ ghi receipt ở đường dẫn cố định của stage, kiểm tra schema/SHA và credential trước khi ghi; không cho ghi source hay đường dẫn tuỳ ý. Controller xoá receipt cũ trước mỗi invocation, yêu cầu receipt mới và CLI kết thúc bình thường. Câu xác nhận cuối có thể là văn xuôi; không dùng nó để suy ra findings. Receipt đúng không thay cho kiểm tra coverage/quote/probe hoặc verifier độc lập. CLI bị truncated/lỗi vẫn bị chặn dù đã nộp receipt. Claude tiếp tục dùng structured output của Action.
+
 Khi dùng **Re-run failed jobs**, job sau nhận **artifact ID từ output của job đã upload**, không tự suy tên bằng `github.run_attempt` mới. `merge-multiple: true` giữ manifest ở đúng thư mục đích khi tải theo ID. Tên artifact vẫn có run/attempt để tra cứu. Artifact hết retention cần **Re-run all jobs** để tạo lại snapshot. Rerun một workflow cũ vẫn dùng code cũ: để kiểm chứng bản sửa chưa merge, chạy **Run workflow** từ nhánh chứa bản sửa, nhập PR đích và giữ `shadow`.
 
 ## Công cụ và giới hạn
@@ -91,6 +93,8 @@ node .github/review/eval.mjs .github/review/fixtures/eval-cases.json pr63-origin
 Đo precision, recall trên lỗi có nhãn, sai severity, báo lại lỗi đã sửa và ba báo nhầm đã biết. Không dùng confidence của LLM làm nhãn đúng/sai. Chạy thêm ít nhất ba PR độc lập, nhiều lần; không dùng calibration PR63 làm bằng chứng tổng quát. Với tập độc lập, đề xuất mục tiêu precision >=90% kèm công khai số mẫu/recall, không đạt precision bằng cách luôn trả rỗng.
 
 **Chưa có kết quả benchmark model/gateway thật trong PR triển khai.** Unit tests và smoke API giả chỉ chứng minh protocol/orchestration/guard hoạt động. Chưa gắn bot thành required merge check.
+
+Kiểm chứng vận hành tiếp theo trên PR #78: [shadow run 41087712612](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41087712612), head `d7a17a7c02d033d34e6b9464d4f7fe6876e12dba`, đã hoàn tất discovery, verifier và finalize bằng gateway thật/OpenCode. Discovery khoảng 178 giây, verifier khoảng 66 giây. Báo cáo có **một P2 được người kiểm tra xác định là báo nhầm**: `matches()` bị gọi với schema thiếu `required` trong probe tách rời, nhưng entrypoint thật chỉ chọn hai schema cố định từ `contracts.mjs`, đều có `required`. Điều kiện probe không được tạo bởi caller hiện tại. Hai agent đồng ý và probe thành công vẫn không chứng minh khả năng xảy ra trong ứng dụng. Giữ shadow; mẫu này không phải benchmark tổng quát và không chứng minh precision/recall đạt yêu cầu. Số token/chi phí CLI cần đối chiếu billing gateway; số cost bằng 0 không chứng minh lượt chạy miễn phí.
 
 ## Kiểm thử và bảo trì
 

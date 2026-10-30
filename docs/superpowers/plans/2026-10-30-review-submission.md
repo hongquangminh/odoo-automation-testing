@@ -15,9 +15,9 @@
 
 ## Task
 
-- [ ] Add failing submission/CLI unit tests.
-- [ ] Add submission module, stage-specific MCP tool and fixed-path receipts.
-- [ ] Require fresh submissions in the OpenCode controller and prompt.
-- [ ] Test the real CLI/MCP flow with a local fake API and a prose final answer.
-- [ ] Run unit tests, smoke and actionlint; push with a branch lease.
-- [ ] Inspect automatic shadow output, remove temporary triggers and update handoff.
+- [x] Add failing submission/CLI unit tests.
+- [x] Add submission module, stage-specific MCP tool and fixed-path receipts.
+- [x] Require fresh submissions in the OpenCode controller and prompt.
+- [x] Test the real CLI/MCP flow with a local fake API and a prose final answer.
+- [x] Run unit tests, smoke and actionlint; push with a branch lease.
+- [x] Inspect automatic shadow output, remove temporary triggers and update handoff. Run 41087712612 passed; its sole P2 is a false positive based on an unreachable schema input. Keep shadow and retain this as a calibration case.
