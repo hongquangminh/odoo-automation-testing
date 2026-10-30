@@ -59,7 +59,9 @@ MCP `submit_review` nay kiểm tra coverage trước khi chấp nhận, trả l�
 
 Ba ca hoàn tất, nhưng bốn lỗi biết trước vẫn bị bỏ sót. Ở #77, discovery suy đoán checkout v7.0.1, setup-node v7.1.0, docker/login v4.7.0 và build-push v7.4.0 không tồn tại vì các workflow khác dùng bản cũ. Đọc trực tiếp bốn GitHub tag refs xác nhận **cả bốn tag đều tồn tại và khớp SHA trong PR**; bằng chứng được lưu trong `round2/action-tags.json`. Verifier giữ cả bốn ở uncertain, đúng ở việc không kết luận workflow sẽ hỏng khi thiếu bằng chứng mạng, nhưng vẫn nhắc lại giả định version đáng ngờ. Không cần hạ version theo các nhận định này.
 
-Kết quả #78 control được ghi riêng trong round3; không trộn lượt chạy lại với lượt đầu thành một benchmark sáu ca mới.
+[Run #78 control 41146156642](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41146156642), controller `0fdff0d4e6b15f06020e981e092212870b71b366` (reviewer core giống `bfa183c3`), cũng hoàn tất. Discovery tiếp tục đề xuất guard cho `schema.required`, tự thừa nhận chỉ hỏng nếu developer sửa schema trong tương lai; verifier đọc `validate()`/`stageSchema()` và hai schema cố định, bác bỏ đúng. Không có finding được chấp nhận. Guard đã ngăn báo nhầm cũ thành finding xác nhận, nhưng discovery vẫn lặp lại đề xuất giả định và không chứng minh precision tổng quát.
+
+Sau recovery có report hoàn tất cho cả sáu ca (2 baseline + 4 recovery), tổng lỗi biết trước tìm được vẫn **0/9**. Đây là kết quả kết hợp các lượt, **không phải một sweep mới có 6/6 hoàn tất**. Dữ liệu mỗi lượt giữ riêng; không chạy lại hai ca baseline đã hoàn tất để chọn điểm đẹp.
 
 ## Kiểm chứng đáp án và độ phủ
 
@@ -80,6 +82,8 @@ Thêm reachability schema buộc agent khai caller/input và trích source, như
 |---|---:|---:|---:|
 | Baseline, sáu ca | 5.949.985 | 35.487 | 1.675.960 ms |
 | Recovery, ba ca | 4.336.918 | 13.790 | 870.620 ms |
+| Recovery #78 control | 1.237.353 | 9.470 | 358.430 ms |
+| Tổng tất cả lượt | 11.524.256 | 58.747 | 2.905.010 ms |
 
 Counters là số CLI báo, có thể tính lại context mỗi turn; không phải số token duy nhất của source. Hai CLI stages không bao gồm đầy đủ capability handshake hoặc retry bên ngoài. Cache counters hiện báo 0 và CLI estimate báo $0, nhưng **chi phí thực trả chưa biết**: chưa có báo cáo billing gateway, metadata giữ `billed_cost_usd:null`. Không lấy bảng giá model công khai áp cho alias tùy chỉnh. Artifact không chứng minh model backend thực mà gateway đã route; kết quả này không dùng để kết luận mọi model Claude Sonnet đều kém.
 
