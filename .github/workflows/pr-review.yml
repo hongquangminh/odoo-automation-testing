@@ -42,6 +42,7 @@ jobs:
       head: ${{ steps.snapshot.outputs.head }}
       base: ${{ steps.snapshot.outputs.base }}
       mode: ${{ steps.snapshot.outputs.mode }}
+      source_artifact_id: ${{ steps.source_artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -60,6 +61,7 @@ jobs:
           EVALUATION_CASE: ${{ inputs.evaluation_case || 'none' }}
           REVIEW_DATA_ROOT: ${{ runner.temp }}/review-data
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: source_artifact
         if: steps.snapshot.outputs.run == 'true'
         with:
           name: review-source-${{ github.run_id }}-${{ github.run_attempt }}
@@ -72,6 +74,8 @@ jobs:
     if: needs.prepare.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      review_artifact_id: ${{ steps.review_artifact.outputs.artifact-id }}
     # No GitHub write token in the agent job. Only the publisher can comment.
     permissions:
       contents: read
@@ -93,7 +97,9 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: review-source-${{ github.run_id }}-${{ github.run_attempt }}
+          # A failed-job rerun reuses prepare's original outputs, not the new run_attempt.
+          artifact-ids: ${{ needs.prepare.outputs.source_artifact_id }}
+          merge-multiple: true
           path: ${{ env.REVIEW_DATA_ROOT }}
       - name: Prepare trusted dependencies and isolated probe image
         # This is the trusted workflow checkout, not PR code; no provider key is in this step.
@@ -179,6 +185,7 @@ jobs:
       - name: Validate decisions, source quotes and executed-probe receipts
         run: node .github/review/control.mjs finalize
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: review_artifact
         if: always()
         with:
           name: verified-review-${{ github.run_id }}-${{ github.run_attempt }}
@@ -205,7 +212,8 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: verified-review-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.review.outputs.review_artifact_id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/review-data
       - name: Revalidate evidence and recheck current head/comments before posting
         run: node .github/review/control.mjs publish

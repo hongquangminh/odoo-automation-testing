@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { selectProvider } from './provider.mjs';
 import { buildReview, formatComment, mayPublish } from './contracts.mjs';
 import { SourceTools, probeCommand } from './source.mjs';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, statSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, statSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseAgentOutput, publishReview, agentConfiguration, usageMetrics, parseOpenCodeOutput, snapshots, prepare } from './control.mjs';
 import { evaluateReport } from './eval.mjs';
+import { saveSubmission, loadSubmission, submissionTool, submissionPath } from './submission.mjs';
 
 const SHA = 'a'.repeat(40), BASE = 'b'.repeat(40);
 const meta = { head: SHA, base: BASE, number: 12, repository: 'owner/repo', engine: 'claude', model: 'test-model' };
@@ -150,6 +151,110 @@ test('auth, throttling and transient errors do not silently select a different e
     assert.equal(calls, 1);
   }
 });
+test('the tool challenge explicitly requests non-streaming JSON from either protocol', async () => {
+  for (const protocol of ['anthropic', 'chat']) {
+    const p = fakeProvider(protocol);
+    const selected = await selectProvider({ ...config, engine: protocol === 'chat' ? 'opencode' : 'claude' }, async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      // This gateway defaults to SSE unless the client explicitly disables streaming.
+      if (!Object.hasOwn(body, 'stream')) return new Response('data: {"private":"fake-key"}\n\n', { headers: { 'content-type': 'text/event-stream' } });
+      assert.equal(opts.headers.Accept, body.stream ? 'text/event-stream' : 'application/json');
+      return p.fetchFn(url, opts);
+    });
+    assert.equal(selected.engine, protocol === 'chat' ? 'opencode' : 'claude');
+  }
+});
+test('gateway protocol failures identify both endpoints and response shape without exposing content', async () => {
+  for (const [body, contentType, shape] of [
+    ['<!doctype html><html>fake-key PRIVATE</html>', 'text/html', 'html'],
+    ['data: {"private":"fake-key PRIVATE"}\n\n', 'text/event-stream', 'event-stream'],
+    ['', 'application/json', 'empty'],
+    ['{broken fake-key PRIVATE', 'application/json', 'invalid-json'],
+  ]) {
+    await assert.rejects(selectProvider(config, async () => new Response(body, { headers: { 'content-type': contentType } })), error => {
+      assert.match(error.message, /Messages.*Chat Completions/);
+      assert.match(error.message, /tool challenge.*HTTP 200/);
+      assert.ok(error.message.includes(`format=${shape}`));
+      assert.match(error.message, /bytes=\d+/);
+      assert.doesNotMatch(error.message, /fake-key|PRIVATE|doctype|<html>/);
+      return true;
+    });
+  }
+});
+test('unsupported Messages may fall back but a Chat authentication failure remains visible', async () => {
+  await assert.rejects(selectProvider(config, async url => String(url).endsWith('/messages')
+    ? new Response('<html>private</html>', { status: 404 })
+    : new Response('fake-key private', { status: 401 })), error => {
+    assert.match(error.message, /Messages.*HTTP 404.*Chat Completions.*HTTP 401/);
+    assert.doesNotMatch(error.message, /fake-key|private/);
+    return true;
+  });
+});
+test('a JSON response to a stream request reports its shape and missing terminal without leaking text', async () => {
+  const p = fakeProvider('chat');
+  await assert.rejects(selectProvider(config, async (url, opts) => {
+    if (JSON.parse(opts.body).stream) return Response.json({ choices: [{ message: { content: 'fake-key PRIVATE' }, finish_reason: 'stop' }] });
+    return p.fetchFn(url, opts);
+  }), error => {
+    assert.match(error.message, /Chat Completions stream/);
+    assert.match(error.message, /format=json/);
+    assert.match(error.message, /frames=0/);
+    assert.match(error.message, /terminal=false/);
+    assert.match(error.message, /ready_match=false/);
+    assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+    return true;
+  });
+});
+test('a mismatched streamed answer is distinguished from a missing stream terminator', async () => {
+  const p = fakeProvider('chat');
+  await assert.rejects(selectProvider(config, async (url, opts) => JSON.parse(opts.body).stream
+    ? new Response('data: {"choices":[{"delta":{"content":"fake-key PRIVATE"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+    : p.fetchFn(url, opts)), error => {
+    assert.match(error.message, /Chat Completions stream/);
+    assert.match(error.message, /format=event-stream/);
+    assert.match(error.message, /frames=1/);
+    assert.match(error.message, /terminal=true/);
+    assert.match(error.message, /ready_match=false/);
+    assert.match(error.message, /text_chars=\d+/);
+    assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+    return true;
+  });
+});
+test('a failed Messages tool challenge exposes only safe boolean diagnostics', async () => {
+  await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async () => Response.json({ content: [{ type: 'text', text: 'fake-key PRIVATE' }], stop_reason: 'fake-key PRIVATE' })), error => {
+    assert.match(error.message, /Messages tool challenge/);
+    assert.match(error.message, /tool_call=false/);
+    assert.match(error.message, /nonce_match=false/);
+    assert.match(error.message, /tool_stop=false/);
+    assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+    return true;
+  });
+});
+test('Chat streaming may terminate with an explicit stop frame without a DONE sentinel', async () => {
+  const p = fakeProvider('chat');
+  const selected = await selectProvider(config, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (!body.stream) return p.fetchFn(url, opts);
+    const nonce = body.messages[0].content.match(/NONCE:([a-z0-9-]+)/)[1];
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'READY:' + nonce }, finish_reason: null }] })}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n`);
+  });
+  assert.equal(selected.engine, 'opencode');
+});
+test('correct Chat text alone cannot pass a cut-off or failed stream', async () => {
+  for (const ending of ['', 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n', 'data: {"error":{"message":"fake-key PRIVATE"}}\n\ndata: [DONE]\n\n']) {
+    const p = fakeProvider('chat');
+    await assert.rejects(selectProvider(config, async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (!body.stream) return p.fetchFn(url, opts);
+      const nonce = body.messages[0].content.match(/NONCE:([a-z0-9-]+)/)[1];
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'READY:' + nonce }, finish_reason: null }] })}\n\n${ending}`);
+    }), error => {
+      assert.match(error.message, /stream/);
+      assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+      return true;
+    });
+  }
+});
 test('rejects incompatible tool calls, truncated streaming output and credential-bearing URLs', async () => {
   await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async () => Response.json({ content: [{ type: 'text', text: 'Hello' }] })), /tool/);
   const p = fakeProvider('anthropic');
@@ -234,6 +339,63 @@ test('agent output refuses empty, prose, wrong-stage schema and secret echoes', 
   assert.throws(() => parseAgentOutput('not JSON', 'discover', 'fake-key'), /JSON/);
   assert.throws(() => parseAgentOutput('{}', 'discover', 'fake-key'), /findings/);
   assert.throws(() => parseAgentOutput(JSON.stringify({ ...discovery, summary: 'fake-key' }), 'discover', 'fake-key'), /credential/);
+});
+test('agent JSON may be wrapped in one complete JSON fence but never extracted from prose', () => {
+  for (const language of ['json', '']) assert.deepEqual(parseAgentOutput(`\n\`\`\`${language}\n${JSON.stringify(discovery)}\n\`\`\`\n`, 'discover', 'fake-key'), discovery);
+  for (const raw of [`Here is the review:\n\`\`\`json\n${JSON.stringify(discovery)}\n\`\`\``, `\`\`\`json\n${JSON.stringify(discovery)}`, `\`\`\`json\n${JSON.stringify(discovery)}\n\`\`\`\nExtra explanation`]) {
+    assert.throws(() => parseAgentOutput(raw, 'discover', 'fake-key'), /JSON/);
+  }
+  assert.throws(() => parseAgentOutput(`\`\`\`json\n${JSON.stringify({ ...discovery, summary: 'fake-key' })}\n\`\`\``, 'discover', 'fake-key'), /credential/);
+});
+test('structured submission validates stage, schema, SHAs and credentials before writing a fixed receipt', () => {
+  const f = fixture();
+  try {
+    assert.deepEqual(submissionTool('discover').inputSchema.required, ['head', 'base', 'summary', 'findings', 'omissions']);
+    assert.ok(submissionTool('verify').inputSchema.required.includes('decisions'));
+    for (const [stage, data, key] of [
+      ['discover', { ...discovery, head: BASE }, undefined],
+      ['discover', verification, undefined],
+      ['verify', discovery, undefined],
+      ['discover', { ...discovery, unexpected: true }, undefined],
+      ['discover', { ...discovery, findings: [{ ...finding, line: 0 }] }, undefined],
+      ['discover', { ...discovery, findings: [{ ...finding, severity: 'P0' }] }, undefined],
+      ['discover', { ...discovery, summary: 'fake-key' }, 'fake-key'],
+    ]) assert.throws(() => saveSubmission(f.root, stage, data, key), /submission|credential/i);
+    assert.throws(() => loadSubmission(f.root, 'discover'), /submission/i);
+    saveSubmission(f.root, 'discover', discovery);
+    assert.deepEqual(loadSubmission(f.root, 'discover'), discovery);
+    assert.throws(() => loadSubmission(f.root, 'verify'), /submission/i);
+    saveSubmission(f.root, 'verify', verification);
+    assert.deepEqual(loadSubmission(f.root, 'verify'), verification);
+    assert.throws(() => submissionTool('../head/a'), /stage/i);
+  } finally { f.cleanup(); }
+});
+test('a structured submission survives a prose final answer but never a truncated CLI', () => {
+  const raw = reason => [{ type: 'text', part: { text: 'Review complete; structured data was submitted.' } }, { type: 'step_finish', part: { reason } }].map(x => JSON.stringify(x)).join('\n');
+  assert.deepEqual(parseOpenCodeOutput(raw('stop'), 'discover', 'fake-key', discovery).data, discovery);
+  assert.throws(() => parseOpenCodeOutput(raw('length'), 'discover', 'fake-key', discovery), /complete|finish/);
+});
+test('OpenCode cannot reuse a receipt from an earlier invocation', () => {
+  const f = fixture();
+  try {
+    const runtimeBase = join(f.root, 'runtime'), runtime = join(runtimeBase, 'review-discover');
+    mkdirSync(runtime, { recursive: true });
+    writeFileSync(join(f.root, 'provider.json'), JSON.stringify({ engine: 'opencode', model: 'test', baseUrl: 'https://unused.example/v1' }));
+    writeFileSync(join(runtime, 'prompt.txt'), 'Submit a structured review');
+    writeFileSync(join(runtime, 'started.txt'), String(Date.now()));
+    const executable = join(f.root, 'cli');
+    writeFileSync(executable, `#!${process.execPath}\nconsole.log(JSON.stringify({type:'step_finish',part:{reason:'stop'}}));\n`, { mode: 0o755 });
+    saveSubmission(f.root, 'discover', discovery);
+    assert.throws(() => execFileSync(process.execPath, [join(process.cwd(), '.github/review/control.mjs'), 'opencode', 'discover'], {
+      env: { ...process.env, REVIEW_DATA_ROOT: f.root, RUNNER_TEMP: runtimeBase, OPENCODE_EXECUTABLE: executable, REVIEW_API_KEY: 'fake-test-only' }, stdio: ['ignore', 'pipe', 'pipe'],
+    }), error => {
+      assert.equal(error.status, 1);
+      assert.match(error.stderr.toString(), /Missing structured submission/);
+      return true;
+    });
+    assert.equal(existsSync(submissionPath(f.root, 'discover')), false);
+    assert.equal(existsSync(join(f.root, 'candidates.json')), false);
+  } finally { f.cleanup(); }
 });
 test('agent configurations share source tools but use independent sessions and exclude built-in tools', () => {
   const c = agentConfiguration({ root: '/tmp/source', runtime: '/tmp/runtime', stage: 'verify', dependencies: '/tmp/deps', provider: { engine: 'opencode', model: 'custom/claude', baseUrl: 'https://provider.example/v1' } });

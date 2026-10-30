@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { agentConfiguration, parseOpenCodeOutput } from './control.mjs';
 import { DISCOVERY_SCHEMA } from './contracts.mjs';
 import { SourceTools } from './source.mjs';
+import { loadSubmission } from './submission.mjs';
 
 const engine = process.argv[2];
 const truncated = engine === 'opencode' && process.argv.includes('--truncated');
@@ -38,15 +39,20 @@ try {
       let body; try { body = JSON.parse(raw); } catch { res.end('{}'); return; }
       requests++; toolsSeen = body.tools?.map(t => t.name || t.function?.name) || [];
       const readTool = toolsSeen.find(x => x.endsWith('read_file'));
+      const submitTool = toolsSeen.find(x => x.endsWith('submit_review'));
       const hasResult = body.messages?.some(m => m.role === 'tool' || Array.isArray(m.content) && m.content.some(c => c.type === 'tool_result'));
+      const hasSubmission = body.messages?.some(m => m.role === 'tool' && m.tool_call_id === 'submit1');
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       if (engine === 'opencode') {
         const emit = data => res.write('data: ' + JSON.stringify(data) + '\n\n');
         if (!hasResult && readTool) {
           emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'read1', type: 'function', function: { name: readTool, arguments: JSON.stringify({ ref: 'head', path: 'a.mjs', start: 1, count: 2 }) } }] }, finish_reason: null }] });
           emit({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
+        } else if (!hasSubmission && submitTool) {
+          emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'submit1', type: 'function', function: { name: submitTool, arguments: JSON.stringify(answer) } }] }, finish_reason: null }] });
+          emit({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
         } else {
-          emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: JSON.stringify(answer) }, finish_reason: null }] });
+          emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: 'Structured review submitted successfully.' }, finish_reason: null }] });
           emit({ choices: [{ index: 0, delta: {}, finish_reason: truncated ? 'length' : 'stop' }] });
         }
         res.end('data: [DONE]\n\n'); return;
@@ -66,7 +72,7 @@ try {
     const provider = { engine, baseUrl: endpoint + '/v1', model: 'claude-sonnet-4-5-20250929' };
     const config = agentConfiguration({ root, runtime, stage: 'discover', dependencies: runtime, provider });
     writeFileSync(join(runtime, 'claude-mcp.json'), JSON.stringify(config.claudeMcp)); writeFileSync(join(runtime, 'opencode.json'), JSON.stringify(config.opencode));
-    const prompt = 'Use the review MCP read_file tool to read head a.mjs lines 1-2, then return exactly this JSON as final output (no markdown): ' + JSON.stringify(answer);
+    const prompt = 'Use the review MCP read_file tool to read head a.mjs lines 1-2, then ' + (engine === 'opencode' ? 'call submit_review with this exact object and finish with a short acknowledgement: ' : 'return exactly this JSON as final output (no markdown): ') + JSON.stringify(answer);
     // Match the Action parser's variadic-zero --tools flag; MCP is inline as in production.
     const args = engine === 'claude' ? ['-p', prompt, '--restricted', '--tools', '--strict-mcp-config', '--setting-sources', 'user', '--mcp-config', JSON.stringify(config.claudeMcp), '--allowedTools', 'mcp__review__*', '--max-turns', '6', '--model', provider.model, '--no-session-persistence', '--output-format', 'json', '--json-schema', JSON.stringify(DISCOVERY_SCHEMA)] : ['run', '--format', 'json', '--agent', 'review', '--model', 'review/' + provider.model, prompt];
     const home = join(root, 'home'); mkdirSync(home);
@@ -76,12 +82,14 @@ try {
     const timer = setTimeout(() => child.kill('SIGKILL'), 45000);
     const code = await new Promise((done, fail) => { child.on('close', done); child.on('error', fail); }); clearTimeout(timer);
     assert.equal(code, 0, stderr);
-    if (truncated) assert.throws(() => parseOpenCodeOutput(stdout, 'discover', 'fake-test-only'), /complete|finish/);
+    const submitted = engine === 'opencode' ? loadSubmission(root, 'discover', 'fake-test-only') : undefined;
+    if (truncated) assert.throws(() => parseOpenCodeOutput(stdout, 'discover', 'fake-test-only', submitted), /complete|finish/);
     else {
-      const actual = engine === 'claude' ? JSON.parse(stdout).structured_output : parseOpenCodeOutput(stdout, 'discover', 'fake-test-only').data;
+      const actual = engine === 'claude' ? JSON.parse(stdout).structured_output : parseOpenCodeOutput(stdout, 'discover', 'fake-test-only', submitted).data;
       assert.deepEqual(actual, answer);
     }
     const ledger = readFileSync(join(root, 'discover-tools.jsonl'), 'utf8'); assert.match(ledger, /"type":"read"/);
+    if (engine === 'opencode') assert.match(ledger, /"type":"submission"/);
     assert.ok(requests >= 2);
     assert.ok(toolsSeen.length > 0 && toolsSeen.every(t => /^review_|^mcp__review__|^StructuredOutput$/.test(t)), 'Unexpected built-in tool exposed to the agent');
     console.log(truncated ? 'PASS: OpenCode truncated stream was rejected despite valid JSON and CLI exit 0' : `PASS: ${engine} CLI used constrained MCP source tools and returned structured JSON against a local fake API`);
