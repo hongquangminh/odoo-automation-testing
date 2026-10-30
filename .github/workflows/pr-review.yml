@@ -28,7 +28,7 @@ permissions:
   contents: read
 concurrency:
   # Metadata edits cannot cancel a paid source review, including shadow runs without a marker.
-  group: ai-review-v3-${{ github.event.pull_request.number || inputs.pr_number || (github.event_name == 'push' && '78') }}-${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'source' }}
+  group: ai-review-v3-${{ github.event.pull_request.number || inputs.pr_number || (github.event_name == 'push' && '78') }}-${{ github.event_name == 'push' && 'validation' || (github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'source') }}
   cancel-in-progress: true
 
 jobs:
