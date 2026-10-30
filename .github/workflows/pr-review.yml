@@ -44,11 +44,11 @@ jobs:
       mode: ${{ steps.snapshot.outputs.mode }}
       source_artifact_id: ${{ steps.source_artifact.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       - name: Freeze base/head text snapshots
@@ -60,7 +60,7 @@ jobs:
           REVIEW_MODE: ${{ inputs.review_mode || vars.REVIEW_MODE || 'shadow' }}
           EVALUATION_CASE: ${{ inputs.evaluation_case || 'none' }}
           REVIEW_DATA_ROOT: ${{ runner.temp }}/review-data
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: source_artifact
         if: steps.snapshot.outputs.run == 'true'
         with:
@@ -88,14 +88,14 @@ jobs:
       REVIEW_MAX_TURNS: ${{ vars.REVIEW_MAX_TURNS || '48' }}
       REVIEW_OUTPUT_TOKENS: ${{ vars.REVIEW_OUTPUT_TOKENS || '16000' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           # A failed-job rerun reuses prepare's original outputs, not the new run_attempt.
           artifact-ids: ${{ needs.prepare.outputs.source_artifact_id }}
@@ -184,7 +184,7 @@ jobs:
           REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
       - name: Validate decisions, source quotes and executed-probe receipts
         run: node .github/review/control.mjs finalize
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: review_artifact
         if: always()
         with:
@@ -203,14 +203,14 @@ jobs:
       pull-requests: read
       issues: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.review.outputs.review_artifact_id }}
           merge-multiple: true
