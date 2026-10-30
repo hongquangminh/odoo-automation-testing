@@ -27,8 +27,8 @@ Ngày 28/10/2026. GitHub main: `1825b97c1161a3c0aade75516c925912c9f122ed` (PR #4
 
 1. Admin hệ thống → Cấu hình → Lịch chạy → tạo lịch; sang Thông báo → lưu kênh → gửi thử mô phỏng.
 2. Chuyển Admin dự án → thấy dự án riêng trống, không thấy Tài khoản/Quyền truy cập; tạo dự án riêng mới.
-3. Trở về Admin hệ thống → thấy cả dự án chung và dự án riêng vừa tạo (quyết định 28/10, PR #63).
-4. Tài khoản → đổi qc.binh thành Admin dự án, thử hạ về User để xem cảnh báo; có thể Hủy.
+3. Trở về Admin hệ thống → bản mẫu hiện chỉ hiện dự án chung (mô phỏng quyền cũ, chưa cập nhật). Production theo quyết định 28/10 (PR #63) thấy cả dự án riêng vừa tạo.
+4. Tài khoản → đổi qc.binh thành Admin dự án, thử hạ về User để xem cảnh báo; có thể Hủy. Cảnh báo xóa vĩnh viễn trong bản mẫu là hành vi cũ; production chuyển dự án riêng thành dự án chung, không xóa dữ liệu.
 5. User → Sinh kịch bản AI → nhập mô tả → xem cảnh báo → mở editor và lưu.
 6. Tổng quan → thay khoảng ngày/môi trường; dữ liệu chỉ phản ánh các run mô phỏng hoàn tất.
 
