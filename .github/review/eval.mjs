@@ -12,6 +12,8 @@ export function evaluateReport(fixture, report, labels) {
   return {
     case: fixture.id, head: fixture.head, sample_size: report.findings.length,
     true_findings: valid.length, false_findings: report.findings.length - valid.length,
+    candidate_count: report.candidate_count ?? null, uncertain_count: report.uncertain?.length ?? 0, rejected_count: report.rejected_count ?? null,
+    coverage: report.coverage ?? null, agent_metrics: report.meta.metrics ?? null,
     precision: report.findings.length ? valid.length / report.findings.length : null,
     known_bug_recall: expected.length ? (expected.length - missed.length) / expected.length : null,
     missed, severity_errors: labels.findings.filter(l => l.valid && !l.severity_correct).length,

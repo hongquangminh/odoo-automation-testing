@@ -11,7 +11,7 @@ on:
       evaluation_case:
         description: Historical calibration case (always shadow)
         type: choice
-        options: [none, pr63-original, pr63-fixes]
+        options: [none, pr63-original, pr63-fixes, pr47-original, pr49-original, pr77-final, pr78-control]
         default: none
       review_mode:
         description: Shadow stores a report; comment publishes advisory findings
@@ -24,7 +24,7 @@ permissions:
   contents: read
 concurrency:
   # Metadata edits cannot cancel a paid source review, including shadow runs without a marker.
-  group: ai-review-v3-${{ github.event.pull_request.number || inputs.pr_number }}-${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'source' }}
+  group: ai-review-v4-${{ github.event.pull_request.number || inputs.pr_number }}-${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'source' }}
   cancel-in-progress: true
 
 jobs:

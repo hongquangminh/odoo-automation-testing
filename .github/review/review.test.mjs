@@ -10,12 +10,14 @@ import { join } from 'node:path';
 import { parseAgentOutput, publishReview, agentConfiguration, usageMetrics, parseOpenCodeOutput, snapshots, prepare } from './control.mjs';
 import { evaluateReport } from './eval.mjs';
 import { saveSubmission, loadSubmission, submissionTool, submissionPath } from './submission.mjs';
+import { auditReview, auditChunks } from './audit.mjs';
 
 const SHA = 'a'.repeat(40), BASE = 'b'.repeat(40);
 const meta = { head: SHA, base: BASE, number: 12, repository: 'owner/repo', engine: 'claude', model: 'test-model' };
 const finding = { id: 'F1', severity: 'P2', title: 'Wrong environment', path: 'web/editor.html', line: 2, quote: 'return true;', trigger: 'Edit while save is pending', impact: 'The selected environment differs from the request header.', reasoning: 'The guard accepts the old snapshot after the form changes.', fix: 'Keep the guard closed while dirty.', base_status: 'introduced' };
 const discovery = { head: SHA, base: BASE, summary: 'Review editor', findings: [finding], omissions: [] };
-const verification = { head: SHA, base: BASE, decisions: [{ id: 'F1', status: 'confirmed', reason: 'The response returns a path even though the current form is dirty.', evidence: { kind: 'source', path: finding.path, line: 2, quote: finding.quote, probe_id: null } }], limitations: [] };
+const currentCaller = { scope: 'current_entrypoint', entrypoint: { path: finding.path, line: 2, quote: finding.quote }, caller: { path: finding.path, line: 2, quote: finding.quote }, input_origin: 'The editable form supplies the selected environment.', scenario: 'Edit while the save response is pending.', constraints: 'The current handler allows editing while the request is pending.' };
+const verification = { head: SHA, base: BASE, decisions: [{ id: 'F1', status: 'confirmed', reason: 'The response returns a path even though the current form is dirty.', evidence: { kind: 'source', path: finding.path, line: 2, quote: finding.quote, probe_id: null }, reachability: currentCaller }], limitations: [] };
 const source = { lines: () => ['// first', 'return true;', '// last'] };
 const events = [{ type: 'read', stage: 'verify', ref: 'head', path: finding.path, start: 1, end: 3 }];
 const clone = x => structuredClone(x);
@@ -23,7 +25,7 @@ const clone = x => structuredClone(x);
 test('publishes only independently confirmed candidates with real source evidence', () => {
   const report = buildReview(meta, discovery, verification, source, events);
   assert.equal(report.findings.length, 1);
-  assert.match(formatComment(report), /auto-review:agent-v3:12:/);
+  assert.match(formatComment(report), /auto-review:agent-v4:12:/);
   assert.match(formatComment(report), /Đối chiếu source/);
   assert.doesNotMatch(formatComment(report), /đã chạy test/i);
 });
@@ -39,6 +41,64 @@ test('an uncertain candidate is separated without a severity or merge recommenda
   assert.equal(report.findings.length, 0);
   assert.equal(report.uncertain.length, 1);
   assert.doesNotMatch(formatComment(report), /\[P2\]/);
+});
+test('helper-only and hypothetical inputs cannot become confirmed findings even with a valid probe', () => {
+  for (const scope of ['helper_only', 'hypothetical', 'unknown', null]) {
+    const v = clone(verification);
+    v.decisions[0].reachability = scope ? { ...clone(currentCaller), scope } : null;
+    v.decisions[0].evidence = { ...v.decisions[0].evidence, kind: 'probe', probe_id: 'p1' };
+    const report = buildReview(meta, discovery, v, source, [...events, { type: 'probe', stage: 'verify', ref: 'head', probe_id: 'p1', exit_code: 0, stdout: 'helper crashes', script_sha256: SHA }]);
+    assert.equal(report.findings.length, 0);
+    assert.equal(report.uncertain.length, 1);
+    assert.doesNotMatch(formatComment(report), /\[P2\]/);
+  }
+});
+test('a confirmed current caller must be quoted and read independently by the verifier', () => {
+  const v = clone(verification); v.decisions[0].reachability.caller.path = 'web/caller.mjs';
+  const report = buildReview(meta, discovery, v, source, events);
+  assert.equal(report.findings.length, 0);
+  assert.equal(report.uncertain.length, 1);
+  const valid = buildReview(meta, discovery, v, source, [...events, { type: 'read', stage: 'verify', ref: 'head', path: 'web/caller.mjs', start: 1, end: 3 }]);
+  assert.equal(valid.findings.length, 1);
+  assert.match(formatComment(valid), /caller\.mjs/);
+});
+test('rejected discovery claims cannot survive as a public summary', () => {
+  const d = clone(discovery), v = clone(verification);
+  d.summary = 'CONFIRMED P1: invented destructive bug'; v.decisions[0].status = 'rejected';
+  const report = buildReview(meta, d, v, source, events);
+  assert.doesNotMatch(formatComment(report), /invented destructive bug/);
+  assert.equal(report.discovery_summary, d.summary);
+});
+test('coverage reports actual read paths and calls rather than implying full review', () => {
+  const m = { ...meta, files: [{ path: finding.path }, { path: 'web/unread.mjs' }], trees: { head: [finding.path, 'web/unread.mjs'], base: [] } };
+  const ledger = ['discover', 'verify'].flatMap(stage => [{ type: 'changes', stage, paths: [finding.path, 'web/unread.mjs'] }, { type: 'read', stage, ref: 'head', path: finding.path, start: 1, end: 3, chars: 45 }]);
+  const report = buildReview(m, discovery, verification, source, ledger);
+  assert.equal(report.coverage.discover.read_changed_files, 1);
+  assert.equal(report.coverage.discover.changed_files, 2);
+  assert.equal(report.coverage.discover.source_chars, 45);
+  assert.deepEqual(report.coverage.verify.unread_changed, ['web/unread.mjs']);
+});
+test('usage metrics distinguish cache counters, CLI estimates and unknown billing', () => {
+  const m = usageMetrics('opencode', [{ type: 'step_finish', part: { tokens: { input: 120, output: 10, cache: { read: 100, write: 5 } }, cost: 0 } }]);
+  assert.equal(m.cache_read_tokens, 100);
+  assert.equal(m.cache_write_tokens, 5);
+  assert.equal(m.cli_cost_estimate_usd, 0);
+  assert.equal(m.billed_cost_usd, null);
+});
+test('audit exports bind source receipts to the reviewed SHA and survive Unicode chunk boundaries', () => {
+  const f = fixture();
+  try {
+    const report = buildReview(meta, discovery, verification, source, events);
+    for (const [file, data] of [['review.json', report], ['candidates.json', discovery], ['verification.json', verification]]) writeFileSync(join(f.root, file), JSON.stringify(data));
+    writeFileSync(join(f.root, 'verify-tools.jsonl'), events.map(e => JSON.stringify(e)).join('\n'));
+    const audit = auditReview(f.root);
+    assert.equal(audit.meta.head, SHA);
+    assert.equal(audit.stages.verify.counts.read, 1);
+    const value = { ...audit, unicode: '😀Đường gọi'.repeat(2000) };
+    const chunks = auditChunks(value);
+    assert.ok(chunks.length > 1);
+    assert.deepEqual(JSON.parse(chunks.map(c => c.chunk).join('')), value);
+  } finally { f.cleanup(); }
 });
 test('bad or rejected quotes cannot discard other independently confirmed findings', () => {
   const d = clone(discovery), v = clone(verification);
@@ -106,8 +166,8 @@ test('publisher skips shadow, closed, draft, fork, stale and duplicated SHA', ()
   assert.equal(mayPublish(meta, { ...pr, draft: true }, [], 'comment'), false);
   assert.equal(mayPublish(meta, { ...pr, head: { ...pr.head, sha: BASE } }, [], 'comment'), false);
   assert.equal(mayPublish(meta, { ...pr, head: { ...pr.head, repo: { full_name: 'attacker/fork' } } }, [], 'comment'), false);
-  assert.equal(mayPublish(meta, pr, [{ user: { login: 'github-actions[bot]' }, body: `<!-- auto-review:agent-v3:12:${SHA}:${BASE} -->` }], 'comment'), false);
-  assert.equal(mayPublish(meta, pr, [{ user: { login: 'someone' }, body: `<!-- auto-review:agent-v3:12:${SHA}:${BASE} -->` }], 'comment'), true);
+  assert.equal(mayPublish(meta, pr, [{ user: { login: 'github-actions[bot]' }, body: `<!-- auto-review:agent-v4:12:${SHA}:${BASE} -->` }], 'comment'), false);
+  assert.equal(mayPublish(meta, pr, [{ user: { login: 'someone' }, body: `<!-- auto-review:agent-v4:12:${SHA}:${BASE} -->` }], 'comment'), true);
 });
 
 const config = { baseUrl: 'https://provider.example/v1', model: 'custom/claude', apiKey: 'fake-key', engine: 'auto' };
@@ -293,6 +353,8 @@ test('CRLF source has real line counts and matching multi-line quotes', async ()
     const d = clone(discovery), v = clone(verification);
     d.findings[0].path = 'web/a.mjs'; d.findings[0].quote = 'return true;\n// last';
     v.decisions[0].evidence = { ...v.decisions[0].evidence, path: 'web/a.mjs', quote: d.findings[0].quote };
+    v.decisions[0].reachability.entrypoint.path = 'web/a.mjs';
+    v.decisions[0].reachability.caller.path = 'web/a.mjs';
     assert.equal(buildReview(meta, d, v, tools, tools.events).findings.length, 1);
     writeFileSync(join(f.root, 'head/web/a.mjs'), '');
     assert.equal((await tools.call('read_file', { ref: 'head', path: 'web/a.mjs' })).total_lines, 0);
@@ -331,6 +393,16 @@ test('probe receipts are generated by the tool and capture execution failure wit
     assert.equal(result.script_sha256.length, 64);
     assert.match(result.stdout, /expected != actual/);
     await assert.rejects(tools.call('run_probe', { ref: 'head', script: 'x'.repeat(40000) }), /script/);
+  } finally { f.cleanup(); }
+});
+test('probe receipts retain the actual script for reachability audit', async () => {
+  const f = fixture();
+  try {
+    const tools = new SourceTools({ root: f.root, stage: 'verify', runner: async () => ({ exit_code: 0, stdout: 'ok', stderr: '' }) });
+    const result = await tools.call('run_probe', { ref: 'head', script: 'console.log("actual entrypoint probe");' });
+    const receipt = JSON.parse(readFileSync(join(f.root, 'verify-tools.jsonl'), 'utf8').trim());
+    assert.equal(receipt.script, 'console.log("actual entrypoint probe");');
+    assert.equal(result.script, undefined);
   } finally { f.cleanup(); }
 });
 
@@ -471,7 +543,7 @@ test('publisher rejects base movement and the marker identifies both snapshot SH
   const pr = { state: 'open', draft: false, head: { sha: SHA, repo: { full_name: 'owner/repo' } }, base: { sha: 'c'.repeat(40) } };
   assert.equal(mayPublish(meta, pr, [], 'comment'), false);
   const report = buildReview(meta, discovery, verification, source, events);
-  assert.match(formatComment(report), new RegExp(`auto-review:agent-v3:12:${SHA}:${BASE}`));
+  assert.match(formatComment(report), new RegExp(`auto-review:agent-v4:12:${SHA}:${BASE}`));
 });
 
 test('snapshots keep dependency mountpoints in file-only artifacts and exclude evaluation answers', () => {

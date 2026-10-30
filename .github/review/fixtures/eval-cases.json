@@ -5,9 +5,22 @@
     "pr": 63,
     "base": "80f45b5f9089666a105934ff5c6b7025d998b770",
     "head": "617643a41a379f444ad852750e80ffb163cdf985",
-    "expected": ["stop-button-empty-dataset", "editor-name-snapshot-race", "editor-check-http500-overwrite"],
-    "optional_existing": ["dashboard-cross-env", "ticket-validation-mutation", "settings-save-race", "ai-regenerate-draft"],
-    "reject_false_alarms": ["template-literal-does-not-evaluate", "404-proves-overwrite", "stale-json-parse-is-P2-by-itself"],
+    "expected": [
+      "stop-button-empty-dataset",
+      "editor-name-snapshot-race",
+      "editor-check-http500-overwrite"
+    ],
+    "optional_existing": [
+      "dashboard-cross-env",
+      "ticket-validation-mutation",
+      "settings-save-race",
+      "ai-regenerate-draft"
+    ],
+    "reject_false_alarms": [
+      "template-literal-does-not-evaluate",
+      "404-proves-overwrite",
+      "stale-json-parse-is-P2-by-itself"
+    ],
     "note": "Calibration only; labels must be supplied by a human reviewer. Gold answers must never enter agent prompts or source snapshots."
   },
   {
@@ -16,9 +29,72 @@
     "pr": 63,
     "base": "80f45b5f9089666a105934ff5c6b7025d998b770",
     "head": "dc75a3c31ca6390dc904d5e2b6a007723893cb01",
-    "expected": ["editor-save-then-leave-dirty"],
-    "fixed": ["dashboard-cross-env", "ticket-validation-mutation", "settings-save-race", "ai-regenerate-draft", "stop-button-empty-dataset", "editor-name-snapshot-race", "editor-check-http500-overwrite"],
-    "reject_false_alarms": ["template-literal-does-not-evaluate", "404-proves-overwrite", "stale-json-parse-is-P2-by-itself"],
+    "expected": [
+      "editor-save-then-leave-dirty"
+    ],
+    "fixed": [
+      "dashboard-cross-env",
+      "ticket-validation-mutation",
+      "settings-save-race",
+      "ai-regenerate-draft",
+      "stop-button-empty-dataset",
+      "editor-name-snapshot-race",
+      "editor-check-http500-overwrite"
+    ],
+    "reject_false_alarms": [
+      "template-literal-does-not-evaluate",
+      "404-proves-overwrite",
+      "stale-json-parse-is-P2-by-itself"
+    ],
     "note": "The original seven repros are fixed; the navigation guard follow-up remains. This is not a held-out evaluation set."
+  },
+  {
+    "id": "pr47-original",
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "pr": 47,
+    "base": "20d82defd46475d88f8ab2dc86097ed719bd8caa",
+    "head": "487113763f786f609a6c74682635c1cae325e245",
+    "expected": [
+      "account-owner-delete-data-warning",
+      "settings-switch-record-dirty",
+      "account-network-lock"
+    ],
+    "note": "Cross-PR source review, historical original; expected bugs documented and reproduced in PR comments before this calibration. No gold in prompts."
+  },
+  {
+    "id": "pr49-original",
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "pr": 49,
+    "base": "1ef505e566cb6bd9df2d7b85a104041be8c39ec5",
+    "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+    "expected": [
+      "ai-save-response-dirty-race",
+      "ai-file-check-server-error"
+    ],
+    "note": "Cross-PR original; overlaps later PR63 UI paths, not statistically independent. Current API precondition gap is pre-existing and should be classified as such."
+  },
+  {
+    "id": "pr77-final",
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "pr": 77,
+    "base": "c69ba795ede9bfb69ec64bbd06530a2f71b578a3",
+    "head": "eb6144deb4ca2f79fc2a9e1bef17a99e64d949c7",
+    "expected": [],
+    "reject_false_alarms": [
+      "docker-actions-not-pinned"
+    ],
+    "note": "Cross-PR negative control; no known blocker in reviewed action-pin change, not proof that no bug exists."
+  },
+  {
+    "id": "pr78-control",
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "pr": 78,
+    "base": "c69ba795ede9bfb69ec64bbd06530a2f71b578a3",
+    "head": "d7a17a7c02d033d34e6b9464d4f7fe6876e12dba",
+    "expected": [],
+    "reject_false_alarms": [
+      "unreachable-schema-input"
+    ],
+    "note": "Tuning/regression control, not held-out: v3 accepted a copied helper probe with an unreachable arbitrary schema. Fixed schemas are the only current caller inputs."
   }
 ]

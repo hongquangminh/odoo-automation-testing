@@ -86,7 +86,7 @@ export class SourceTools {
       const selected = lines.slice(start - 1, start - 1 + count), end = start + selected.length - 1;
       const numbered = selected.map((s, i) => `${start + i}: ${s}`).join('\n');
       need(numbered.length <= 60000, 'Range exceeds 60000 characters; request fewer lines');
-      this.record({ type: 'read', ref: args.ref, path: args.path, start, end });
+      this.record({ type: 'read', ref: args.ref, path: args.path, start, end, chars: numbered.length });
       return { text: numbered, total_lines: lines.length, next_start: end < lines.length ? end + 1 : null };
     }
     if (name === 'search') {
@@ -104,10 +104,12 @@ export class SourceTools {
     if (name === 'run_probe') {
       this.paths(args.ref);
       need(typeof args.script === 'string' && args.script.trim() && args.script.length <= 32000, 'Invalid probe script (limit 32000 characters)');
+      need(!process.env.REVIEW_API_KEY || !args.script.includes(process.env.REVIEW_API_KEY), 'Probe script contains a credential');
       need(this.events.filter(e => e.type === 'probe').length < 8, 'Probe budget exhausted (8 per stage)');
       const id = 'probe-' + randomUUID();
       const result = await this.runner({ root: this.root, ref: args.ref, dependencies: this.dependencies, image: this.image, name: id }, args.script);
-      return this.record({ type: 'probe', ref: args.ref, probe_id: id, script_sha256: createHash('sha256').update(args.script).digest('hex'), ...result });
+      const { script, ...receipt } = this.record({ type: 'probe', ref: args.ref, probe_id: id, script: args.script, script_sha256: createHash('sha256').update(args.script).digest('hex'), ...result });
+      return receipt;
     }
     throw new Error('Unknown tool');
   }

@@ -1,10 +1,12 @@
-export const VERSION = 'agent-v3';
+export const VERSION = 'agent-v4';
 const str = { type: 'string' }, integer = { type: 'integer', minimum: 1 };
 const object = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const strings = { type: 'array', items: str, maxItems: 50 };
 const evidence = object({ kind: { enum: ['source', 'probe'] }, path: str, line: integer, quote: str, probe_id: { type: ['string', 'null'] } });
+const citation = object({ path: str, line: integer, quote: str });
+const reachability = object({ scope: { enum: ['current_entrypoint', 'helper_only', 'hypothetical', 'unknown'] }, entrypoint: citation, caller: citation, input_origin: str, scenario: str, constraints: str });
 export const DISCOVERY_SCHEMA = object({ head: str, base: str, summary: str, findings: { type: 'array', maxItems: 12, items: object({ id: str, severity: { enum: ['P1', 'P2', 'P3'] }, title: str, path: str, line: integer, quote: str, trigger: str, impact: str, reasoning: str, fix: str, base_status: { enum: ['introduced', 'existing'] } }) }, omissions: strings });
-export const VERIFICATION_SCHEMA = object({ head: str, base: str, decisions: { type: 'array', maxItems: 12, items: object({ id: str, status: { enum: ['confirmed', 'rejected', 'uncertain'] }, reason: str, evidence: { anyOf: [evidence, { type: 'null' }] } }) }, limitations: strings });
+export const VERIFICATION_SCHEMA = object({ head: str, base: str, decisions: { type: 'array', maxItems: 12, items: object({ id: str, status: { enum: ['confirmed', 'rejected', 'uncertain'] }, reason: str, evidence: { anyOf: [evidence, { type: 'null' }] }, reachability: { anyOf: [reachability, { type: 'null' }] } }) }, limitations: strings });
 
 function need(ok, message) { if (!ok) throw new Error(message); }
 function text(s, limit = 4000) { need(typeof s === 'string' && s.trim().length > 0 && s.length <= limit, 'Invalid review text'); return s.trim(); }
@@ -28,7 +30,7 @@ export function buildReview(meta, discovery, verification, source, events) {
   if (meta.base_tip) need(/^[a-f0-9]{40}$/.test(meta.base_tip), 'Invalid base-tip SHA');
   need(/^[\w.-]+\/[\w.-]+$/.test(meta.repository) && Number.isSafeInteger(meta.number) && meta.number > 0, 'Invalid repository/PR');
   for (const output of [discovery, verification]) need(output?.head === meta.head && output?.base === meta.base, 'Review SHA mismatch');
-  const coverageLimits = [];
+  const coverageLimits = [], coverage = {};
   if (Array.isArray(meta.files)) {
     for (const stage of ['discover', 'verify']) {
       const changed = new Set(events.filter(e => e.stage === stage && e.type === 'changes').flatMap(e => e.paths));
@@ -36,6 +38,8 @@ export function buildReview(meta, discovery, verification, source, events) {
       const readable = meta.files.filter(f => meta.trees?.head?.includes(f.path) || meta.trees?.base?.includes(f.previous_path || f.path));
       if (readable.length) need(events.some(e => e.stage === stage && e.type === 'read' && readable.some(f => e.path === f.path || e.path === f.previous_path)), `No ${stage} source coverage`);
       const unread = readable.filter(f => !events.some(e => e.stage === stage && e.type === 'read' && (e.path === f.path || e.path === f.previous_path)));
+      const reads = events.filter(e => e.stage === stage && e.type === 'read');
+      coverage[stage] = { changed_files: readable.length, read_changed_files: readable.length - unread.length, unread_changed: unread.map(f => f.path), read_calls: reads.length, source_chars: reads.reduce((sum, e) => sum + (e.chars || 0), 0), probes: events.filter(e => e.stage === stage && e.type === 'probe').length };
       if (unread.length) coverageLimits.push(`${stage}: chưa đọc source của ${unread.length} file thay đổi: ${unread.slice(0, 20).map(f => f.path).join(', ')}${unread.length > 20 ? ', …' : ''}`);
     }
   }
@@ -65,6 +69,14 @@ export function buildReview(meta, discovery, verification, source, events) {
       need(e && ['source', 'probe'].includes(e.kind), 'Confirmed finding requires evidence');
       assertQuote(source, e.path, e.line, e.quote);
       need(wasRead(events, f.path, f.line, f.quote) && wasRead(events, e.path, e.line, e.quote), 'Verifier did not read the cited head source');
+      const r = d.reachability;
+      need(r?.scope === 'current_entrypoint', 'Current entrypoint/caller reachability is not established; isolated helper or hypothetical input is insufficient');
+      for (const name of ['entrypoint', 'caller']) {
+        const c = r[name]; need(c, 'Missing current caller citation');
+        assertQuote(source, c.path, c.line, c.quote);
+        need(wasRead(events, c.path, c.line, c.quote), 'Verifier did not read the current caller/entrypoint');
+      }
+      for (const name of ['input_origin', 'scenario', 'constraints']) text(r[name]);
       let probe;
       if (e.kind === 'probe') {
         probe = events.find(p => p.type === 'probe' && p.stage === 'verify' && p.probe_id === e.probe_id && p.ref === 'head' && Number.isInteger(p.exit_code));
@@ -74,14 +86,14 @@ export function buildReview(meta, discovery, verification, source, events) {
       // Titles are model wording; distinct triggers/impacts at one line may still be distinct bugs.
       const position = JSON.stringify([f.path, f.line, f.trigger.trim().toLowerCase(), f.impact.trim().toLowerCase()]);
       if (positions.has(position)) continue;
-      positions.add(position); findings.push({ ...f, verification: d.reason, evidence: e, ...(probe ? { probe } : {}) });
+      positions.add(position); findings.push({ ...f, verification: d.reason, evidence: e, reachability: r, ...(probe ? { probe } : {}) });
     } catch (error) {
       uncertain.push({ id: f.id, title: f.title, reason: `Không đủ bằng chứng để xác nhận: ${error.message}` });
     }
   }
   const omitted = [...stringsOf(discovery.omissions), ...coverageLimits];
   if (meta.omitted?.length) omitted.push(`Snapshot bỏ qua ${meta.omitted.length} mục; xem manifest artifact: ${meta.omitted.slice(0, 10).join('; ')}${meta.omitted.length > 10 ? '; …' : ''}`);
-  return { version: VERSION, meta, summary: text(discovery.summary, 2000), findings, uncertain, omissions: omitted, limitations: stringsOf(verification.limitations) };
+  return { version: VERSION, meta, summary: `Có ${findings.length} phát hiện được xác nhận và ${uncertain.length} mục cần kiểm chứng trong phạm vi đã đọc.`, discovery_summary: text(discovery.summary, 2000), candidate_count: candidates.length, rejected_count: decisions.filter(d => d.status === 'rejected').length, coverage, findings, uncertain, omissions: omitted, limitations: stringsOf(verification.limitations) };
 }
 // All model/source text is plain text; only the renderer creates Markdown and repository links.
 const safe = s => String(s).replace(/&/g, '&amp;').replace(/@/g, '@\u200b').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\\`*_{}\[\]()#+\-.!|~:/]/g, '\\$&');
@@ -94,10 +106,13 @@ export function formatComment(report) {
   if (!report.findings.length) sections.push('Chưa phát hiện lỗi được xác nhận trong phạm vi đã đọc.');
   for (const f of report.findings) {
     sections.push(`### [${f.severity}] ${lineText(f.title)}\n\n[Vị trí: ${lineText(f.path)}:${f.line}](${link(f.path, f.line)}) · ${f.base_status === 'introduced' ? 'Lỗi trong thay đổi PR' : 'Lỗi có sẵn, liên quan phạm vi PR'}\n\n**Điều kiện:** ${safe(f.trigger)}\n\n**Tác động:** ${safe(f.impact)}\n\n**Luồng gây lỗi:** ${safe(f.reasoning)}\n\n**Kiểm chứng:** ${safe(f.verification)}\n\n${f.evidence.kind === 'probe' ? `Probe cách ly \`${f.probe.probe_id}\`, exit ${f.probe.exit_code}; đây là kết quả probe, không phải toàn bộ suite.` : 'Đối chiếu source; không có bằng chứng chạy test cho finding này.'}\n\n**Hướng sửa:** ${safe(f.fix)}`);
+    const r = f.reachability;
+    if (r) sections.push(`**Đường gọi hiện tại:** [entrypoint](${link(r.entrypoint.path, r.entrypoint.line)}) · [caller: ${lineText(r.caller.path)}:${r.caller.line}](${link(r.caller.path, r.caller.line)})\n\n**Nguồn đầu vào:** ${safe(r.input_origin)}\n\n**Tình huống khả thi:** ${safe(r.scenario)}\n\n**Ràng buộc hiện tại:** ${safe(r.constraints)}`);
   }
   if (report.uncertain.length) sections.push('### Cần kiểm chứng thêm\n\n' + report.uncertain.map(f => `- ${lineText(f.title)}: ${safe(f.reason)}`).join('\n'));
   const limits = [...report.omissions, ...report.limitations];
-  if (meta.metrics) sections.push('### Vận hành\n\n' + Object.entries(meta.metrics).map(([stage, m]) => `- ${lineText(stage)}: ${Math.round(m.wall_ms / 1000)}s; tokens in/out ${m.input_tokens ?? 'không có số liệu'}/${m.output_tokens ?? 'không có số liệu'}; CLI ước tính USD ${m.cli_cost_estimate_usd ?? 'không có số liệu'}.`).join('\n') + '\nSố liệu CLI có thể thiếu request phụ và sai giá khi dùng model alias; đối chiếu billing provider, không coi đây là hóa đơn.');
+  if (report.coverage && Object.keys(report.coverage).length) sections.push('### Phạm vi đọc\n\n' + Object.entries(report.coverage).map(([stage, c]) => `- ${lineText(stage)}: ${c.read_changed_files}/${c.changed_files} file thay đổi đã đọc ít nhất một đoạn; ${c.read_calls} lượt read_file, ${c.source_chars} ký tự nguồn, ${c.probes} probe.`).join('\n') + '\nMột đoạn đã đọc không chứng minh toàn bộ file đã được kiểm tra.');
+  if (meta.metrics) sections.push('### Vận hành\n\n' + Object.entries(meta.metrics).map(([stage, m]) => `- ${lineText(stage)}: ${Math.round(m.wall_ms / 1000)}s; tokens in/out ${m.input_tokens ?? 'không có số liệu'}/${m.output_tokens ?? 'không có số liệu'}; cache read/write ${m.cache_read_tokens ?? 'không có số liệu'}/${m.cache_write_tokens ?? 'không có số liệu'}; CLI ước tính USD ${m.cli_cost_estimate_usd ?? 'không có số liệu'}; billing gateway chưa có số liệu đối chiếu.`).join('\n') + '\nSố liệu CLI có thể thiếu request phụ và sai giá khi dùng model alias. Cache counters có thể đã nằm trong input theo cách tính của provider; không cộng thành hóa đơn.');
   sections.push('### Giới hạn\n\n' + (limits.length ? limits.map(x => '- ' + safe(x)).join('\n') : '- Phạm vi là các thay đổi và source agent đã đọc, không phải chứng nhận toàn codebase.') + '\n- Không gọi AI/Odoo hoặc kênh thông báo thật trong probe.\n- Hai lượt LLM đồng ý không bảo đảm finding đúng; cần người review đối chiếu.\n- Bot không approve/merge và kết quả này không quyết định khả năng merge.');
   const body = sections.join('\n\n'); need(body.length < 60000, 'Review too large to publish'); return body;
 }
