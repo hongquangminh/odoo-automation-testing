@@ -3,6 +3,7 @@ import { resolve, sep, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { saveSubmission } from './submission.mjs';
+import { assertStageCoverage } from './contracts.mjs';
 
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 export function validPath(path) {
@@ -64,6 +65,7 @@ export class SourceTools {
   async call(name, args = {}) {
     if (name === 'submit_review') {
       need(this.events.filter(e => e.type === 'submission').length < 3, 'Submission budget exhausted');
+      assertStageCoverage(this.manifest, this.stage, this.events);
       const result = saveSubmission(this.root, this.stage, args, process.env.REVIEW_API_KEY);
       this.record({ type: 'submission' }); return result;
     }

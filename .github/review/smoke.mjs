@@ -40,12 +40,18 @@ try {
       requests++; toolsSeen = body.tools?.map(t => t.name || t.function?.name) || [];
       const readTool = toolsSeen.find(x => x.endsWith('read_file'));
       const submitTool = toolsSeen.find(x => x.endsWith('submit_review'));
+      const changesTool = toolsSeen.find(x => x.endsWith('changes'));
       const hasResult = body.messages?.some(m => m.role === 'tool' || Array.isArray(m.content) && m.content.some(c => c.type === 'tool_result'));
       const hasSubmission = body.messages?.some(m => m.role === 'tool' && m.tool_call_id === 'submit1');
+      const hasChanges = body.messages?.some(m => m.role === 'tool' && m.tool_call_id === 'changes1');
+      const hasRead = body.messages?.some(m => m.role === 'tool' && m.tool_call_id === 'read1');
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       if (engine === 'opencode') {
         const emit = data => res.write('data: ' + JSON.stringify(data) + '\n\n');
-        if (!hasResult && readTool) {
+        if (!hasChanges && changesTool) {
+          emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'changes1', type: 'function', function: { name: changesTool, arguments: '{}' } }] }, finish_reason: null }] });
+          emit({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
+        } else if (!hasRead && readTool) {
           emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'read1', type: 'function', function: { name: readTool, arguments: JSON.stringify({ ref: 'head', path: 'a.mjs', start: 1, count: 2 }) } }] }, finish_reason: null }] });
           emit({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
         } else if (!hasSubmission && submitTool) {

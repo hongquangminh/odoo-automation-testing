@@ -25,6 +25,15 @@ export function marker(meta) { return `<!-- auto-review:${VERSION}:${meta.number
 export function mayPublish(meta, pr, comments, mode) {
   return mode === 'comment' && pr.state === 'open' && !pr.draft && pr.head.sha === meta.head && pr.base?.sha === (meta.base_tip || meta.base) && (!meta.base_ref || pr.base.ref === meta.base_ref) && pr.head.repo?.full_name === meta.repository && !comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker(meta)));
 }
+export function assertStageCoverage(meta, stage, events) {
+  if (!Array.isArray(meta.files)) return { readable: [], reads: [] };
+  const changed = new Set(events.filter(e => e.stage === stage && e.type === 'changes').flatMap(e => e.paths));
+  need(meta.files.every(f => changed.has(f.path)), `Incomplete ${stage} diff coverage; call changes with next_offset until null before submit_review`);
+  const readable = meta.files.filter(f => meta.trees?.head?.includes(f.path) || meta.trees?.base?.includes(f.previous_path || f.path));
+  const reads = events.filter(e => e.stage === stage && e.type === 'read');
+  if (readable.length) need(reads.some(e => readable.some(f => e.path === f.path || e.path === f.previous_path)), `No ${stage} source coverage; use read_file on a changed file before submit_review`);
+  return { readable, reads };
+}
 export function buildReview(meta, discovery, verification, source, events) {
   need(/^[a-f0-9]{40}$/.test(meta.head) && /^[a-f0-9]{40}$/.test(meta.base), 'Invalid SHA');
   if (meta.base_tip) need(/^[a-f0-9]{40}$/.test(meta.base_tip), 'Invalid base-tip SHA');
@@ -33,12 +42,8 @@ export function buildReview(meta, discovery, verification, source, events) {
   const coverageLimits = [], coverage = {};
   if (Array.isArray(meta.files)) {
     for (const stage of ['discover', 'verify']) {
-      const changed = new Set(events.filter(e => e.stage === stage && e.type === 'changes').flatMap(e => e.paths));
-      need(meta.files.every(f => changed.has(f.path)), `Incomplete ${stage} diff coverage`);
-      const readable = meta.files.filter(f => meta.trees?.head?.includes(f.path) || meta.trees?.base?.includes(f.previous_path || f.path));
-      if (readable.length) need(events.some(e => e.stage === stage && e.type === 'read' && readable.some(f => e.path === f.path || e.path === f.previous_path)), `No ${stage} source coverage`);
+      const { readable, reads } = assertStageCoverage(meta, stage, events);
       const unread = readable.filter(f => !events.some(e => e.stage === stage && e.type === 'read' && (e.path === f.path || e.path === f.previous_path)));
-      const reads = events.filter(e => e.stage === stage && e.type === 'read');
       coverage[stage] = { changed_files: readable.length, read_changed_files: readable.length - unread.length, unread_changed: unread.map(f => f.path), read_calls: reads.length, source_chars: reads.reduce((sum, e) => sum + (e.chars || 0), 0), probes: events.filter(e => e.stage === stage && e.type === 'probe').length };
       if (unread.length) coverageLimits.push(`${stage}: chưa đọc source của ${unread.length} file thay đổi: ${unread.slice(0, 20).map(f => f.path).join(', ')}${unread.length > 20 ? ', …' : ''}`);
     }

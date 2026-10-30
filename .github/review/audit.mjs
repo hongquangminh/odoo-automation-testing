@@ -6,14 +6,15 @@ import { pathToFileURL } from 'node:url';
 
 export function auditReview(root) {
   const read = name => JSON.parse(readFileSync(join(root, name), 'utf8'));
-  const report = read('review.json');
+  const optional = name => existsSync(join(root, name)) ? read(name) : null;
+  const report = optional('review.json'), meta = report?.meta || read('manifest.json');
   const stages = {};
   for (const stage of ['discover', 'verify']) {
     const file = join(root, `${stage}-tools.jsonl`);
     const rows = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(s => JSON.parse(s)) : [];
     stages[stage] = { counts: rows.reduce((a, r) => (a[r.type] = (a[r.type] || 0) + 1, a), {}), read_paths: [...new Set(rows.filter(r => r.type === 'read').map(r => r.path))], probes: rows.filter(r => r.type === 'probe') };
   }
-  return { version: report.version, meta: { repository: report.meta.repository, number: report.meta.number, head: report.meta.head, base: report.meta.base, engine: report.meta.engine, metrics: report.meta.metrics ?? null }, summary: report.summary, discovery: read('candidates.json'), verification: read('verification.json'), findings: report.findings, uncertain: report.uncertain, candidate_count: report.candidate_count, rejected_count: report.rejected_count, coverage: report.coverage, omissions: report.omissions, limitations: report.limitations, stages };
+  return { completed: !!report, version: report?.version ?? null, meta: { repository: meta.repository, number: meta.number, head: meta.head, base: meta.base, engine: meta.engine ?? null, metrics: meta.metrics ?? null }, summary: report?.summary ?? 'Pipeline chưa tạo báo cáo hợp lệ.', discovery: optional('candidates.json'), verification: optional('verification.json'), findings: report?.findings ?? null, uncertain: report?.uncertain ?? null, candidate_count: report?.candidate_count ?? null, rejected_count: report?.rejected_count ?? null, coverage: report?.coverage ?? null, omissions: report?.omissions ?? [], limitations: report?.limitations ?? [], stages };
 }
 export function auditChunks(value) {
   const chars = Array.from(JSON.stringify(value)), chunks = [];

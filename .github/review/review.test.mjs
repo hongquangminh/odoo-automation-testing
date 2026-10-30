@@ -100,6 +100,18 @@ test('audit exports bind source receipts to the reviewed SHA and survive Unicode
     assert.deepEqual(JSON.parse(chunks.map(c => c.chunk).join('')), value);
   } finally { f.cleanup(); }
 });
+test('an incomplete audit exposes partial evidence and never masquerades as a clean review', () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.root, 'candidates.json'), JSON.stringify(discovery));
+    const audit = auditReview(f.root);
+    assert.equal(audit.completed, false);
+    assert.equal(audit.findings, null);
+    assert.equal(audit.meta.head, SHA);
+    assert.equal(audit.discovery.findings[0].id, 'F1');
+    assert.equal(audit.verification, null);
+  } finally { f.cleanup(); }
+});
 test('bad or rejected quotes cannot discard other independently confirmed findings', () => {
   const d = clone(discovery), v = clone(verification);
   d.findings.push({ ...finding, id: 'F2', quote: 'invented();' });
@@ -440,6 +452,19 @@ test('structured submission validates stage, schema, SHAs and credentials before
     saveSubmission(f.root, 'verify', verification);
     assert.deepEqual(loadSubmission(f.root, 'verify'), verification);
     assert.throws(() => submissionTool('../head/a'), /stage/i);
+  } finally { f.cleanup(); }
+});
+test('MCP submission returns missing coverage feedback before accepting a final receipt', async () => {
+  const f = fixture();
+  try {
+    const tools = new SourceTools({ root: f.root, stage: 'verify' });
+    await assert.rejects(tools.call('submit_review', verification), /diff coverage/);
+    assert.equal(existsSync(submissionPath(f.root, 'verify')), false);
+    await tools.call('changes');
+    await assert.rejects(tools.call('submit_review', verification), /source coverage/);
+    await tools.call('read_file', { ref: 'head', path: 'web/a.mjs' });
+    assert.equal((await tools.call('submit_review', verification)).accepted, true);
+    assert.deepEqual(loadSubmission(f.root, 'verify'), verification);
   } finally { f.cleanup(); }
 });
 test('a structured submission survives a prose final answer but never a truncated CLI', () => {

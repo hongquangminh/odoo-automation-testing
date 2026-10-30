@@ -30,12 +30,13 @@ jobs:
           persist-credentials: false
       - id: cases
         env:
-          CASE_ID: ${{ inputs.case_id || 'all' }}
+          CASE_ID: ${{ github.event_name == 'push' && 'retry-incomplete' || inputs.case_id || 'all' }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const cases=JSON.parse(fs.readFileSync('.github/review/fixtures/eval-cases.json','utf8'));
-          const selected=cases.filter(c=>process.env.CASE_ID==='all'||c.id===process.env.CASE_ID);
+          const retry=['pr63-fixes','pr47-original','pr77-final']; // protocol recovery only, not quality tuning
+          const selected=cases.filter(c=>process.env.CASE_ID==='retry-incomplete'?retry.includes(c.id):process.env.CASE_ID==='all'||c.id===process.env.CASE_ID);
           if(!selected.length) throw new Error('Unknown calibration case');
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'matrix='+JSON.stringify({include:selected.map(c=>({case_id:c.id,pr:c.pr}))})+'\n');
           NODE
@@ -94,6 +95,7 @@ jobs:
           node .github/review/control.mjs opencode verify
           node .github/review/control.mjs finalize
       - name: Emit report for independent audit
+        if: always()
         run: node .github/review/audit.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
