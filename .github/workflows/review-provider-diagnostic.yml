@@ -1,39 +1,42 @@
-# Temporary, branch-scoped diagnostic; remove after the gateway is verified.
+# Temporary read-only inspection of the successful shadow artifact; remove before merge.
 name: Review provider diagnostics
 on:
   push:
     branches: [codex/fix-review-provider-probe]
-    paths: ['.github/review/provider.mjs', '.github/workflows/review-provider-diagnostic.yml']
+    paths: ['.github/workflows/review-provider-diagnostic.yml']
 permissions:
   contents: read
-concurrency:
-  group: provider-diagnostic-${{ github.ref }}
-  cancel-in-progress: true
+  actions: read
 jobs:
-  capability:
+  inspect-report:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: Check gateway tools and stream without a PR review
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: '12992946083'
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: '41087712612'
+          path: ${{ runner.temp }}/verified-report
+      - name: Inspect structured report and source-read receipts
         env:
-          REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
-          REVIEW_BASE_URL: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
-          REVIEW_MODEL: ${{ vars.REVIEW_MODEL || secrets.REVIEW_MODEL || 'kr/claude-sonnet-4.5' }}
-          REVIEW_ENGINE: ${{ vars.REVIEW_ENGINE || 'auto' }}
+          REPORT_ROOT: ${{ runner.temp }}/verified-report
         run: |
           node --input-type=module <<'NODE'
-          import { selectProvider } from './.github/review/provider.mjs';
-          try {
-            const result = await selectProvider({ baseUrl: process.env.REVIEW_BASE_URL, model: process.env.REVIEW_MODEL, apiKey: process.env.REVIEW_API_KEY, engine: process.env.REVIEW_ENGINE });
-            console.log(`Capability gate passed: engine=${result.engine}`);
-          } catch (error) {
-            console.error(error.message);
-            process.exitCode = 1;
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const root=process.env.REPORT_ROOT;
+          const report=JSON.parse(fs.readFileSync(path.join(root,'review.json'),'utf8'));
+          const coverage={};
+          for(const stage of ['discover','verify']) {
+            const rows=fs.readFileSync(path.join(root,stage+'-tools.jsonl'),'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
+            coverage[stage]={counts:rows.reduce((a,r)=>(a[r.type]=(a[r.type]||0)+1,a),{}),read_paths:[...new Set(rows.filter(r=>r.type==='read').map(r=>r.path))]};
           }
+          console.log('REVIEW_REPORT_JSON_START');
+          console.log(JSON.stringify({head:report.meta.head,base:report.meta.base,engine:report.meta.engine,summary:report.summary,findings:report.findings,uncertain:report.uncertain,omissions:report.omissions,limitations:report.limitations,metrics:report.meta.metrics,coverage}));
+          console.log('REVIEW_REPORT_JSON_END');
           NODE
