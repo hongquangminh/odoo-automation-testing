@@ -37,13 +37,13 @@ export function compareRuns(a, b) {
   return out;
 }
 
-/** Kịch bản cần chạy lại từ 1 lần chạy: các file có kịch bản lỗi và còn tồn tại, tên các kịch bản lỗi trong đó (`titles`, `cases` = số kịch bản); `gone` = số file đã bị xoá nên bị loại */
+/** Kịch bản cần chạy lại từ 1 lần chạy: các file có kịch bản lỗi và còn tồn tại, tên kịch bản lỗi theo từng file (`titles` = { file: [tên] }: trùng tên ở file khác không bị kéo theo; `cases` = số kịch bản); `gone` = số file đã bị xoá nên bị loại */
 export function retryFiles(m, exists) {
   const bad = (m.tests || []).filter((t) => t.status === 'failed');
   const failed = [...new Set(bad.map((t) => t.file))];
   const files = failed.filter(exists);
   const kept = bad.filter((t) => files.includes(t.file));
-  return { files, gone: failed.length - files.length, titles: [...new Set(kept.map((t) => t.title))], cases: kept.length };
+  return { files, gone: failed.length - files.length, titles: Object.fromEntries(files.map((f) => [f, [...new Set(kept.filter((t) => t.file === f).map((t) => t.title))]])), cases: kept.length };
 }
 
 /** Chập chờn: có lần chỉ đạt ở lần chạy lại, hoặc đổi qua lại đạt ↔ lỗi từ 2 lần trở lên (lỗi rồi sửa xong thì không tính) */

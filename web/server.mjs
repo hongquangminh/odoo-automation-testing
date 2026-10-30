@@ -216,7 +216,7 @@ function logReason(log) {
   return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
 }
 
-/** `by` = ghi chú ai bấm chạy (lịch); `titles` = chỉ chạy các kịch bản có đúng tên này trong `files` (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
+/** `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
 function startRun(files, tag, project, target, { by, retryOf, titles, onDone } = {}) {
   const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   const dir = join(RUNS, id);
@@ -225,11 +225,13 @@ function startRun(files, tag, project, target, { by, retryOf, titles, onDone } =
   writeMeta(id, meta);
   running = id;
   // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
-  const filters = files.map((f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${f.slice('testcases/'.length, -'.xlsx'.length)}.feature` : f) + '\\.spec');
+  const spec = (f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${f.slice('testcases/'.length, -'.xlsx'.length)}.feature` : f) + '\\.spec';
+  const filters = files.map(spec);
   if (tag) filters.push('--grep', `@${escapeRegex(tag)}(?![^\\s])`); // chỉ chạy kịch bản có đúng tag này
-  // Playwright so --grep với "dự án file tính-năng [@tag] tên-kịch-bản [@tag…]" nối bằng dấu cách, nên neo tên ở cuối (trước các tag)
+  // Playwright so --grep với "dự án …/.features-gen/<file>.spec.js tính-năng [@tag] tên-kịch-bản [@tag…]" nối bằng dấu cách:
+  // ghép từng file với tên kịch bản lỗi của chính file đó (kịch bản trùng tên đã đạt ở file khác không chạy lại), neo tên ở cuối (trước các tag)
   // shortcut: kịch bản có tên kết thúc bằng " <tên lỗi>" trong cùng file cũng chạy theo (chạy thừa, không bỏ sót); cần lọc theo vị trí nếu thành vấn đề
-  if (titles?.length) filters.push('--grep', ` (?:${titles.map(escapeRegex).join('|')})(?: @\\S+)*$`);
+  if (titles) filters.push('--grep', `\\.features-gen/(?:${Object.entries(titles).map(([f, ts]) => `${spec(f)}\\.js .* (?:${ts.map(escapeRegex).join('|')})`).join('|')})(?: @\\S+)*$`);
   const log = createWriteStream(join(dir, 'log.txt'));
   const s = store.conn(target);
   const child = spawn('sh', ['-c', RUN_CMD, 'sh', ...filters], {

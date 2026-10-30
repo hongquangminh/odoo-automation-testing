@@ -134,13 +134,13 @@ test('so sánh 2 lần chạy: lỗi mới, đã hết, còn lỗi, thiếu/bỏ
 
 test('chạy lại lỗi: chỉ file có kịch bản lỗi, loại file đã xoá và đếm số bị loại', () => {
   const m = { tests: [{ file: 'a.feature', status: 'failed' }, { file: 'a.feature', status: 'failed' }, { file: 'b.feature', status: 'passed' }, { file: 'c.feature', status: 'failed' }, { file: 'd.feature', status: 'skipped' }] };
-  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature'], gone: 1, titles: [undefined], cases: 2 });
-  assert.deepEqual(retryFiles({ tests: [] }, () => true), { files: [], gone: 0, titles: [], cases: 0 });
+  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature'], gone: 1, titles: { 'a.feature': [undefined] }, cases: 2 });
+  assert.deepEqual(retryFiles({ tests: [] }, () => true), { files: [], gone: 0, titles: {}, cases: 0 });
 });
 
-test('chạy lại lỗi: chỉ tên các kịch bản lỗi trong file còn tồn tại, không lấy kịch bản đạt cùng file', () => {
-  const m = { tests: [t('a.feature', 'Lỗi 1', 'failed'), t('a.feature', 'Đạt', 'passed'), t('a.feature', 'Lỗi 2', 'failed'), t('b.feature', 'Lỗi 1', 'failed'), t('c.feature', 'Đã xoá', 'failed')] };
-  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature', 'b.feature'], gone: 1, titles: ['Lỗi 1', 'Lỗi 2'], cases: 3 });
+test('chạy lại lỗi: tên kịch bản lỗi theo đúng file của nó, không lấy kịch bản đạt cùng file hay trùng tên ở file khác', () => {
+  const m = { tests: [t('a.feature', 'Tạo', 'failed'), t('a.feature', 'Đạt', 'passed'), t('a.feature', 'Xoá', 'passed'), t('a.feature', 'Sửa', 'failed'), t('b.feature', 'Tạo', 'passed'), t('b.feature', 'Xoá', 'failed'), t('c.feature', 'Đã xoá', 'failed')] };
+  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature', 'b.feature'], gone: 1, titles: { 'a.feature': ['Tạo', 'Sửa'], 'b.feature': ['Xoá'] }, cases: 3 });
 });
 
 test('ID kịch bản (@id:…): đổi tên/chuyển file vẫn ghép được khi so sánh và tra ticket; khác ID không ghép dù trùng tên', () => {
