@@ -13,7 +13,7 @@ $('#mobile-menu').onclick=()=>{const open=$('aside').classList.toggle('nav-open'
 $('nav').addEventListener('click',e=>{if(e.target.closest('[data-view]')){$('aside').classList.remove('nav-open');$('#mobile-menu').setAttribute('aria-expanded','false')}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('aside').classList.remove('nav-open');$('#mobile-menu').setAttribute('aria-expanded','false')}});
 $('#project-picker summary').insertAdjacentHTML('beforeend',' <span id="project-scope" class="scope-badge"></span>');
-function updateScope(){ $('#project-scope').textContent=state().owner?'Riêng tư':'Dự án chung';$('#management-group').hidden=previewRole==='qc';$('#profile-name').textContent={admin:'Admin hệ thống',owner:'qc.owner · Admin dự án',qc:'qc.an · User'}[previewRole] }
+function updateScope(){ $('#project-scope').textContent=state().owner?(previewRole==='admin'?'Riêng tư · '+state().owner:'Riêng tư'):'Dự án chung';$('#management-group').hidden=previewRole==='qc';$('#profile-name').textContent={admin:'Admin hệ thống',owner:'qc.owner · Admin dự án',qc:'qc.an · User'}[previewRole] }
 const experienceRefresh=refreshUpgrades;refreshUpgrades=function(){experienceRefresh();updateScope()};
 // Direct navigation to the exact failed run and scenario.
 function openFailure(run,item){state().env=run.envId;$('#environment').value=run.envId;chosenRun=run.id;selected.clear();render();view('results');const i=run.items.findIndex(c=>c.id===item.id);if(i>=0)renderEvidence(run,i)}
