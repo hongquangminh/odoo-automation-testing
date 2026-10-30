@@ -47,6 +47,6 @@ Giữ thêm `experience.js` cạnh HTML. File xem nhanh độc lập: `prototype
 
 ## Xử lý lỗi và bộ lọc
 
-Kết quả → So sánh hai lần chạy (#127/#128 có dữ liệu mẫu) hoặc Chạy lại kịch bản lỗi. Chi tiết lỗi có liên kết ticket và tóm tắt sao chép. Kịch bản có lọc tag và bộ lọc cá nhân lưu theo dự án trong phiên. Các luồng này nằm trong `triage.js`; giữ file cạnh HTML khi dùng bản nhiều file. [USABILITY-TEST.md](USABILITY-TEST.md) là hướng dẫn buổi dùng thử QC/Admin, chưa phải kết quả nghiên cứu.
+Kết quả → So sánh hai lần chạy (#127/#128 có dữ liệu mẫu) hoặc Chạy lại kịch bản lỗi. Chi tiết lỗi có liên kết ticket và tóm tắt sao chép. Kịch bản có lọc tag và bộ lọc cá nhân lưu theo dự án trong phiên. Các luồng này nằm trong `triage.js`; giữ file cạnh HTML khi dùng bản nhiều file. [USABILITY-TEST.md](USABILITY-TEST.md) là hướng dẫn buổi dùng thử QC/Admin trên web thật (bản mẫu chỉ để làm quen, xem phụ lục), [BIEN-BAN-R4.md](BIEN-BAN-R4.md) là mẫu biên bản; chưa phải kết quả nghiên cứu.
 
 Kiểm tra vòng xử lý lỗi: Chromium desktop 1440px/mobile 390px; phân loại so sánh, URL ticket hợp lệ/không hợp lệ, dùng lại ticket, chạy lại tạo run mới và giữ snapshot gốc, lưu/áp dụng bộ lọc tag và tách tài khoản. Không ghi nhận lỗi JavaScript trong các luồng này.
