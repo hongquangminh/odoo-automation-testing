@@ -12,7 +12,7 @@ Mở `prototype-preview.html`. Mỗi người bắt đầu bằng tải lại tr
 | QC | Liên kết ticket mẫu rồi sao chép tóm tắt | Tìm thấy ticket ở lần chạy lại cùng kịch bản/môi trường; không nghĩ hệ thống đã tạo ticket thật |
 | QC | Lọc @smoke + Có lỗi, lưu tên “Smoke lỗi UAT”, bỏ lọc rồi áp dụng lại | Khôi phục đúng môi trường và điều kiện; hiểu bộ lọc cá nhân |
 | Admin | Tạo lịch ngày làm việc, kiểm tra giờ/lần tiếp theo/nơi nhận | Phát hiện nếu chưa cấu hình kênh thông báo |
-| Admin | Đổi sang Admin dự án, kiểm tra phạm vi | Hiểu dự án riêng không xuất hiện với Admin hệ thống |
+| Admin | Đổi sang Admin dự án, kiểm tra phạm vi | **Tạm hoãn đến khi bản mẫu được cập nhật.** Bản mẫu (`prototype-preview.html`) vẫn mô phỏng quyền cũ: Admin hệ thống không thấy dự án riêng, hạ về User xóa dữ liệu riêng. Yêu cầu production (quyết định 28/10, PR #63): Admin hệ thống thấy dự án riêng; hạ về User thì dự án riêng thành dự án chung, không mất dữ liệu. Không chấm nhiệm vụ này trên bản mẫu hiện tại; người tham gia làm theo giao diện là không sai |
 | Cả hai | Sửa tên dự án (Admin), chọn tình huống Lưu thất bại rồi thử lại | Nội dung được giữ; phân biệt chưa lưu/đã lưu |
 | Cả hai | Mở menu và tìm Kết quả trên điện thoại | Không cần đoán có điều hướng cuộn ngang |
 

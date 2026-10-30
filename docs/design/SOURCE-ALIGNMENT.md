@@ -4,8 +4,8 @@ Ngày 28/10/2026. GitHub main: `1825b97c1161a3c0aade75516c925912c9f122ed` (PR #4
 
 | Source hiện tại | Bổ sung trong thiết kế | Giới hạn / yêu cầu tích hợp |
 | --- | --- | --- |
-| `web/projects.mjs`: visible, selfManaged; `web/server.mjs`: /api/state, canConfig | Ba vai trò xem trước, bộ chọn dự án theo phạm vi, Admin dự án được cấu hình/tạo dự án riêng | Backend quyết định quyền. Admin hệ thống không thấy dự án có owner khác. Bộ chọn xem vai trò chỉ dành cho prototype |
-| `web/settings.html`: renderUsers, /users/role; `web/projects.mjs`: setRole/deleteUser | Cột vai trò, phạm vi, đổi mật khẩu và Xóa cùng dòng; xác nhận nâng/hạ vai trò và xóa tài khoản | Hạ vai trò/xóa owner sẽ purge dự án riêng và dữ liệu. Tài khoản .env không sửa vai trò/xóa. Chặn khi đang chạy; cần xử lý lỗi server |
+| `web/projects.mjs`: visible, selfManaged; `web/server.mjs`: /api/state, canConfig | Ba vai trò xem trước, bộ chọn dự án theo phạm vi, Admin dự án được cấu hình/tạo dự án riêng | Backend quyết định quyền. Admin hệ thống thấy mọi dự án, kể cả dự án có owner (quyết định 28/10, PR #63). Bộ chọn xem vai trò chỉ dành cho prototype |
+| `web/settings.html`: renderUsers, /users/role; `web/projects.mjs`: setRole/deleteUser | Cột vai trò, phạm vi, đổi mật khẩu và Xóa cùng dòng; xác nhận nâng/hạ vai trò và xóa tài khoản | Hạ vai trò chuyển dự án riêng thành dự án chung và giao lại cho chính tài khoản đó, không xóa dữ liệu (PR #63); xóa owner vẫn purge dự án riêng và dữ liệu. Tài khoản .env không sửa vai trò/xóa. Chặn khi đang chạy; cần xử lý lỗi server |
 | `web/settings.html`: schForm/renderSchedules; `web/projects.mjs`: saveSchedule | Tab Lịch chạy: tên, envId, tag, time, days, onlyFail, enabled; thêm/sửa/bật/tắt/xóa | Giờ Asia/Ho_Chi_Minh; ít nhất một ngày; tag thật lấy từ project. Hai tag ở prototype là ví dụ; scheduler không chạy trong bản mẫu |
 | `web/server.mjs`: scheduler; `web/schedule.mjs`: dueSlot | Giải thích chờ tối đa 3 giờ nếu đang có lần chạy khác; trạng thái lần gần nhất | Production phải hiện kết quả/thông báo lỗi chờ từ server, không suy ra bằng timer client |
 | `web/schedule.mjs`: CHANNEL_INFO/sendNotify; settings renderNotify | Tab Thông báo cùng phạm vi dự án: Telegram, Zalo, Teams Workflows, webhook; lưu trước gửi thử; xóa kênh | Tab riêng là lựa chọn UX để dễ tìm. Backend hiện để trong Lịch chạy. Giữ payload/field chính xác từ CHANNEL_INFO, báo kết quả từng kênh; không gửi thật trong prototype |
@@ -27,8 +27,8 @@ Ngày 28/10/2026. GitHub main: `1825b97c1161a3c0aade75516c925912c9f122ed` (PR #4
 
 1. Admin hệ thống → Cấu hình → Lịch chạy → tạo lịch; sang Thông báo → lưu kênh → gửi thử mô phỏng.
 2. Chuyển Admin dự án → thấy dự án riêng trống, không thấy Tài khoản/Quyền truy cập; tạo dự án riêng mới.
-3. Trở về Admin hệ thống → chỉ thấy dự án chung, không thấy dự án riêng vừa tạo.
-4. Tài khoản → đổi qc.binh thành Admin dự án, thử hạ về User để xem cảnh báo; có thể Hủy.
+3. Trở về Admin hệ thống → bản mẫu hiện chỉ hiện dự án chung (mô phỏng quyền cũ, chưa cập nhật). Production theo quyết định 28/10 (PR #63) thấy cả dự án riêng vừa tạo.
+4. Tài khoản → đổi qc.binh thành Admin dự án, thử hạ về User để xem cảnh báo; có thể Hủy. Cảnh báo xóa vĩnh viễn trong bản mẫu là hành vi cũ; production chuyển dự án riêng thành dự án chung, không xóa dữ liệu.
 5. User → Sinh kịch bản AI → nhập mô tả → xem cảnh báo → mở editor và lưu.
 6. Tổng quan → thay khoảng ngày/môi trường; dữ liệu chỉ phản ánh các run mô phỏng hoàn tất.
 
