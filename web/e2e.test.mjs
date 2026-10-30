@@ -989,21 +989,41 @@ test('Soạn kịch bản: đổi tên trong lúc kiểm tra file thì vẫn ghi
 });
 
 test('Soạn kịch bản: "Lưu rồi tiếp tục" mà vừa sửa tiếp trong lúc chờ lưu thì không cho đổi dự án/môi trường', async () => {
+  const a = await ensureEnv('Dev'), b = await ensureEnv('UAT');
   const page = await newPage();
+  await page.addInitScript(([env]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('qc_env', env); } }, [a]);
   await page.goto(BASE + '/editor');
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  assert.equal(await page.inputValue('#navEnv'), a);
+  await page.evaluate(() => { window.notReloaded = true; });
   await page.fill('#name', 'guard-a.feature');
+  const saves = [];
+  page.on('request', (r) => { if (r.url().includes('/api/save')) saves.push(r.headers()['x-env']); });
   let release; const gate = new Promise((ok) => (release = ok));
   let hit = false;
   await page.route('**/api/file?**', async (r) => { hit = true; await gate; await r.fulfill({ status: 404, body: 'Không có file' }); });
-  const result = page.evaluate(() => window.qcGuard());
+  await page.selectOption('#navEnv', b); // đổi môi trường trên thanh trên → hỏi vì đang sửa dở
   await page.waitForSelector('.qc-dlg[open]');
   await page.click('.qc-dlg [value=save]');
   while (!hit) await page.waitForTimeout(50); // save() đã chụp tên và nội dung xong mới sửa tiếp
   await page.fill('#name', 'guard-b.feature'); // sửa tiếp khi GET kiểm tra file còn đang chờ
+  const saved = page.waitForResponse((r) => r.url().includes('/api/save'));
   release();
-  assert.equal(await result, false); // bản hiện tại chưa được lưu thì không được đi tiếp
+  await saved;
+  await page.waitForFunction((env) => document.querySelector('#navEnv').value === env, a); // ô chọn trả về môi trường cũ
+  // bản hiện tại chưa được lưu: không tải lại, bộ chọn/localStorage vẫn là môi trường cũ, request gửi đúng môi trường đó
+  assert.equal(await page.evaluate(() => window.notReloaded), true);
   assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.evaluate(() => localStorage.getItem('qc_env')), a);
+  assert.deepEqual(saves, [a]);
+  // lưu đúng bản đang soạn thì chuyển môi trường bình thường
+  await page.unroute('**/api/file?**');
+  await page.selectOption('#navEnv', b);
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=save]');
+  await page.waitForFunction((env) => !window.notReloaded && document.querySelector('#navEnv')?.value === env, b);
+  assert.equal(await page.evaluate(() => localStorage.getItem('qc_env')), b);
+  assert.deepEqual(saves, [a, a]);
 });
 
 test('Cấu hình: đang lưu thì không sửa tiếp được, phản hồi của server không ghi đè nội dung vừa gõ', async () => {
