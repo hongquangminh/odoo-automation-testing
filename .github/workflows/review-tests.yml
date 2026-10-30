@@ -1,0 +1,37 @@
+name: Review pipeline tests
+on:
+  pull_request:
+    paths: ['.github/review/**', '.github/workflows/pr-review.yml', '.github/workflows/review-tests.yml', 'docs/PR-AUTO-REVIEW.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts-and-transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: node .github/review/review.test.mjs
+      - name: Install pinned agents (no provider credentials)
+        run: npm install --prefix "$RUNNER_TEMP/review-tools" @anthropic-ai/claude-code@2.1.312 opencode-ai@1.19.5
+      - name: Claude CLI with a local fake Messages API
+        run: node .github/review/smoke.mjs claude
+        env:
+          CLAUDE_EXECUTABLE: ${{ runner.temp }}/review-tools/node_modules/.bin/claude
+      - name: OpenCode CLI with a local fake Chat Completions API
+        run: |
+          node .github/review/smoke.mjs opencode
+          node .github/review/smoke.mjs opencode --truncated
+        env:
+          OPENCODE_EXECUTABLE: ${{ runner.temp }}/review-tools/node_modules/.bin/opencode
+      - name: Test Docker probe isolation
+        run: |
+          docker pull "$REVIEW_PROBE_IMAGE"
+          node .github/review/smoke.mjs probe
+        env:
+          REVIEW_PROBE_IMAGE: node@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
