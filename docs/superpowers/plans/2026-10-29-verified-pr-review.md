@@ -23,7 +23,7 @@
 
 - Provider HTTP errors, malformed/truncated streams and broken tool round trips must not produce a successful review.
 - Path traversal/symlinks, prompt injection and arbitrary probe code cannot reach host credentials.
-- Missing verifier decisions, fabricated quotes/probe IDs and unknown candidate IDs must fail closed.
+- Missing verifier decisions and unknown candidate IDs block publication. Fabricated quotes/probe IDs must never appear as confirmed findings; quarantine the affected candidate without losing other valid evidence.
 - PR head movement, closed/draft/fork state and duplicate comments prevent publishing.
 - Passing mocks validate orchestration, not actual model precision; historical evaluation and live-provider limits must be explicit.
 
@@ -49,7 +49,7 @@ Interfaces: prepare -> metadata/snapshots; discover -> candidates.json; verify -
 Files: .github/review/eval.mjs, eval-cases.json, docs/PR-AUTO-REVIEW.md, .github/workflows/deploy.yml.
 - [x] Add held-answer evaluation fixtures for known true bugs, false alarms and fix verification; ensure answers never enter agent prompts.
 - [x] Run review suite, YAML/action validation, typecheck and existing test:web; report all failures and live-provider limitations.
-- [ ] Review the whole diff, address findings, commit/push a feature branch and open a PR. No merge.
+- [x] Review the whole diff, address findings, commit/push a feature branch and open a PR. No merge.
 
 ## Execution ledger
 
@@ -64,3 +64,14 @@ Files: .github/review/eval.mjs, eval-cases.json, docs/PR-AUTO-REVIEW.md, .github
 - Whole-branch review found three P2 integration guards: missing nested mountpoint, truncated OpenCode stop reason and missing base-SHA lease. Fixed each, added unit/smoke checks; base-aware marker also permits retarget review without duplicate old-base suppression.
 - Ruling: use inline MCP JSON and user-only settings sources with restricted Claude. Pinned Action parser converts empty --tools to a valueless variadic CLI flag; real CLI verified this still disables built-ins.
 - Pending external verification: provider protocol/model quality using GitHub Secrets, calibration and independent PR assessment on Actions. No local secret exists; no workflow dispatch tool is available. Default shadow prevents premature public verdicts.
+
+## PR #71 feedback (2026-10-30)
+
+- Read all discussion/reviews at head `2a64f9be83070d723dfc331f5d44a1e438e7a830`, including the ten-point review in issuecomment-6513269612.
+- Reproduced candidate quote/evidence failure, EOF/CRLF mismatch, title-based duplicate and Markdown injection with failing tests. Invalid confirmed evidence is now uncertain; rejected candidates cannot poison the report. Global SHA/schema/coverage failures still block publication. Keep diagnostic artifacts on failure without uploading runtime/raw process output.
+- Reproduced eligibility ordering and stale merge-base using a real diverged local Git repository. Skip fork/draft/closed before collaborator lookup; missing/read-only permission skips, GitHub auth/transient failures remain errors. Export merge-base source separately from the live base-tip/ref publication lease. The compare call now supplies the required merge-base.
+- Skip title/body-only edited events in a separate concurrency group; preserve retarget reviews without cancelling paid/shadow source reviews. Add skipped/duplicate/stale publication notices and snapshot byte count.
+- Bounds are configurable: 48 turns (8–64), OpenCode output 16k (4k–32k), with compact final JSON guidance. Larger budgets are mitigation, not proof of enough capacity for every PR. Keep timeout/output/truncation guards and provider spending limits.
+- Escape model/source Markdown, entities and mentions; only renderer-owned GitHub links survive. Deduplicate by location/trigger/impact rather than title, retaining distinct bugs at the same line.
+- Do not implement old context-v2 false positives: a normal force-push cannot mutate the contents of a fixed Git commit SHA; Node spawn streams have no exec-style default maxBuffer. A real child streamed 2 MiB successfully; document the controller's separate 5M-character cap.
+- Verification: 31/31 pipeline tests; 88/88 web tests; typecheck and actionlint; actual pinned Claude/OpenCode CLI + MCP against local fake APIs; actual Docker isolation; truncated OpenCode stream rejected. Live gateway/model accuracy remains untested and shadow stays default.

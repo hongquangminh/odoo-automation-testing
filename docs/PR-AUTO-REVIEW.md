@@ -4,12 +4,12 @@ Thay context-v2 gửi một lượt diff/source bằng agent đọc code theo nh
 
 ## Kiến trúc
 
-1. **Prepare:** workflow tin cậy từ `github.workflow_sha` đọc trạng thái/quyền, chốt head/base và xuất các text snapshot. Không checkout/chạy code PR trên host. Bỏ symlink, binary, file trên 2 MB, tổng trên 30 MB và fixture đáp án đánh giá; công khai phần bỏ qua.
+1. **Prepare:** workflow tin cậy từ `github.workflow_sha` đọc trạng thái/quyền, chốt head và base branch tip. Lấy `merge_base_commit.sha` từ compare API để xuất snapshot **base tại merge-base**, khớp three-dot diff của PR. Base tip được giữ riêng để kiểm tra lúc đăng. Không checkout/chạy code PR trên host. Bỏ symlink, binary, file trên 2 MB, tổng trên 30 MB và fixture đáp án đánh giá; công khai phần bỏ qua và `snapshot_total_bytes` trong manifest.
 2. **Capability gate:** dùng secret hiện có kiểm tra tool call, tool result và stream kết thúc đầy đủ. Ưu tiên Anthropic Messages → Claude Code Action chính thức. Chỉ fallback Chat Completions → OpenCode khi giao thức/capability không được hỗ trợ. 401/403/429/5xx/network failure không được coi là tín hiệu đổi engine.
 3. **Discovery:** agent dùng MCP để xem diff, list/search/read source head/base và tạo candidates JSON. Không có công cụ shell/file built-in hay GitHub write tools.
 4. **Verification:** phiên mới, không resume discovery. Tự đọc lại source và cố bác bỏ từng candidate; trả confirmed/rejected/uncertain. Không tự thêm finding ngoài danh sách. Có thể chạy probe Node trong container cách ly.
-5. **Validation:** quote phải khớp dòng head thực tế; verifier phải thực sự đọc vị trí trích dẫn. Probe ID phải đến từ tool receipt của phiên verify, không timeout/lỗi hạ tầng. Thiếu decision, sai SHA, output lỗi/truncated/không JSON hoặc echo key thì không đăng.
-6. **Publisher:** job riêng nhận quyền comment, kiểm tra lại repository/PR/base/head, trạng thái và marker. Chỉ tạo issue comment; không có lệnh approve/merge. Một comment mỗi PR/head/base/version. Đổi base là một phạm vi review mới; sự kiện edited cũng kích hoạt kiểm tra lại.
+5. **Validation:** quote phải khớp dòng head thực tế; verifier phải thực sự `read_file` tại vị trí trích dẫn (`search` chưa đủ). Probe ID phải đến từ tool receipt của phiên verify, không timeout/lỗi hạ tầng. Candidate rejected không phải kiểm lại quote; candidate confirmed nhưng sai quote/thiếu bằng chứng chuyển sang uncertain kèm lý do, không làm mất finding hợp lệ khác. Thiếu decision, sai SHA, output lỗi/truncated/không JSON hoặc echo key vẫn chặn toàn bộ publication. CRLF được chuẩn hoá khi đọc, không thêm dòng rỗng ảo ở EOF.
+6. **Publisher:** job riêng nhận quyền comment, kiểm tra lại repository/PR/base branch tip/ref/head, trạng thái và marker. Chỉ tạo issue comment; không có lệnh approve/merge. Một comment mỗi PR/head/base-tip/version. Đổi base là một phạm vi review mới; sự kiện `edited` chỉ chạy khi retarget base. Sửa title/body bị bỏ qua và dùng concurrency group riêng để không huỷ review đang chạy, kể cả shadow chưa có comment marker. Manual run vẫn cho phép chạy lại shadow cùng SHA để đo chất lượng.
 
 Claude Code Action được dùng trực tiếp, không thông qua wrapper `drillan`/`indoor47`. Không dùng nguyên plugin `code-review` có luật bỏ qua PR đã được Claude comment; tracking ở đây dựa trên SHA.
 
@@ -23,6 +23,8 @@ Giữ secret **`REVIEW_API_KEY`** đang dùng. Không chép key vào source, tà
 | `REVIEW_MODEL` | `kr/claude-sonnet-4.5` | Variable trước, rồi secret cùng tên. |
 | `REVIEW_ENGINE` | `auto` | `auto`, `claude` hoặc `opencode`. |
 | `REVIEW_MODE` | `shadow` | `shadow` lưu artifact, `comment` mới đăng review tham khảo. |
+| `REVIEW_MAX_TURNS` | `48` | Giới hạn mỗi phiên cho cả hai CLI; số nguyên 8–64. |
+| `REVIEW_OUTPUT_TOKENS` | `16000` | Output budget cho OpenCode; số nguyên 4000–32000, cần phù hợp model/gateway. |
 
 Sau merge workflow vào main:
 
@@ -31,7 +33,7 @@ Sau merge workflow vào main:
 3. Xem Step Summary và artifact `verified-review-<run>-<attempt>`: `review.md`, `review.json`, `candidates.json`, `verification.json`, snapshot manifest và tool receipts.
 4. Sau khi đánh giá chất lượng đạt yêu cầu, đặt variable `REVIEW_MODE=comment`. Commit mới kích hoạt bằng `synchronize`, không dùng cron. Manual input `review_mode` được ưu tiên trong lần chạy tay.
 
-Các PR fork, draft, đã đóng và người kích hoạt không có write/maintain/admin bị bỏ qua trước khi gọi provider. Trường hợp ngoại lệ duy nhất là calibration thủ công đã định nghĩa, luôn shadow.
+Các PR fork, draft, đã đóng được bỏ qua trước khi hỏi quyền collaborator. Actor không có write/maintain/admin hoặc endpoint permission trả 404 (ví dụ bot không phải collaborator) được bỏ qua kèm notice, trước khi gọi provider. Lỗi auth/hạ tầng GitHub như 401/403/5xx vẫn fail để không che cấu hình sai. Calibration thủ công đã định nghĩa được phép review PR đã đóng nhưng vẫn đòi actor có quyền ghi và luôn shadow. Marker trùng hoặc PR đổi head/base/state cũng có notice giải thích việc không review/đăng.
 
 ### Tương thích provider
 
@@ -49,7 +51,9 @@ Nếu gateway chỉ có Chat Completions, có thể đặt `REVIEW_ENGINE=openco
 - Dependencies lấy từ **trusted workflow checkout** bằng `npm ci --ignore-scripts`, không chạy lifecycle script PR. Khi dependency PR thay đổi, probe chưa đại diện chính xác dependency mới; phải ghi giới hạn.
 - Chỉ có read/source tools và container probe được expose. Source là dữ liệu ngoài cwd agent; `.claude`/`.opencode`, hooks và config của PR không được tự nạp.
 - Lỗi hạ tầng probe không được chuyển thành bug sản phẩm. Exit không thành công do assertion có thể là bằng chứng, phải giải thích expected/actual từ output thực tế.
-- Agent tối đa 24 lượt/phiên; job review 25 phút, mỗi OpenCode invocation tối đa 8 phút. Provider vẫn cần hạn mức chi tiêu ở tài khoản gateway.
+- Agent mặc định 48 lượt/phiên; job review 25 phút, mỗi OpenCode invocation tối đa 8 phút. OpenCode output mặc định 16.000 token, stdout streaming bị dừng nếu vượt 5.000.000 ký tự; đây là guard của ứng dụng, không phải `maxBuffer` của Node `spawn`. Prompt yêu cầu mô tả ngắn và dành lượt cho JSON cuối. Ngân sách lớn hơn giảm nguy cơ hết lượt/token nhưng chưa chứng minh đủ cho mọi PR và có thể tăng chi phí; provider vẫn cần hạn mức chi tiêu ở tài khoản gateway. Output truncated tiếp tục bị từ chối.
+- Artifact được upload kể cả khi review job thất bại để giữ manifest, output đã parse an toàn và tool receipts cho điều tra. Không upload session/runtime/raw process output có thể chứa credential. Publisher chỉ chạy sau review job thành công.
+- Model/source text được escape thành văn bản thuần trong comment: không ảnh/link Markdown, HTML hoặc mention ngoài ý muốn. Chỉ renderer tạo link GitHub và mã hoá từng path segment. Dedupe bỏ qua khác biệt tiêu đề nhưng xét path/line/trigger/impact; không chỉ dùng path/line vì hai lỗi độc lập có thể cùng nằm trên một dòng.
 - Token/thời gian/chi phí CLI (nếu có) lưu trong metadata và báo cáo. Giá CLI có thể sai với alias; request phụ/handshake có thể không nằm trong counters. Billing provider mới là nguồn chi phí chính xác.
 
 ## Đánh giá trước khi bật comment
@@ -95,4 +99,4 @@ node .github/review/smoke.mjs probe
 
 `Review pipeline tests` chạy unit/transport/probe tests bằng API giả, không dùng secret provider. CI/CD web test hiện tại giữ nguyên. Khi nâng CLI/Action, chạy lại smoke và calibration; không sửa prompt để ép đáp án benchmark.
 
-Marker: `<!-- auto-review:agent-v3:<PR>:<HEAD_SHA>:<BASE_SHA> -->`. Comment context-v2 cũ không bị sửa/xóa; version mới được review lại cùng cặp SHA đúng một lần. Default shadow tránh xuất bản ngay một reviewer chưa được đánh giá chất lượng.
+Marker: `<!-- auto-review:agent-v3:<PR>:<HEAD_SHA>:<BASE_TIP_SHA> -->`. `manifest.base` và JSON của hai agent là **merge-base**, `manifest.base_tip` là đầu nhánh base lúc prepare. Commit Git xác định nội dung bất biến; force-push thay nội dung làm đổi SHA, không thể thay cây của cùng commit SHA qua một force-push thông thường. Publisher dùng head/base-tip lease để chặn stale report; không cần checkout và chạy lại source PR trong publisher. Comment context-v2 cũ không bị sửa/xóa; version mới được review lại cùng cặp head/base-tip đúng một lần. Default shadow tránh xuất bản ngay một reviewer chưa được đánh giá chất lượng.

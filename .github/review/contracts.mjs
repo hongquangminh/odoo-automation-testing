@@ -19,12 +19,13 @@ function assertQuote(source, path, line, quote) {
 function wasRead(events, path, line, quote) {
   return events.some(e => e.type === 'read' && e.stage === 'verify' && e.ref === 'head' && e.path === path && e.start <= line && e.end >= line + quote.split('\n').length - 1);
 }
-export function marker(meta) { return `<!-- auto-review:${VERSION}:${meta.number}:${meta.head}:${meta.base} -->`; }
+export function marker(meta) { return `<!-- auto-review:${VERSION}:${meta.number}:${meta.head}:${meta.base_tip || meta.base} -->`; }
 export function mayPublish(meta, pr, comments, mode) {
-  return mode === 'comment' && pr.state === 'open' && !pr.draft && pr.head.sha === meta.head && pr.base?.sha === meta.base && pr.head.repo?.full_name === meta.repository && !comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker(meta)));
+  return mode === 'comment' && pr.state === 'open' && !pr.draft && pr.head.sha === meta.head && pr.base?.sha === (meta.base_tip || meta.base) && (!meta.base_ref || pr.base.ref === meta.base_ref) && pr.head.repo?.full_name === meta.repository && !comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker(meta)));
 }
 export function buildReview(meta, discovery, verification, source, events) {
   need(/^[a-f0-9]{40}$/.test(meta.head) && /^[a-f0-9]{40}$/.test(meta.base), 'Invalid SHA');
+  if (meta.base_tip) need(/^[a-f0-9]{40}$/.test(meta.base_tip), 'Invalid base-tip SHA');
   need(/^[\w.-]+\/[\w.-]+$/.test(meta.repository) && Number.isSafeInteger(meta.number) && meta.number > 0, 'Invalid repository/PR');
   for (const output of [discovery, verification]) need(output?.head === meta.head && output?.base === meta.base, 'Review SHA mismatch');
   const coverageLimits = [];
@@ -45,7 +46,6 @@ export function buildReview(meta, discovery, verification, source, events) {
     text(f.id, 40); need(!ids.has(f.id), 'Duplicate candidate ID'); ids.add(f.id);
     for (const field of ['title', 'trigger', 'impact', 'reasoning', 'fix']) text(f[field]);
     need(['P1', 'P2', 'P3'].includes(f.severity) && ['introduced', 'existing'].includes(f.base_status), 'Invalid finding classification');
-    assertQuote(source, f.path, f.line, f.quote);
   }
   for (const d of decisions) {
     need(ids.has(d.id), 'Unknown candidate in verifier output');
@@ -58,30 +58,39 @@ export function buildReview(meta, discovery, verification, source, events) {
     const d = decisionsById.get(f.id);
     if (d.status === 'rejected') continue;
     if (d.status === 'uncertain') { uncertain.push({ title: f.title, reason: d.reason }); continue; }
-    const e = d.evidence;
-    need(e && ['source', 'probe'].includes(e.kind), 'Confirmed finding requires evidence');
-    assertQuote(source, e.path, e.line, e.quote);
-    need(wasRead(events, f.path, f.line, f.quote) && wasRead(events, e.path, e.line, e.quote), 'Verifier did not read the cited head source');
-    let probe;
-    if (e.kind === 'probe') {
-      probe = events.find(p => p.type === 'probe' && p.stage === 'verify' && p.probe_id === e.probe_id && p.ref === 'head' && Number.isInteger(p.exit_code));
-      need(probe, 'Unknown or unexecuted verifier probe');
-      need(!probe.timed_out && !probe.infrastructure_error, 'Incomplete probe cannot verify a finding');
+    // Evidence errors belong to this candidate, not every independently verified finding.
+    try {
+      assertQuote(source, f.path, f.line, f.quote);
+      const e = d.evidence;
+      need(e && ['source', 'probe'].includes(e.kind), 'Confirmed finding requires evidence');
+      assertQuote(source, e.path, e.line, e.quote);
+      need(wasRead(events, f.path, f.line, f.quote) && wasRead(events, e.path, e.line, e.quote), 'Verifier did not read the cited head source');
+      let probe;
+      if (e.kind === 'probe') {
+        probe = events.find(p => p.type === 'probe' && p.stage === 'verify' && p.probe_id === e.probe_id && p.ref === 'head' && Number.isInteger(p.exit_code));
+        need(probe, 'Unknown or unexecuted verifier probe');
+        need(!probe.timed_out && !probe.infrastructure_error, 'Incomplete probe cannot verify a finding');
+      }
+      // Titles are model wording; distinct triggers/impacts at one line may still be distinct bugs.
+      const position = JSON.stringify([f.path, f.line, f.trigger.trim().toLowerCase(), f.impact.trim().toLowerCase()]);
+      if (positions.has(position)) continue;
+      positions.add(position); findings.push({ ...f, verification: d.reason, evidence: e, ...(probe ? { probe } : {}) });
+    } catch (error) {
+      uncertain.push({ id: f.id, title: f.title, reason: `Không đủ bằng chứng để xác nhận: ${error.message}` });
     }
-    const position = `${f.path}:${f.line}:${f.title}`;
-    if (positions.has(position)) continue;
-    positions.add(position); findings.push({ ...f, verification: d.reason, evidence: e, ...(probe ? { probe } : {}) });
   }
   const omitted = [...stringsOf(discovery.omissions), ...coverageLimits];
   if (meta.omitted?.length) omitted.push(`Snapshot bỏ qua ${meta.omitted.length} mục; xem manifest artifact: ${meta.omitted.slice(0, 10).join('; ')}${meta.omitted.length > 10 ? '; …' : ''}`);
   return { version: VERSION, meta, summary: text(discovery.summary, 2000), findings, uncertain, omissions: omitted, limitations: stringsOf(verification.limitations) };
 }
-const safe = s => String(s).replace(/@/g, '@\u200b').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const lineText = s => safe(s).replace(/[\r\n]+/g, ' ').replace(/[*_`]/g, '\\$&');
+// All model/source text is plain text; only the renderer creates Markdown and repository links.
+const safe = s => String(s).replace(/&/g, '&amp;').replace(/@/g, '@\u200b').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\\`*_{}\[\]()#+\-.!|~:/]/g, '\\$&');
+const lineText = s => safe(s).replace(/[\r\n]+/g, ' ');
 export function formatComment(report) {
   const { meta } = report;
-  const link = (path, line) => `https://github.com/${meta.repository}/blob/${meta.head}/${path.split('/').map(encodeURIComponent).join('/')}#L${line}`;
-  const sections = [marker(meta), `## Review tham khảo — \`${meta.head}\``, `Base: \`${meta.base}\` · Engine: ${lineText(meta.engine)} · Model: ${lineText(meta.model)}`, safe(report.summary)];
+  const encodePath = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  const link = (path, line) => `https://github.com/${meta.repository}/blob/${meta.head}/${path.split('/').map(encodePath).join('/')}#L${line}`;
+  const sections = [marker(meta), `## Review tham khảo — \`${meta.head}\``, `Merge-base: \`${meta.base}\` · Base branch tip: \`${meta.base_tip || meta.base}\` · Engine: ${lineText(meta.engine)} · Model: ${lineText(meta.model)}`, safe(report.summary)];
   if (!report.findings.length) sections.push('Chưa phát hiện lỗi được xác nhận trong phạm vi đã đọc.');
   for (const f of report.findings) {
     sections.push(`### [${f.severity}] ${lineText(f.title)}\n\n[Vị trí: ${lineText(f.path)}:${f.line}](${link(f.path, f.line)}) · ${f.base_status === 'introduced' ? 'Lỗi trong thay đổi PR' : 'Lỗi có sẵn, liên quan phạm vi PR'}\n\n**Điều kiện:** ${safe(f.trigger)}\n\n**Tác động:** ${safe(f.impact)}\n\n**Luồng gây lỗi:** ${safe(f.reasoning)}\n\n**Kiểm chứng:** ${safe(f.verification)}\n\n${f.evidence.kind === 'probe' ? `Probe cách ly \`${f.probe.probe_id}\`, exit ${f.probe.exit_code}; đây là kết quả probe, không phải toàn bộ suite.` : 'Đối chiếu source; không có bằng chứng chạy test cho finding này.'}\n\n**Hướng sửa:** ${safe(f.fix)}`);

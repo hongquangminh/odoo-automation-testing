@@ -23,11 +23,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ai-review-v3-${{ github.event.pull_request.number || inputs.pr_number }}
+  # Metadata edits cannot cancel a paid source review, including shadow runs without a marker.
+  group: ai-review-v3-${{ github.event.pull_request.number || inputs.pr_number }}-${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'source' }}
   cancel-in-progress: true
 
 jobs:
   prepare:
+    # Keep retarget reviews; skip title/body edits before preparing snapshots or calling the provider.
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -78,6 +81,8 @@ jobs:
       REVIEW_DATA_ROOT: ${{ github.workspace }}/.review-data
       REVIEW_DEPENDENCIES: ${{ github.workspace }}/node_modules
       REVIEW_PROBE_IMAGE: node@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+      REVIEW_MAX_TURNS: ${{ vars.REVIEW_MAX_TURNS || '48' }}
+      REVIEW_OUTPUT_TOKENS: ${{ vars.REVIEW_OUTPUT_TOKENS || '16000' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -174,6 +179,7 @@ jobs:
       - name: Validate decisions, source quotes and executed-probe receipts
         run: node .github/review/control.mjs finalize
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
           name: verified-review-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.REVIEW_DATA_ROOT }}

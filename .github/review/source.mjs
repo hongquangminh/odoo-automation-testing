@@ -54,7 +54,11 @@ export class SourceTools {
     need(file.startsWith(base + sep) && existsSync(file), 'Unknown source path');
     need(!lstatSync(file).isSymbolicLink() && realpathSync(file).startsWith(base + sep) && lstatSync(file).isFile(), 'Unsafe source path');
     need(lstatSync(file).size <= 2000000, 'Source file exceeds 2 MB limit');
-    return readFileSync(file, 'utf8').split('\n');
+    const content = readFileSync(file, 'utf8');
+    if (!content) return [];
+    const lines = content.split(/\r?\n/);
+    if (lines.at(-1) === '') lines.pop();
+    return lines;
   }
   async call(name, args = {}) {
     need(this.events.filter(e => e.type === 'read').length < 200, 'Source-read budget exhausted (200 reads per stage)');

@@ -45,21 +45,22 @@ export function parseOpenCodeOutput(raw, stage, key) {
   const text = events.filter(e => e.type === 'text' && typeof e.part?.text === 'string').at(-1)?.part.text;
   return { data: parseAgentOutput(text, stage, key), events };
 }
-export function agentConfiguration({ root, runtime, stage, dependencies, provider, image }) {
+export function agentConfiguration({ root, runtime, stage, dependencies, provider, image, maxTurns = 48, outputTokens = 16000 }) {
   need(['discover', 'verify'].includes(stage), 'Invalid stage');
+  need(Number.isInteger(maxTurns) && maxTurns >= 8 && maxTurns <= 64 && Number.isInteger(outputTokens) && outputTokens >= 4000 && outputTokens <= 32000, 'Invalid agent budget (turns 8..64; output tokens 4000..32000)');
   const env = { REVIEW_DATA_ROOT: resolve(root), REVIEW_STAGE: stage, REVIEW_DEPENDENCIES: resolve(dependencies), REVIEW_PROBE_IMAGE: image || 'node:22-bookworm-slim' };
   const server = { command: process.execPath, args: [join(here, 'mcp.mjs')], env };
   const claudeMcp = { mcpServers: { review: server } };
   const schema = stage === 'discover' ? DISCOVERY_SCHEMA : VERIFICATION_SCHEMA;
   // The Action parser turns --tools "" into a valueless variadic CLI flag, which still means no built-ins.
   // Use inline MCP JSON so the Action can merge it without dropping a file-path config.
-  const claudeArgs = `--restricted --tools "" --strict-mcp-config --setting-sources user --mcp-config ${JSON.stringify(JSON.stringify(claudeMcp))} --allowedTools "mcp__review__*" --max-turns 24 --no-session-persistence --model ${JSON.stringify(provider.model)} --json-schema ${JSON.stringify(JSON.stringify(schema))}`;
+  const claudeArgs = `--restricted --tools "" --strict-mcp-config --setting-sources user --mcp-config ${JSON.stringify(JSON.stringify(claudeMcp))} --allowedTools "mcp__review__*" --max-turns ${maxTurns} --no-session-persistence --model ${JSON.stringify(provider.model)} --json-schema ${JSON.stringify(JSON.stringify(schema))}`;
   const opencode = {
     '$schema': 'https://opencode.ai/config.json',
-    provider: { review: { npm: '@ai-sdk/openai-compatible', name: 'Repository review provider', options: { baseURL: provider.baseUrl, apiKey: '{env:REVIEW_API_KEY}' }, models: { [provider.model]: { name: provider.model, limit: { context: 128000, output: 6000 } } } } },
+    provider: { review: { npm: '@ai-sdk/openai-compatible', name: 'Repository review provider', options: { baseURL: provider.baseUrl, apiKey: '{env:REVIEW_API_KEY}' }, models: { [provider.model]: { name: provider.model, limit: { context: 128000, output: outputTokens } } } } },
     model: 'review/' + provider.model,
     permission: { '*': 'deny', 'review_*': 'allow' },
-    agent: { review: { mode: 'primary', description: 'Advisory code review through constrained source tools', steps: 24, permission: { '*': 'deny', 'review_*': 'allow' } } },
+    agent: { review: { mode: 'primary', description: 'Advisory code review through constrained source tools', steps: maxTurns, permission: { '*': 'deny', 'review_*': 'allow' } } },
     mcp: { review: { type: 'local', command: [process.execPath, join(here, 'mcp.mjs')], environment: env, enabled: true, timeout: 25000 } },
   };
   return { claudeMcp, claudeArgs, opencode };
@@ -75,7 +76,7 @@ export async function publishReview(report, api, mode) {
 }
 async function github(path, method = 'GET', body) {
   const r = await fetch('https://api.github.com' + path, { method, redirect: 'error', signal: AbortSignal.timeout(30000), headers: { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!r.ok) throw new Error(`GitHub HTTP ${r.status}; response omitted`);
+  if (!r.ok) throw Object.assign(new Error(`GitHub HTTP ${r.status}; response omitted`), { status: r.status });
   return r.json();
 }
 async function paginated(path) {
@@ -117,45 +118,52 @@ export function snapshots(root, meta) {
     writeFileSync(join(root, ref, 'node_modules/.review-mount'), 'Trusted probe dependency mountpoint\n');
   }
   chmodSync(root, 0o755); readable(join(root, 'head')); readable(join(root, 'base'));
+  meta.snapshot_total_bytes = total;
   writeJson(join(root, 'manifest.json'), meta);
 }
-async function prepare(root) {
+export async function prepare(root, { get = github, list = paginated } = {}) {
   const repository = process.env.GITHUB_REPOSITORY, number = Number(process.env.PR_NUMBER);
   need(/^[\w.-]+\/[\w.-]+$/.test(repository) && Number.isSafeInteger(number) && number > 0, 'Invalid repository/PR number');
   const basePath = `/repos/${repository}`;
-  const permission = await github(`${basePath}/collaborators/${encodeURIComponent(process.env.GITHUB_ACTOR)}/permission`);
-  need(['admin', 'maintain', 'write'].includes(permission.permission), 'Only repository writers may trigger provider calls');
-  const pr = await github(`${basePath}/pulls/${number}`);
+  const pr = await get(`${basePath}/pulls/${number}`);
   const evaluation = process.env.EVALUATION_CASE || 'none';
-  let head = pr.head.sha, base = pr.base.sha;
+  const skip = reason => { output('run', 'false'); console.log(`::notice::Review skipped: ${reason}`); };
+  if (evaluation === 'none' && (pr.state !== 'open' || pr.draft || pr.head.repo?.full_name !== repository)) return skip('closed, draft or fork PR');
+  let permission;
+  try { permission = await get(`${basePath}/collaborators/${encodeURIComponent(process.env.GITHUB_ACTOR)}/permission`); }
+  catch (error) { if (error.status === 404) return skip('actor has no collaborator permission'); throw error; }
+  if (!['admin', 'maintain', 'write'].includes(permission.permission)) return skip('actor does not have repository write permission');
+  let head = pr.head.sha, baseTip = pr.base.sha;
   if (evaluation !== 'none') {
     const cases = json(join(here, 'fixtures/eval-cases.json')), fixture = cases.find(c => c.id === evaluation);
     need(fixture && fixture.repository === repository && fixture.pr === number, 'Invalid evaluation case/PR');
-    head = fixture.head; base = fixture.base;
-  } else if (pr.state !== 'open' || pr.draft || pr.head.repo?.full_name !== repository) { output('run', 'false'); return; }
-  need(/^[a-f0-9]{40}$/.test(head) && /^[a-f0-9]{40}$/.test(base), 'Invalid snapshot SHA');
-  const meta = { repository, number, head, base, title: pr.title.slice(0, 500), body: (pr.body || '').slice(0, 12000), evaluation: evaluation !== 'none', mode: evaluation !== 'none' ? 'shadow' : process.env.REVIEW_MODE || 'shadow' };
+    head = fixture.head; baseTip = fixture.base;
+  }
+  need(/^[a-f0-9]{40}$/.test(head) && /^[a-f0-9]{40}$/.test(baseTip), 'Invalid snapshot SHA');
+  const meta = { repository, number, head, base_tip: baseTip, base_ref: pr.base.ref, title: pr.title.slice(0, 500), body: (pr.body || '').slice(0, 12000), evaluation: evaluation !== 'none', mode: evaluation !== 'none' ? 'shadow' : process.env.REVIEW_MODE || 'shadow' };
   // The current PR body can describe later fixes and the gold bugs; it is not historical evidence.
   if (meta.evaluation) { meta.title = `Historical PR #${number} source review`; meta.body = 'Review only the pinned base/head source changes. The historical PR description is unavailable.'; }
   need(['shadow', 'comment'].includes(meta.mode), 'REVIEW_MODE must be shadow or comment');
   if (!meta.evaluation) {
-    const comments = await paginated(`${basePath}/issues/${number}/comments`);
-    if (comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker(meta)))) { output('run', 'false'); return; }
+    const comments = await list(`${basePath}/issues/${number}/comments`);
+    if (comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker(meta)))) return skip('head/base-tip marker already published');
   }
+  // PR files are a three-dot diff. Compare supplies their merge-base, not merely the latest base tip.
+  const diff = await get(`${basePath}/compare/${baseTip}...${head}`), base = diff.merge_base_commit?.sha;
+  need(/^[a-f0-9]{40}$/.test(base), 'Comparison has no valid merge-base'); meta.base = base;
   const token = Buffer.from('x-access-token:' + process.env.GITHUB_TOKEN).toString('base64');
   const gitEnv = { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: 'AUTHORIZATION: basic ' + token, GIT_TERMINAL_PROMPT: '0' };
   for (const sha of new Set([base, head])) git(['fetch', '--no-tags', '--depth=1', 'origin', sha], { env: gitEnv, stdio: ['ignore', 'pipe', 'pipe'] });
-  const diff = await github(`${basePath}/compare/${base}...${head}`);
   // GitHub compare may cap files at 300; use PR file pagination for the live PR, and reject truncated historical comparisons.
-  const files = meta.evaluation ? diff.files : await paginated(`${basePath}/pulls/${number}/files`);
+  const files = meta.evaluation ? diff.files : await list(`${basePath}/pulls/${number}/files`);
   need(Array.isArray(files) && (!meta.evaluation || files.length < 300), 'Historical comparison too large; use a smaller evaluation case');
   meta.files = files.filter(f => !f.filename.startsWith('.github/review/fixtures/')).map(f => ({ path: f.filename, status: f.status, previous_path: f.previous_filename || null, patch: f.patch || null }));
   if (!meta.evaluation) {
-    const current = await github(`${basePath}/pulls/${number}`);
-    need(current.head.sha === head && current.base.sha === base && current.state === 'open' && !current.draft, 'PR head/base/state changed during snapshot preparation');
+    const current = await get(`${basePath}/pulls/${number}`);
+    need(current.head.sha === head && current.base.sha === baseTip && current.base.ref === meta.base_ref && current.state === 'open' && !current.draft && current.head.repo?.full_name === repository, 'PR head/base/state changed during snapshot preparation');
   }
   snapshots(root, meta);
-  output('run', 'true'); output('head', head); output('base', base); output('mode', meta.mode);
+  output('run', 'true'); output('head', head); output('base', baseTip); output('mode', meta.mode);
 }
 function toolsLedger(root) {
   return ['discover', 'verify'].flatMap(stage => {
@@ -177,6 +185,7 @@ async function runOpenCode(root, runtime, stage) {
     const child = spawn(executable, args, { cwd: runtime, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), 480000);
+    // spawn streams stdout (no exec-style maxBuffer); this is our explicit memory/output cap.
     child.stdout.on('data', d => { stdout += d; if (stdout.length > 5000000) child.kill('SIGKILL'); });
     child.stderr.on('data', d => { stderr = (stderr + d).slice(-4000); });
     child.on('error', () => fail(new Error('Cannot start OpenCode')));
@@ -199,7 +208,7 @@ async function main() {
   if (command === 'configure') {
     const runtime = resolve(process.env.RUNNER_TEMP || '/tmp', 'review-' + stage), provider = json(join(root, 'provider.json'));
     mkdirSync(runtime, { recursive: true });
-    const config = agentConfiguration({ root, runtime, stage, provider, dependencies: process.env.REVIEW_DEPENDENCIES, image: process.env.REVIEW_PROBE_IMAGE });
+    const config = agentConfiguration({ root, runtime, stage, provider, dependencies: process.env.REVIEW_DEPENDENCIES, image: process.env.REVIEW_PROBE_IMAGE, maxTurns: Number(process.env.REVIEW_MAX_TURNS || 48), outputTokens: Number(process.env.REVIEW_OUTPUT_TOKENS || 16000) });
     writeJson(join(runtime, 'claude-mcp.json'), config.claudeMcp); writeJson(join(runtime, 'opencode.json'), config.opencode);
     const meta = json(join(root, 'manifest.json'));
     const prompt = stage === 'discover' ? discoveryPrompt(meta) : verificationPrompt(meta, json(join(root, 'candidates.json')));
@@ -225,10 +234,12 @@ async function main() {
   }
   if (command === 'publish') {
     const report = finalized(root), { meta } = report;
-    need(meta.repository === process.env.GITHUB_REPOSITORY && meta.number === Number(process.env.EXPECTED_PR) && meta.head === process.env.EXPECTED_HEAD && meta.base === process.env.EXPECTED_BASE, 'Publisher artifact/SHA/PR lease mismatch');
+    need(meta.repository === process.env.GITHUB_REPOSITORY && meta.number === Number(process.env.EXPECTED_PR) && meta.head === process.env.EXPECTED_HEAD && (meta.base_tip || meta.base) === process.env.EXPECTED_BASE, 'Publisher artifact/SHA/PR lease mismatch');
     const basePath = `/repos/${meta.repository}`;
     const result = await publishReview(report, { getPR: () => github(`${basePath}/pulls/${meta.number}`), listComments: () => paginated(`${basePath}/issues/${meta.number}/comments`), postComment: body => github(`${basePath}/issues/${meta.number}/comments`, 'POST', { body }) }, process.env.REVIEW_MODE);
-    console.log(JSON.stringify(result)); return;
+    console.log(JSON.stringify(result));
+    if (!result.posted) console.log(`::notice::Review not published: ${result.reason}`);
+    return;
   }
   throw new Error('Unknown review controller command');
 }
