@@ -36,9 +36,9 @@ export function runMessage(m, { project, schedule, baseUrl, ticketOf = () => und
     body.push(loginFailed ? `Không đăng nhập được Odoo (kiểm tra tài khoản/mật khẩu của môi trường), ${m.tests.length} kịch bản không chạy`
       : `Đạt ${passed}/${m.tests.length}, lỗi ${failed}${flaky ? `, chập chờn ${flaky}` : ''}${skipped ? `, bỏ qua ${skipped}` : ''}`);
     const bad = m.tests.filter((t) => t.status === 'failed');
-    body.push(...bad.slice(0, 8).map((t) => { const u = ticketOf(m.envId, t.file, t.title); return `• ${cut(t.title, 70)}: ${cut(t.error, 120)}${u ? `\n  🎫 ${u}` : ''}`; }));
+    body.push(...bad.slice(0, 8).map((t) => { const u = ticketOf(m.envId, t); return `• ${cut(t.title, 70)}: ${cut(t.error, 120)}${u ? `\n  🎫 ${u}` : ''}`; }));
     if (bad.length > 8) body.push(`… và ${bad.length - 8} kịch bản lỗi khác`);
-    const open = bad.filter((t) => !ticketOf(m.envId, t.file, t.title)).length;
+    const open = bad.filter((t) => !ticketOf(m.envId, t)).length;
     if (bad.length && open) body.push(`Chưa có ticket: ${open}/${bad.length} kịch bản lỗi`);
   } else body.push(m.note || 'Không chạy được');
   if (baseUrl && m.id) body.push(`Báo cáo: ${baseUrl}/runs/${m.id}/report/index.html`);

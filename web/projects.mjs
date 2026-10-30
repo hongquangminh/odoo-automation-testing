@@ -179,7 +179,10 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       const p = must(pid);
       need(p.envs.some((e) => e.id === b.envId), 'Môi trường này không còn trong dự án');
       need(typeof b.file === 'string' && b.file && typeof b.title === 'string' && b.title, 'Thiếu kịch bản cần gắn ticket');
-      const url = trim(b.url), rest = (p.tickets ?? []).filter((t) => !(t.envId === b.envId && t.file === b.file && t.title === b.title));
+      need(b.caseId === undefined || (typeof b.caseId === 'string' && /^[^\s@]{1,100}$/.test(b.caseId)), 'ID kịch bản không hợp lệ');
+      // có ID kịch bản: ticket theo ID (đổi tên vẫn giữ), đồng thời thay ticket cũ gắn theo tên của chính kịch bản này
+      const sameName = (t) => !t.caseId && t.file === b.file && t.title === b.title;
+      const url = trim(b.url), rest = (p.tickets ?? []).filter((t) => !(t.envId === b.envId && (b.caseId ? t.caseId === b.caseId || sameName(t) : sameName(t))));
       let entry; // kiểm hết trước khi đụng tới store: link mới bị từ chối thì link cũ phải còn nguyên
       if (url) {
         let u;
@@ -187,7 +190,7 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
         need(u && ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password, 'Nhập link http hoặc https, không chứa tên đăng nhập hay mật khẩu');
         need(u.href.length <= 500, 'Link dài quá 500 ký tự');
         need(rest.length < MAX_TICKETS, `Mỗi dự án gắn tối đa ${MAX_TICKETS} ticket, gỡ bớt ticket đã xong`);
-        entry = { envId: b.envId, file: b.file, title: b.title, url: u.href };
+        entry = { envId: b.envId, file: b.file, title: b.title, ...(b.caseId && { caseId: b.caseId }), url: u.href };
       }
       p.tickets = entry ? [...rest, entry] : rest;
       save();

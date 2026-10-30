@@ -122,6 +122,8 @@ kiểm tra thấy chữ "..."
 
 **Tag trong Gherkin:** ghi `@tên-tag` ở dòng ngay trên `Tính năng:` (áp cho mọi kịch bản trong file) hoặc ngay trên `Kịch bản:`, vd `@smoke @hoi-quy`. Tên tag không có dấu cách.
 
+**ID kịch bản `@id:…` (tùy chọn):** so sánh 2 lần chạy và link ticket mặc định ghép kịch bản theo *file + tên kịch bản*, nên đổi tên hoặc chuyển file là mất liên kết. Kịch bản cần theo dõi lâu thì gắn tag `@id:<mã>` ngay trên `Kịch bản:` (Excel: dòng `Tag`, vd `id:SO-001`); khi đó ghép theo ID, đổi tên/chuyển file vẫn giữ lịch sử so sánh và ticket. Mỗi kịch bản tối đa 1 ID, không trùng trong cả dự án (chép file cũ làm kịch bản mới thì nhớ đổi ID; lưu/nhập file trùng ID với file khác sẽ bị chặn và báo tên file đang dùng ID đó), không đặt trên `Tính năng:` và không dùng cho `Khung kịch bản` có bảng `Dữ liệu`; sai thì bị báo lỗi khi kiểm tra. Ticket gắn trước khi có ID vẫn tra được theo tên cũ. Lần chạy đầu tiên sau khi mới gắn ID chưa so sánh được với lần chạy trước đó.
+
 ## 4. Chạy test và xem báo cáo
 
 ### Trên trang web (không cần cài gì)
@@ -142,6 +144,7 @@ Mở địa chỉ trang web nhóm dev gửi, đăng nhập bằng tài khoản Q
 7. Cột **10 lần chạy gần nhất** cạnh mỗi file: chấm xanh = đạt, đỏ = lỗi, vàng = lần đầu lỗi nhưng chạy lại thì đạt. Rê chuột vào chấm để xem thời gian. **⚠ chập chờn** = lúc đạt lúc lỗi mà không sửa gì: thường do Odoo chậm hoặc kịch bản chưa chắc chắn, báo dev xem trước khi ghi nhận là lỗi Odoo. Bấm **▸ N kịch bản** dưới tên file để xem lịch sử 10 lần chạy của *từng kịch bản* trong file (cũng có chấm màu và ⚠ chập chờn riêng).
 8. **📊 Dashboard tổng quan** (link đầu trang): tỷ lệ đạt, số lần chạy, kịch bản đang lỗi (kèm bước lỗi), kịch bản chập chờn, kết quả theo phân hệ Odoo và theo ngày, lọc theo môi trường và 7/30/90 ngày.
 9. **Xuất Excel**: ở mục *Lịch sử chạy* bấm **Excel** cạnh một lần chạy, hoặc chọn *từ ngày – đến ngày* rồi **⬇ Xuất Excel** (cùng nút trên Dashboard). File có 2 sheet: *Các lần chạy* và *Kịch bản* (mỗi dòng 1 kịch bản: kết quả, bước lỗi, lý do lỗi).
+10. **Chạy lại lỗi** (trang Kết quả chạy): chỉ chạy lại các kịch bản lỗi của lần chạy đó, trên đúng môi trường của lần đó, bằng phiên bản kịch bản hiện tại; kịch bản đã đạt trong cùng file không chạy lại, file đã bị xoá thì bỏ qua. Hiếm gặp: kịch bản khác trong cùng file có tên *kết thúc bằng* tên kịch bản lỗi (vd "Kiểm tra Tạo đơn" khi "Tạo đơn" lỗi) cũng chạy theo.
 
 Trên web, chọn **Dự án** và **Môi trường** (Dev, UAT...) ở thanh trên cùng trước khi bấm chạy: cùng một kịch bản chạy được trên môi trường nào cũng được, lịch sử ghi rõ đã chạy trên môi trường nào. Tài khoản Odoo dùng để test do admin cài trong **⚙ Cấu hình dự án**, QC không cần biết mật khẩu. Chưa thấy dự án nào trong danh sách thì nhờ admin giao dự án cho tài khoản của bạn.
 

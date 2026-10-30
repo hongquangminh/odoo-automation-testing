@@ -221,7 +221,7 @@ test('So sánh run và chạy lại lỗi: API kiểm tra đúng dự án, môi 
 
 test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi hỏi xác nhận', async () => {
   const page = await newPage();
-  await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"gone":0}' }));
+  await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"cases":1,"gone":0}' }));
   await page.goto(BASE + '/results');
   await page.waitForSelector('#runs input[data-pick]');
   assert.equal(await page.isDisabled('#compare'), true);
@@ -234,9 +234,9 @@ test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi
   assert.match(await page.innerText('#cmp'), /Đã hết lỗi 1/);
   await page.click('[data-retry="20261101-000002"]');
   await page.waitForSelector('#dlg[open]');
-  assert.match(await page.innerText('#dlgTitle'), /Chạy lại 1 file lỗi/);
+  assert.match(await page.innerText('#dlgTitle'), /Chạy lại 1 kịch bản lỗi/);
   await page.click('#dlgYes');
-  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 file'));
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã bắt đầu chạy lại 1 kịch bản lỗi trong 1 file'));
 });
 
 test('Kết quả chạy: mất mạng khi So sánh hoặc Chạy lại thì báo lỗi, không văng lỗi trang', async () => {
@@ -633,6 +633,31 @@ test('Chạy test: tiến độ thật hiện ở Kịch bản và Kết quả; 
   for (let i = 0; i < 60 && (await get('/api/state')).body.running; i++) await new Promise((r) => setTimeout(r, 250)); // đợi tiến trình thoát hẳn trước khi test sau
 });
 
+test('@id trùng với file khác trong dự án bị chặn khi lưu và nhập file; lưu lại chính file đó vẫn được', async () => {
+  const withId = (id) => FEATURE('Có ID').replace('  Kịch bản', `  @id:${id}\n  Kịch bản`);
+  const a = 'features/default/id-a.feature', b = 'features/default/id-b.feature';
+  try {
+    assert.equal((await post(`/api/save?path=${a}`, withId('DUP-1'))).status, 200);
+    assert.equal((await post(`/api/save?path=${a}`, withId('DUP-1'))).status, 200); // không tự trùng với chính nó
+    const dup = await post(`/api/save?path=${b}`, withId('DUP-1'));
+    assert.equal(dup.status, 400);
+    assert.match(dup.body.errors.join('\n'), /id-b\.feature: @id:DUP-1 đã dùng ở features\/default\/id-a\.feature/);
+    assert.match((await post('/api/upload?dry=1&name=id-b.feature', withId('DUP-1'))).body.errors.join('\n'), /đã dùng ở features\/default\/id-a\.feature/);
+    assert.equal((await post(`/api/save?path=${b}`, withId('DUP-2'))).status, 200);
+    // Excel cũng tính: file Excel đã lưu có id:XL-1 thì .feature dùng lại bị chặn, và Excel mới dùng lại DUP-2 của .feature cũng bị chặn
+    const { default: ExcelJS } = await import('exceljs');
+    const xlsx = async (id, dry) => {
+      const wb = new ExcelJS.Workbook();
+      wb.addWorksheet('Kịch bản 1').addRows([['STT', 'Hành động', 'Đối tượng', 'Giá trị'], [1, 'Tag', id], [2, 'Bấm nút', 'New']]);
+      const r = await fetch(`${BASE}/api/upload?${dry ? 'dry=1&' : ''}name=id-x.xlsx`, { method: 'POST', headers: { cookie }, body: Buffer.from(await wb.xlsx.writeBuffer()) });
+      return { status: r.status, errors: (await r.json()).errors };
+    };
+    assert.match((await xlsx('id:DUP-2', true)).errors.join('\n'), /id-x\.xlsx: @id:DUP-2 đã dùng ở features\/default\/id-b\.feature/);
+    assert.equal((await xlsx('id:XL-1')).status, 200);
+    assert.match((await post(`/api/save?path=${a}`, withId('XL-1'))).body.errors.join('\n'), /đã dùng ở testcases\/default\/id-x\.xlsx/);
+  } finally { for (const f of [a, b, 'testcases/default/id-x.xlsx']) await post(`/api/delete?path=${f}`); }
+});
+
 test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file trùng tên hỏi trước khi thay', async () => {
   const dry = (name, text) => post('/api/upload?dry=1&name=' + encodeURIComponent(name), text);
   const first = await dry('xem-truoc.feature', FEATURE('Xem trước'));
@@ -640,6 +665,16 @@ test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file tr
   assert.equal(await code('/api/file?path=features/default/xem-truoc.feature'), 404); // xem trước chưa ghi gì
   const bad = await dry('hong.feature', 'không phải gherkin');
   assert.ok(bad.body.errors.length);
+  // Excel cũng qua check-feature: 2 sheet cùng id:SO-1 bị chặn, ID khác nhau thì nhận
+  const { default: ExcelJS } = await import('exceljs');
+  const xlsx = async (...ids) => {
+    const wb = new ExcelJS.Workbook();
+    ids.forEach((id, i) => wb.addWorksheet(`Kịch bản ${i + 1}`).addRows([['STT', 'Hành động', 'Đối tượng', 'Giá trị'], [1, 'Tag', id], [2, 'Bấm nút', 'New']]));
+    const r = await fetch(`${BASE}/api/upload?dry=1&name=id.xlsx`, { method: 'POST', headers: { cookie }, body: Buffer.from(await wb.xlsx.writeBuffer()) });
+    return (await r.json()).errors;
+  };
+  assert.match((await xlsx('id:SO-1', 'id:SO-1')).join('\n'), /id\.xlsx .*@id:SO-1 bị trùng/);
+  assert.deepEqual(await xlsx('id:SO-1', 'id:SO-2'), []);
   const page = await newPage();
   await page.goto(BASE + '/');
   await page.waitForSelector('#cases input[data-name]');
@@ -979,21 +1014,41 @@ test('Soạn kịch bản: đổi tên trong lúc kiểm tra file thì vẫn ghi
 });
 
 test('Soạn kịch bản: "Lưu rồi tiếp tục" mà vừa sửa tiếp trong lúc chờ lưu thì không cho đổi dự án/môi trường', async () => {
+  const a = await ensureEnv('Dev'), b = await ensureEnv('UAT');
   const page = await newPage();
+  await page.addInitScript(([env]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('qc_env', env); } }, [a]);
   await page.goto(BASE + '/editor');
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  assert.equal(await page.inputValue('#navEnv'), a);
+  await page.evaluate(() => { window.notReloaded = true; });
   await page.fill('#name', 'guard-a.feature');
+  const saves = [];
+  page.on('request', (r) => { if (r.url().includes('/api/save')) saves.push(r.headers()['x-env']); });
   let release; const gate = new Promise((ok) => (release = ok));
   let hit = false;
   await page.route('**/api/file?**', async (r) => { hit = true; await gate; await r.fulfill({ status: 404, body: 'Không có file' }); });
-  const result = page.evaluate(() => window.qcGuard());
+  await page.selectOption('#navEnv', b); // đổi môi trường trên thanh trên → hỏi vì đang sửa dở
   await page.waitForSelector('.qc-dlg[open]');
   await page.click('.qc-dlg [value=save]');
   while (!hit) await page.waitForTimeout(50); // save() đã chụp tên và nội dung xong mới sửa tiếp
   await page.fill('#name', 'guard-b.feature'); // sửa tiếp khi GET kiểm tra file còn đang chờ
+  const saved = page.waitForResponse((r) => r.url().includes('/api/save'));
   release();
-  assert.equal(await result, false); // bản hiện tại chưa được lưu thì không được đi tiếp
+  await saved;
+  await page.waitForFunction((env) => document.querySelector('#navEnv').value === env, a); // ô chọn trả về môi trường cũ
+  // bản hiện tại chưa được lưu: không tải lại, bộ chọn/localStorage vẫn là môi trường cũ, request gửi đúng môi trường đó
+  assert.equal(await page.evaluate(() => window.notReloaded), true);
   assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.evaluate(() => localStorage.getItem('qc_env')), a);
+  assert.deepEqual(saves, [a]);
+  // lưu đúng bản đang soạn thì chuyển môi trường bình thường
+  await page.unroute('**/api/file?**');
+  await page.selectOption('#navEnv', b);
+  await page.waitForSelector('.qc-dlg[open]');
+  await page.click('.qc-dlg [value=save]');
+  await page.waitForFunction((env) => !window.notReloaded && document.querySelector('#navEnv')?.value === env, b);
+  assert.equal(await page.evaluate(() => localStorage.getItem('qc_env')), b);
+  assert.deepEqual(saves, [a, a]);
 });
 
 test('Cấu hình: đang lưu thì không sửa tiếp được, phản hồi của server không ghi đè nội dung vừa gõ', async () => {

@@ -84,10 +84,10 @@ test('xuất Excel: 2 sheet, lỗi tiếng Việt, phân hệ', async () => {
 
 test('ticket: tra theo môi trường + file + tên kịch bản; Excel có cột Ticket bấm được; dashboard mang envId của lần chạy', async () => {
   const ticketOf = ticketIndex([{ envId: 'uat', file: 'f1', title: 'A', url: 'https://t.example/QC-1' }]);
-  assert.equal(ticketOf('uat', 'f1', 'A'), 'https://t.example/QC-1');
-  assert.equal(ticketOf('dev', 'f1', 'A'), undefined); // khác môi trường thì không dùng chung
-  assert.equal(ticketOf('uat', 'f1', 'B'), undefined);
-  assert.equal(ticketIndex(undefined)('uat', 'f1', 'A'), undefined);
+  assert.equal(ticketOf('uat', t('f1', 'A')), 'https://t.example/QC-1');
+  assert.equal(ticketOf('dev', t('f1', 'A')), undefined); // khác môi trường thì không dùng chung
+  assert.equal(ticketOf('uat', t('f1', 'B')), undefined);
+  assert.equal(ticketIndex(undefined)('uat', t('f1', 'A')), undefined);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await exportRuns(runs.map((m) => ({ ...m, envId: 'uat' })), () => 'Sales', ticketOf));
   const ws = wb.getWorksheet('Kịch bản');
@@ -134,6 +134,32 @@ test('so sánh 2 lần chạy: lỗi mới, đã hết, còn lỗi, thiếu/bỏ
 
 test('chạy lại lỗi: chỉ file có kịch bản lỗi, loại file đã xoá và đếm số bị loại', () => {
   const m = { tests: [{ file: 'a.feature', status: 'failed' }, { file: 'a.feature', status: 'failed' }, { file: 'b.feature', status: 'passed' }, { file: 'c.feature', status: 'failed' }, { file: 'd.feature', status: 'skipped' }] };
-  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature'], gone: 1 });
-  assert.deepEqual(retryFiles({ tests: [] }, () => true), { files: [], gone: 0 });
+  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature'], gone: 1, titles: { 'a.feature': [undefined] }, cases: 2 });
+  assert.deepEqual(retryFiles({ tests: [] }, () => true), { files: [], gone: 0, titles: {}, cases: 0 });
+});
+
+test('chạy lại lỗi: tên kịch bản lỗi theo đúng file của nó, không lấy kịch bản đạt cùng file hay trùng tên ở file khác', () => {
+  const m = { tests: [t('a.feature', 'Tạo', 'failed'), t('a.feature', 'Đạt', 'passed'), t('a.feature', 'Xoá', 'passed'), t('a.feature', 'Sửa', 'failed'), t('b.feature', 'Tạo', 'passed'), t('b.feature', 'Xoá', 'failed'), t('c.feature', 'Đã xoá', 'failed')] };
+  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature', 'b.feature'], gone: 1, titles: { 'a.feature': ['Tạo', 'Sửa'], 'b.feature': ['Xoá'] }, cases: 3 });
+});
+
+test('ID kịch bản (@id:…): đổi tên/chuyển file vẫn ghép được khi so sánh và tra ticket; khác ID không ghép dù trùng tên', () => {
+  const id = (file, title, status, x) => t(file, title, status, { tags: ['smoke', `id:${x}`] });
+  // đổi tên + chuyển file, cùng ID: lỗi → đạt là đã hết, không phải 2 mục chưa đủ dữ liệu
+  const r = compareRuns({ tests: [id('a.feature', 'Tên cũ', 'failed', 'SO-1')] }, { tests: [id('b.feature', 'Tên mới', 'passed', 'SO-1')] });
+  assert.deepEqual([r.fixed.map((x) => x.title), r.unknown.length], [['Tên mới'], 0]);
+  // cùng file + tên nhưng khác ID là 2 kịch bản khác nhau
+  const r2 = compareRuns({ tests: [id('a.feature', 'X', 'failed', 'SO-1')] }, { tests: [id('a.feature', 'X', 'passed', 'SO-2')] });
+  assert.deepEqual([r2.fixed.length, r2.unknown.length], [0, 2]);
+  // chưa gắn @id: vẫn ghép theo file + tên như cũ
+  assert.equal(compareRuns({ tests: [t('a.feature', 'X', 'failed')] }, { tests: [t('a.feature', 'X', 'passed')] }).fixed.length, 1);
+
+  const ticketOf = ticketIndex([
+    { envId: 'uat', file: 'a.feature', title: 'Tên cũ', caseId: 'SO-1', url: 'https://t.example/1' },
+    { envId: 'uat', file: 'a.feature', title: 'Cũ chưa ID', url: 'https://t.example/2' }, // ticket gắn trước khi có @id
+  ]);
+  assert.equal(ticketOf('uat', id('b.feature', 'Tên mới', 'failed', 'SO-1')), 'https://t.example/1');
+  assert.equal(ticketOf('uat', t('a.feature', 'Tên cũ', 'failed')), undefined); // ticket theo ID không dính sang kịch bản chưa có ID
+  assert.equal(ticketOf('uat', id('a.feature', 'Cũ chưa ID', 'failed', 'SO-9')), 'https://t.example/2'); // dữ liệu cũ vẫn tra được
+  assert.equal(ticketOf('dev', id('b.feature', 'Tên mới', 'failed', 'SO-1')), undefined);
 });

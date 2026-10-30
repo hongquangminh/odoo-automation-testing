@@ -27,6 +27,20 @@ export function checkFeature(text, name = 'file') {
   const errors = [];
   const steps = doc.feature.children.flatMap((c) => [...(c.background?.steps ?? []), ...(c.scenario?.steps ?? []), ...(c.rule?.children ?? []).flatMap((r) => [...(r.background?.steps ?? []), ...(r.scenario?.steps ?? [])])]);
   if (!doc.feature.children.some((c) => c.scenario || c.rule)) errors.push(`${name}: chưa có "Kịch bản: ..." nào`);
+  // @id:… là ID ổn định để so sánh lần chạy và gắn ticket: mỗi kịch bản tối đa 1 ID, không trùng, không đặt ở Tính năng/Quy tắc (sẽ lan xuống mọi kịch bản)
+  const ids = (tags) => tags.filter((t) => t.name.startsWith('@id:'));
+  for (const t of ids([...doc.feature.tags, ...doc.feature.children.flatMap((c) => c.rule?.tags ?? [])])) errors.push(`${name} (${t.location.line}): tag ${t.name} phải đặt ngay trên dòng "Kịch bản:", không đặt cho cả Tính năng/Quy tắc`);
+  const seen = new Set();
+  for (const s of doc.feature.children.flatMap((c) => [c.scenario, ...(c.rule?.children ?? []).map((r) => r.scenario)]).filter(Boolean)) {
+    const mine = ids(s.tags);
+    if (mine.length > 1) errors.push(`${name} (${s.location.line}): kịch bản "${s.name}" có nhiều hơn 1 tag @id`);
+    if (mine.length && s.examples.length) errors.push(`${name} (${s.location.line}): "Khung kịch bản" có bảng Dữ liệu không dùng được tag @id (mọi dòng dữ liệu sẽ chung 1 ID)`);
+    for (const t of mine) {
+      if (t.name === '@id:') errors.push(`${name} (${t.location.line}): tag @id: thiếu giá trị, vd @id:SO-001`);
+      else if (seen.has(t.name)) errors.push(`${name} (${t.location.line}): ${t.name} bị trùng, mỗi kịch bản cần 1 ID riêng`);
+      seen.add(t.name);
+    }
+  }
   for (const s of steps) {
     const hit = expressions.map((e, i) => [e.match(s.text), patterns[i]]).find(([m]) => m);
     // "sửa dòng"/"kiểm tra dòng" phải ghi "chữ trên dòng > tên cột", nếu không lúc chạy mới báo lỗi
