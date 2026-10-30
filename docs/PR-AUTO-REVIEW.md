@@ -43,6 +43,10 @@ Nếu gateway chỉ có Chat Completions, có thể đặt `REVIEW_ENGINE=openco
 
 `REVIEW_API_STYLE` của context-v2 không còn dùng; engine/capability gate thay thế. Chưa kết luận gateway thật tương thích trước lần chạy có secret trên Actions.
 
+Capability gate gửi rõ `stream: false` và `Accept: application/json` cho tool challenge đầu tiên; lượt tool result sau đó mới yêu cầu SSE. Nếu gateway vẫn trả non-JSON, log ghi protocol/phase, HTTP status, loại response (`html`, `event-stream`, `empty`, `invalid-json`), MIME đã giới hạn và số byte. Không ghi body, header tuỳ ý, key hay URL chứa credential. Khi cả Messages lẫn Chat thất bại, giữ lý do của cả hai để phân biệt endpoint không hỗ trợ với lỗi gateway/auth. Log cũ chỉ ghi `Provider returned invalid JSON` không đủ kết luận gateway đã trả dạng nào.
+
+Khi dùng **Re-run failed jobs**, job sau nhận **artifact ID từ output của job đã upload**, không tự suy tên bằng `github.run_attempt` mới. `merge-multiple: true` giữ manifest ở đúng thư mục đích khi tải theo ID. Tên artifact vẫn có run/attempt để tra cứu. Artifact hết retention cần **Re-run all jobs** để tạo lại snapshot. Rerun một workflow cũ vẫn dùng code cũ: để kiểm chứng bản sửa chưa merge, chạy **Run workflow** từ nhánh chứa bản sửa, nhập PR đích và giữ `shadow`.
+
 ## Công cụ và giới hạn
 
 - `changes`: diff theo trang, tối đa 20 file/trang, patch 30.000 ký tự/file mỗi response. Patch bị cắt phải đọc file nguồn đầy đủ theo khoảng dòng.

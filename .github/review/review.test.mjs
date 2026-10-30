@@ -150,6 +150,45 @@ test('auth, throttling and transient errors do not silently select a different e
     assert.equal(calls, 1);
   }
 });
+test('the tool challenge explicitly requests non-streaming JSON from either protocol', async () => {
+  for (const protocol of ['anthropic', 'chat']) {
+    const p = fakeProvider(protocol);
+    const selected = await selectProvider({ ...config, engine: protocol === 'chat' ? 'opencode' : 'claude' }, async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      // This gateway defaults to SSE unless the client explicitly disables streaming.
+      if (!Object.hasOwn(body, 'stream')) return new Response('data: {"private":"fake-key"}\n\n', { headers: { 'content-type': 'text/event-stream' } });
+      assert.equal(opts.headers.Accept, body.stream ? 'text/event-stream' : 'application/json');
+      return p.fetchFn(url, opts);
+    });
+    assert.equal(selected.engine, protocol === 'chat' ? 'opencode' : 'claude');
+  }
+});
+test('gateway protocol failures identify both endpoints and response shape without exposing content', async () => {
+  for (const [body, contentType, shape] of [
+    ['<!doctype html><html>fake-key PRIVATE</html>', 'text/html', 'html'],
+    ['data: {"private":"fake-key PRIVATE"}\n\n', 'text/event-stream', 'event-stream'],
+    ['', 'application/json', 'empty'],
+    ['{broken fake-key PRIVATE', 'application/json', 'invalid-json'],
+  ]) {
+    await assert.rejects(selectProvider(config, async () => new Response(body, { headers: { 'content-type': contentType } })), error => {
+      assert.match(error.message, /Messages.*Chat Completions/);
+      assert.match(error.message, /tool challenge.*HTTP 200/);
+      assert.ok(error.message.includes(`format=${shape}`));
+      assert.match(error.message, /bytes=\d+/);
+      assert.doesNotMatch(error.message, /fake-key|PRIVATE|doctype|<html>/);
+      return true;
+    });
+  }
+});
+test('unsupported Messages may fall back but a Chat authentication failure remains visible', async () => {
+  await assert.rejects(selectProvider(config, async url => String(url).endsWith('/messages')
+    ? new Response('<html>private</html>', { status: 404 })
+    : new Response('fake-key private', { status: 401 })), error => {
+    assert.match(error.message, /Messages.*HTTP 404.*Chat Completions.*HTTP 401/);
+    assert.doesNotMatch(error.message, /fake-key|private/);
+    return true;
+  });
+});
 test('rejects incompatible tool calls, truncated streaming output and credential-bearing URLs', async () => {
   await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async () => Response.json({ content: [{ type: 'text', text: 'Hello' }] })), /tool/);
   const p = fakeProvider('anthropic');

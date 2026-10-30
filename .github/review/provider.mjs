@@ -10,14 +10,22 @@ function endpoints(baseUrl) {
   return { root, chat: base.endsWith('/v1') ? base : base + '/v1' };
 }
 async function request(fetchFn, url, body, apiKey, anthropic) {
+  const label = `${anthropic ? 'Messages' : 'Chat Completions'} ${body.stream ? 'stream' : 'tool challenge'}`;
   let r;
-  try { r = await fetchFn(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000), headers: { 'Content-Type': 'application/json', ...(anthropic ? { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' } : { Authorization: `Bearer ${apiKey}` }) }, body: JSON.stringify(body) }); }
-  catch { throw new CapabilityError('Provider network/timeout failure; response omitted'); }
-  if (!r.ok) throw new CapabilityError(`Provider HTTP ${r.status}; response omitted`, [400, 404, 405, 415, 422].includes(r.status));
-  const raw = await r.text();
-  if (raw.length > 1000000) throw new CapabilityError('Provider response too large');
+  try { r = await fetchFn(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000), headers: { 'Content-Type': 'application/json', Accept: body.stream ? 'text/event-stream' : 'application/json', ...(anthropic ? { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' } : { Authorization: `Bearer ${apiKey}` }) }, body: JSON.stringify(body) }); }
+  catch { throw new CapabilityError(`${label}: Provider network/timeout failure; response omitted`); }
+  if (!r.ok) throw new CapabilityError(`${label}: Provider HTTP ${r.status}; response omitted`, [400, 404, 405, 415, 422].includes(r.status));
+  let raw;
+  try { raw = await r.text(); } catch { throw new CapabilityError(`${label}: Provider response read/timeout failure; response omitted`); }
+  if (raw.length > 1000000) throw new CapabilityError(`${label}: Provider response too large`);
   if (body.stream) return raw;
-  try { return JSON.parse(raw); } catch { throw new CapabilityError('Provider returned invalid JSON', true); }
+  try { return JSON.parse(raw); } catch {
+    // Never print a response excerpt or arbitrary header: either can echo credentials or private data.
+    const mime = r.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    const contentType = ['application/json', 'text/html', 'text/event-stream', 'text/plain'].includes(mime) ? mime : 'other-or-missing';
+    const format = !raw.trim() ? 'empty' : /^\s*</.test(raw) ? 'html' : /^\s*(?:data:|event:)/.test(raw) ? 'event-stream' : 'invalid-json';
+    throw new CapabilityError(`${label}: Provider HTTP ${r.status}; expected JSON, format=${format}, content-type=${contentType}, bytes=${Buffer.byteLength(raw)}; response omitted`, true);
+  }
 }
 async function handshake(config, fetchFn, anthropic) {
   const { root, chat } = endpoints(config.baseUrl), nonce = randomUUID();
@@ -26,7 +34,7 @@ async function handshake(config, fetchFn, anthropic) {
   const messages = [{ role: 'user', content: `NONCE:${nonce}\nCall report_capability with this exact nonce. After receiving the tool result, reply with READY:${nonce}. No other text.` }];
   const tool = anthropic ? { name: 'report_capability', description: 'Report the capability challenge nonce', input_schema: schema } : { type: 'function', function: { name: 'report_capability', description: 'Report the capability challenge nonce', parameters: schema } };
   const common = { model: config.model, max_tokens: 256, tools: [tool], messages };
-  const first = await request(fetchFn, url, { ...common, ...(anthropic ? { tool_choice: { type: 'tool', name: 'report_capability' } } : { tool_choice: { type: 'function', function: { name: 'report_capability' } } }) }, config.apiKey, anthropic);
+  const first = await request(fetchFn, url, { ...common, stream: false, ...(anthropic ? { tool_choice: { type: 'tool', name: 'report_capability' } } : { tool_choice: { type: 'function', function: { name: 'report_capability' } } }) }, config.apiKey, anthropic);
   let call;
   if (anthropic) {
     call = first.content?.find(c => c.type === 'tool_use' && c.name === 'report_capability');
@@ -65,6 +73,10 @@ export async function selectProvider(config, fetchFn = fetch) {
   try { return await handshake(config, fetchFn, true); }
   catch (error) {
     if (config.engine !== 'auto' || !error.fallback) throw error;
-    return handshake(config, fetchFn, false);
+    try { return await handshake(config, fetchFn, false); }
+    catch (fallbackError) {
+      if (!(fallbackError instanceof CapabilityError)) throw fallbackError;
+      throw new CapabilityError(`${error.message}; fallback failed: ${fallbackError.message}`);
+    }
   }
 }
