@@ -633,6 +633,31 @@ test('Chạy test: tiến độ thật hiện ở Kịch bản và Kết quả; 
   for (let i = 0; i < 60 && (await get('/api/state')).body.running; i++) await new Promise((r) => setTimeout(r, 250)); // đợi tiến trình thoát hẳn trước khi test sau
 });
 
+test('@id trùng với file khác trong dự án bị chặn khi lưu và nhập file; lưu lại chính file đó vẫn được', async () => {
+  const withId = (id) => FEATURE('Có ID').replace('  Kịch bản', `  @id:${id}\n  Kịch bản`);
+  const a = 'features/default/id-a.feature', b = 'features/default/id-b.feature';
+  try {
+    assert.equal((await post(`/api/save?path=${a}`, withId('DUP-1'))).status, 200);
+    assert.equal((await post(`/api/save?path=${a}`, withId('DUP-1'))).status, 200); // không tự trùng với chính nó
+    const dup = await post(`/api/save?path=${b}`, withId('DUP-1'));
+    assert.equal(dup.status, 400);
+    assert.match(dup.body.errors.join('\n'), /id-b\.feature: @id:DUP-1 đã dùng ở features\/default\/id-a\.feature/);
+    assert.match((await post('/api/upload?dry=1&name=id-b.feature', withId('DUP-1'))).body.errors.join('\n'), /đã dùng ở features\/default\/id-a\.feature/);
+    assert.equal((await post(`/api/save?path=${b}`, withId('DUP-2'))).status, 200);
+    // Excel cũng tính: file Excel đã lưu có id:XL-1 thì .feature dùng lại bị chặn, và Excel mới dùng lại DUP-2 của .feature cũng bị chặn
+    const { default: ExcelJS } = await import('exceljs');
+    const xlsx = async (id, dry) => {
+      const wb = new ExcelJS.Workbook();
+      wb.addWorksheet('Kịch bản 1').addRows([['STT', 'Hành động', 'Đối tượng', 'Giá trị'], [1, 'Tag', id], [2, 'Bấm nút', 'New']]);
+      const r = await fetch(`${BASE}/api/upload?${dry ? 'dry=1&' : ''}name=id-x.xlsx`, { method: 'POST', headers: { cookie }, body: Buffer.from(await wb.xlsx.writeBuffer()) });
+      return { status: r.status, errors: (await r.json()).errors };
+    };
+    assert.match((await xlsx('id:DUP-2', true)).errors.join('\n'), /id-x\.xlsx: @id:DUP-2 đã dùng ở features\/default\/id-b\.feature/);
+    assert.equal((await xlsx('id:XL-1')).status, 200);
+    assert.match((await post(`/api/save?path=${a}`, withId('XL-1'))).body.errors.join('\n'), /đã dùng ở testcases\/default\/id-x\.xlsx/);
+  } finally { for (const f of [a, b, 'testcases/default/id-x.xlsx']) await post(`/api/delete?path=${f}`); }
+});
+
 test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file trùng tên hỏi trước khi thay', async () => {
   const dry = (name, text) => post('/api/upload?dry=1&name=' + encodeURIComponent(name), text);
   const first = await dry('xem-truoc.feature', FEATURE('Xem trước'));

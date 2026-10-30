@@ -122,7 +122,7 @@ kiểm tra thấy chữ "..."
 
 **Tag trong Gherkin:** ghi `@tên-tag` ở dòng ngay trên `Tính năng:` (áp cho mọi kịch bản trong file) hoặc ngay trên `Kịch bản:`, vd `@smoke @hoi-quy`. Tên tag không có dấu cách.
 
-**ID kịch bản `@id:…` (tùy chọn):** so sánh 2 lần chạy và link ticket mặc định ghép kịch bản theo *file + tên kịch bản*, nên đổi tên hoặc chuyển file là mất liên kết. Kịch bản cần theo dõi lâu thì gắn tag `@id:<mã>` ngay trên `Kịch bản:` (Excel: dòng `Tag`, vd `id:SO-001`); khi đó ghép theo ID, đổi tên/chuyển file vẫn giữ lịch sử so sánh và ticket. Mỗi kịch bản tối đa 1 ID, không trùng trong file, không đặt trên `Tính năng:` và không dùng cho `Khung kịch bản` có bảng `Dữ liệu`; sai thì bị báo lỗi khi kiểm tra. Ticket gắn trước khi có ID vẫn tra được theo tên cũ. Lần chạy đầu tiên sau khi mới gắn ID chưa so sánh được với lần chạy trước đó.
+**ID kịch bản `@id:…` (tùy chọn):** so sánh 2 lần chạy và link ticket mặc định ghép kịch bản theo *file + tên kịch bản*, nên đổi tên hoặc chuyển file là mất liên kết. Kịch bản cần theo dõi lâu thì gắn tag `@id:<mã>` ngay trên `Kịch bản:` (Excel: dòng `Tag`, vd `id:SO-001`); khi đó ghép theo ID, đổi tên/chuyển file vẫn giữ lịch sử so sánh và ticket. Mỗi kịch bản tối đa 1 ID, không trùng trong cả dự án (chép file cũ làm kịch bản mới thì nhớ đổi ID; lưu/nhập file trùng ID với file khác sẽ bị chặn và báo tên file đang dùng ID đó), không đặt trên `Tính năng:` và không dùng cho `Khung kịch bản` có bảng `Dữ liệu`; sai thì bị báo lỗi khi kiểm tra. Ticket gắn trước khi có ID vẫn tra được theo tên cũ. Lần chạy đầu tiên sau khi mới gắn ID chưa so sánh được với lần chạy trước đó.
 
 ## 4. Chạy test và xem báo cáo
 
