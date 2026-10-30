@@ -146,14 +146,23 @@ async function streamAi(res, what, work) {
   }
 }
 
+/** @id đã dùng ở file khác cùng dự án: ghép kịch bản giữa các lần chạy theo ID nên trùng là so sánh/ticket bị gộp nhầm 2 kịch bản */
+function idConflicts(path, text) {
+  const ids = caseInfo(text).tags.filter((t) => t.startsWith('id:'));
+  if (!ids.length) return [];
+  const others = listCases(path.split('/')[1]).filter((c) => c.path !== path);
+  return ids.flatMap((id) => others.filter((c) => c.tags.includes(id)).map((c) => `${basename(path)}: @${id} đã dùng ở ${c.path}, mỗi kịch bản cần ID riêng trong cả dự án`));
+}
+const checkAll = (path, text) => { const errors = checkFeature(text, basename(path)); return errors.length ? errors : idConflicts(path, text); };
+
 /** Chuyển file thành Gherkin và kiểm tra; trả { errors (rỗng = hợp lệ), text } */
 function convert(path, buf) {
-  if (path.endsWith('.feature')) { const text = buf.toString('utf8'); return { errors: checkFeature(text, basename(path)), text }; }
+  if (path.endsWith('.feature')) { const text = buf.toString('utf8'); return { errors: checkAll(path, text), text }; }
   const tmp = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);
   writeFileSync(tmp, buf);
   try {
     const text = execFileSync('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
-    return { errors: checkFeature(text, basename(path)), text }; // bước đã kiểm khi chuyển; check lại để bắt luật cấp file như @id trùng giữa các sheet
+    return { errors: checkAll(path, text), text }; // bước đã kiểm khi chuyển; check lại để bắt luật cấp file như @id trùng giữa các sheet và với file khác
   } catch (e) {
     const msg = /^\w*Error: (.+ \/ sheet .+)$/m.exec(String(e.stderr))?.[1] || 'File không phải Excel .xlsx hoặc bị hỏng';
     return { errors: [msg.replaceAll(basename(tmp), basename(path))], text: '' };

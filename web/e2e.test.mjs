@@ -633,6 +633,20 @@ test('Chạy test: tiến độ thật hiện ở Kịch bản và Kết quả; 
   for (let i = 0; i < 60 && (await get('/api/state')).body.running; i++) await new Promise((r) => setTimeout(r, 250)); // đợi tiến trình thoát hẳn trước khi test sau
 });
 
+test('@id trùng với file khác trong dự án bị chặn khi lưu và nhập file; lưu lại chính file đó vẫn được', async () => {
+  const withId = (id) => FEATURE('Có ID').replace('  Kịch bản', `  @id:${id}\n  Kịch bản`);
+  const a = 'features/default/id-a.feature', b = 'features/default/id-b.feature';
+  try {
+    assert.equal((await post(`/api/save?path=${a}`, withId('DUP-1'))).status, 200);
+    assert.equal((await post(`/api/save?path=${a}`, withId('DUP-1'))).status, 200); // không tự trùng với chính nó
+    const dup = await post(`/api/save?path=${b}`, withId('DUP-1'));
+    assert.equal(dup.status, 400);
+    assert.match(dup.body.errors.join('\n'), /id-b\.feature: @id:DUP-1 đã dùng ở features\/default\/id-a\.feature/);
+    assert.match((await post('/api/upload?dry=1&name=id-b.feature', withId('DUP-1'))).body.errors.join('\n'), /đã dùng ở features\/default\/id-a\.feature/);
+    assert.equal((await post(`/api/save?path=${b}`, withId('DUP-2'))).status, 200);
+  } finally { for (const f of [a, b]) await post(`/api/delete?path=${f}`); }
+});
+
 test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file trùng tên hỏi trước khi thay', async () => {
   const dry = (name, text) => post('/api/upload?dry=1&name=' + encodeURIComponent(name), text);
   const first = await dry('xem-truoc.feature', FEATURE('Xem trước'));
