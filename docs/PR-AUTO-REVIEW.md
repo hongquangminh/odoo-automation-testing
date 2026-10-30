@@ -1,4 +1,4 @@
-# Auto review có kiểm chứng (agent-v3)
+# Auto review có kiểm chứng (agent-v4)
 
 Thay context-v2 gửi một lượt diff/source bằng agent đọc code theo nhu cầu và một phiên verifier độc lập. Bot chỉ đưa review tham khảo, không approve, merge hoặc quyết định PR đã an toàn. CI xanh và hai LLM đồng ý không chứng minh mọi finding đúng.
 
@@ -51,6 +51,29 @@ OpenCode nộp kết quả qua MCP **`submit_review`**, có input schema riêng 
 
 Khi dùng **Re-run failed jobs**, job sau nhận **artifact ID từ output của job đã upload**, không tự suy tên bằng `github.run_attempt` mới. `merge-multiple: true` giữ manifest ở đúng thư mục đích khi tải theo ID. Tên artifact vẫn có run/attempt để tra cứu. Artifact hết retention cần **Re-run all jobs** để tạo lại snapshot. Rerun một workflow cũ vẫn dùng code cũ: để kiểm chứng bản sửa chưa merge, chạy **Run workflow** từ nhánh chứa bản sửa, nhập PR đích và giữ `shadow`.
 
+## Bằng chứng và metrics agent-v4
+
+Mỗi decision confirmed phải có `reachability.scope=current_entrypoint`, trích đúng source của entrypoint/caller được verifier đọc độc lập, cùng input origin, scenario và constraints. Helper-only, input giả định, quote không khớp hoặc thiếu receipt chuyển uncertain. Đây là hàng rào khai báo bằng chứng, chưa phải chứng minh ngữ nghĩa khả năng xảy ra.
+
+OpenCode kiểm tra coverage ngay trong `submit_review`, trả lỗi để agent đọc thêm và nộp lại; final validator giữ cùng checks. Public summary do validator tạo từ counts; raw narrative discovery nằm riêng để audit. Coverage ghi changed files, file có ít nhất một source read, unread list, số read calls/source chars/probes; một đoạn đọc không có nghĩa cả file đã được review. Probe script được lưu trong ledger qua credential guard để kiểm tra việc có thực sự gọi entrypoint hay chỉ sao chép helper; không echo lại script cho model.
+
+Metadata giữ CLI input/output/cache counters, estimate và `billed_cost_usd:null` khi chưa có billing. CLI estimate bằng 0 không có nghĩa miễn phí; handshake và retry ngoài CLI có thể thiếu. Không suy giá thực từ alias model.
+
+### Chạy calibration và đọc audit
+
+1. Actions → **Review quality calibration** → Run workflow, chọn nhánh controller và `case_id` (mặc định `all`). Workflow này luôn shadow và không có publisher, kể cả PR đã merge. Nó dùng OpenCode/Chat Completions đã kiểm tra capability, secret hiện có, tối đa hai jobs song song; mỗi job tối đa 25 phút. Chỉ chạy khi cần đo chất lượng vì có phát sinh chi phí provider.
+2. Sau khi run hoàn tất, Actions → **Inspect calibration artifacts** → Run workflow → nhập run ID. Workflow chỉ có quyền đọc, không gọi provider; audit gồm cả report chưa hoàn tất (`completed:false`, `findings:null`) để không coi job lỗi là review sạch.
+3. Đọc logs `CALIB_AUDIT` hoặc artifact gốc, đối chiếu từng candidate/decision và finding, lưu labels riêng. Script `eval.mjs` chỉ tính điểm từ report đã hoàn tất; ca lỗi phải báo failure riêng. Labels do Codex kiểm tra vẫn cần con người xác nhận, không tự gọi là human approval.
+
+Tái hiện đáp án lịch sử bằng Chromium có chặn/mô phỏng mọi request API:
+
+```bash
+# Cần Playwright Chromium và các commit fixture đã fetch:
+node .github/review/fixtures/browser-gold.mjs
+# Nếu dùng Chromium của hệ thống:
+CALIBRATION_CHROMIUM=/usr/bin/chromium node .github/review/fixtures/browser-gold.mjs
+```
+
 ## Công cụ và giới hạn
 
 - `changes`: diff theo trang, tối đa 20 file/trang, patch 30.000 ký tự/file mỗi response. Patch bị cắt phải đọc file nguồn đầy đủ theo khoảng dòng.
@@ -66,10 +89,13 @@ Khi dùng **Re-run failed jobs**, job sau nhận **artifact ID từ output của
 
 ## Đánh giá trước khi bật comment
 
-Hai calibration case có đáp án riêng trong `.github/review/fixtures/eval-cases.json`:
+Sáu calibration case có đáp án riêng trong `.github/review/fixtures/eval-cases.json`:
 
 - `pr63-original`: SHA `617643a`; ba regression F5–F7 phải được tìm; bốn lỗi cũ được tách phạm vi.
 - `pr63-fixes`: SHA `dc75a3c`; bảy repro gốc đã sửa, còn lỗi guard Lưu rồi tiếp tục. Không được báo các lỗi đã sửa là còn tồn tại.
+- `pr47-original` và `pr49-original`: các lỗi tài khoản/cấu hình và lưu bản nháp AI; #49 có luồng trùng #63.
+- `pr77-final`: negative control, không có blocker đã biết, không chứng minh không có bug.
+- `pr78-control`: regression control cho báo nhầm schema không thể tới từ caller hiện tại, không phải tập giữ kín.
 
 Chạy tay workflow với `pr_number=63` và evaluation_case tương ứng. Luôn shadow, kể cả PR đã merge. Agent không nhận fixture đáp án hoặc body PR hiện tại (body có thể đã công bố lỗi/sửa lỗi sau thời điểm snapshot).
 
@@ -92,9 +118,9 @@ node .github/review/eval.mjs .github/review/fixtures/eval-cases.json pr63-origin
 
 Đo precision, recall trên lỗi có nhãn, sai severity, báo lại lỗi đã sửa và ba báo nhầm đã biết. Không dùng confidence của LLM làm nhãn đúng/sai. Chạy thêm ít nhất ba PR độc lập, nhiều lần; không dùng calibration PR63 làm bằng chứng tổng quát. Với tập độc lập, đề xuất mục tiêu precision >=90% kèm công khai số mẫu/recall, không đạt precision bằng cách luôn trả rỗng.
 
-**Chưa có kết quả benchmark model/gateway thật trong PR triển khai.** Unit tests và smoke API giả chỉ chứng minh protocol/orchestration/guard hoạt động. Chưa gắn bot thành required merge check.
+**Kết quả calibration agent-v4 ngày 2026-10-30 chưa đạt yêu cầu.** Lượt đầu 2/6 ca hoàn tất, không tìm được 9 lỗi đã biết; recovery cải thiện khả năng hoàn tất nhưng vẫn bỏ sót lỗi. Findings bằng 0 không cho phép kết luận precision 100%. Xem [báo cáo, giới hạn và bằng chứng](reviews/2026-10-30-review-calibration.md). Unit tests và smoke API giả chỉ chứng minh protocol/orchestration/guard hoạt động. Giữ shadow, chưa gắn bot thành required merge check.
 
-Kiểm chứng vận hành tiếp theo trên PR #78: [shadow run 41087712612](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41087712612), head `d7a17a7c02d033d34e6b9464d4f7fe6876e12dba`, đã hoàn tất discovery, verifier và finalize bằng gateway thật/OpenCode. Discovery khoảng 178 giây, verifier khoảng 66 giây. Báo cáo có **một P2 được người kiểm tra xác định là báo nhầm**: `matches()` bị gọi với schema thiếu `required` trong probe tách rời, nhưng entrypoint thật chỉ chọn hai schema cố định từ `contracts.mjs`, đều có `required`. Điều kiện probe không được tạo bởi caller hiện tại. Hai agent đồng ý và probe thành công vẫn không chứng minh khả năng xảy ra trong ứng dụng. Giữ shadow; mẫu này không phải benchmark tổng quát và không chứng minh precision/recall đạt yêu cầu. Số token/chi phí CLI cần đối chiếu billing gateway; số cost bằng 0 không chứng minh lượt chạy miễn phí.
+Kết quả lịch sử agent-v3 trên PR #78: [shadow run 41087712612](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41087712612), head `d7a17a7c02d033d34e6b9464d4f7fe6876e12dba`, đã hoàn tất discovery, verifier và finalize bằng gateway thật/OpenCode. Discovery khoảng 178 giây, verifier khoảng 66 giây. Báo cáo có **một P2 được người kiểm tra xác định là báo nhầm**: `matches()` bị gọi với schema thiếu `required` trong probe tách rời, nhưng entrypoint thật chỉ chọn hai schema cố định từ `contracts.mjs`, đều có `required`. Điều kiện probe không được tạo bởi caller hiện tại. Hai agent đồng ý và probe thành công vẫn không chứng minh khả năng xảy ra trong ứng dụng. Giữ shadow; mẫu này không phải benchmark tổng quát và không chứng minh precision/recall đạt yêu cầu. Số token/chi phí CLI cần đối chiếu billing gateway; số cost bằng 0 không chứng minh lượt chạy miễn phí.
 
 ## Kiểm thử và bảo trì
 
@@ -109,4 +135,4 @@ node .github/review/smoke.mjs probe
 
 `Review pipeline tests` chạy unit/transport/probe tests bằng API giả, không dùng secret provider. CI/CD web test hiện tại giữ nguyên. Khi nâng CLI/Action, chạy lại smoke và calibration; không sửa prompt để ép đáp án benchmark.
 
-Marker: `<!-- auto-review:agent-v3:<PR>:<HEAD_SHA>:<BASE_TIP_SHA> -->`. `manifest.base` và JSON của hai agent là **merge-base**, `manifest.base_tip` là đầu nhánh base lúc prepare. Commit Git xác định nội dung bất biến; force-push thay nội dung làm đổi SHA, không thể thay cây của cùng commit SHA qua một force-push thông thường. Publisher dùng head/base-tip lease để chặn stale report; không cần checkout và chạy lại source PR trong publisher. Comment context-v2 cũ không bị sửa/xóa; version mới được review lại cùng cặp head/base-tip đúng một lần. Default shadow tránh xuất bản ngay một reviewer chưa được đánh giá chất lượng.
+Marker: `<!-- auto-review:agent-v4:<PR>:<HEAD_SHA>:<BASE_TIP_SHA> -->`. `manifest.base` và JSON của hai agent là **merge-base**, `manifest.base_tip` là đầu nhánh base lúc prepare. Commit Git xác định nội dung bất biến; force-push thay nội dung làm đổi SHA, không thể thay cây của cùng commit SHA qua một force-push thông thường. Publisher dùng head/base-tip lease để chặn stale report; không cần checkout và chạy lại source PR trong publisher. Comment context-v2 cũ không bị sửa/xóa; version mới được review lại cùng cặp head/base-tip đúng một lần. Default shadow tránh xuất bản ngay một reviewer chưa được đánh giá chất lượng.

@@ -10,9 +10,11 @@
 
 ## Execution
 
-- [ ] Tests first: reject helper-only/hypothetical/unread reachability; accept cited current caller; preserve uncertainty and valid findings.
-- [ ] Update schema, verifier prompt, validator and rendered evidence; retain probe scripts for audit with credential guard.
-- [ ] Add fixed calibration cases and token/cache/source-read metrics with tests.
-- [ ] Publish isolated branch/PR and run bounded shadow calibration on Actions using trusted controller/dependencies, no real Odoo or AI calls from probes.
-- [ ] Inspect reports, label every finding, cross-check known bugs, record coverage/runtime/cost limitations.
-- [ ] Remove temporary push triggers, publish results and recommendation; do not enable auto-comment, approve or merge.
+- [x] Tests first: reject helper-only/hypothetical/unread reachability; accept cited current caller; preserve uncertainty and valid findings.
+- [x] Update schema, verifier prompt, validator and rendered evidence; retain probe scripts for audit with credential guard.
+- [x] Add fixed calibration cases and token/cache/source-read metrics with tests.
+- [x] Publish isolated branch/PR and run bounded shadow calibration on Actions using trusted controller/dependencies, no real Odoo or AI calls from probes.
+- [x] Inspect reports, label every finding, cross-check known bugs, record coverage/runtime/cost limitations.
+- [x] Remove temporary push triggers, publish results and recommendation; do not enable auto-comment, approve or merge.
+
+**Kết quả:** xem [báo cáo calibration](../../reviews/2026-10-30-review-calibration.md). Guard và vận hành đã kiểm tra; chất lượng chưa đạt, giữ shadow. Billing thực và human adjudication còn thiếu, không tuyên bố đã đạt threshold.

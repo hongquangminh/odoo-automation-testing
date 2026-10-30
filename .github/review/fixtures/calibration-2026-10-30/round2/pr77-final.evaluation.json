@@ -1,0 +1,59 @@
+{
+  "case": "pr77-final",
+  "head": "eb6144deb4ca2f79fc2a9e1bef17a99e64d949c7",
+  "sample_size": 0,
+  "true_findings": 0,
+  "false_findings": 0,
+  "candidate_count": 4,
+  "uncertain_count": 4,
+  "rejected_count": 0,
+  "coverage": {
+    "discover": {
+      "changed_files": 1,
+      "read_changed_files": 1,
+      "unread_changed": [],
+      "read_calls": 8,
+      "source_chars": 38728,
+      "probes": 2
+    },
+    "verify": {
+      "changed_files": 1,
+      "read_changed_files": 1,
+      "unread_changed": [],
+      "read_calls": 6,
+      "source_chars": 10886,
+      "probes": 2
+    }
+  },
+  "agent_metrics": {
+    "discover": {
+      "engine": "opencode",
+      "input_tokens": 394408,
+      "output_tokens": 3541,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cli_cost_estimate_usd": 0,
+      "billed_cost_usd": null,
+      "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+      "wall_ms": 180708
+    },
+    "verify": {
+      "engine": "opencode",
+      "input_tokens": 178086,
+      "output_tokens": 2833,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cli_cost_estimate_usd": 0,
+      "billed_cost_usd": null,
+      "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+      "wall_ms": 108461
+    }
+  },
+  "precision": null,
+  "known_bug_recall": null,
+  "missed": [],
+  "severity_errors": 0,
+  "repeated_known_false_alarms": [],
+  "wrongly_reported_fixed": [],
+  "note": "Independent reviewer labels establish correctness; this script only computes metrics, not model confidence. Calibration cases do not establish general model quality."
+}

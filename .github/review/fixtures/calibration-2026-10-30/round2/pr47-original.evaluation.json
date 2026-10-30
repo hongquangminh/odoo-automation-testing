@@ -1,0 +1,66 @@
+{
+  "case": "pr47-original",
+  "head": "487113763f786f609a6c74682635c1cae325e245",
+  "sample_size": 0,
+  "true_findings": 0,
+  "false_findings": 0,
+  "candidate_count": 0,
+  "uncertain_count": 0,
+  "rejected_count": 0,
+  "coverage": {
+    "discover": {
+      "changed_files": 5,
+      "read_changed_files": 5,
+      "unread_changed": [],
+      "read_calls": 26,
+      "source_chars": 65154,
+      "probes": 4
+    },
+    "verify": {
+      "changed_files": 5,
+      "read_changed_files": 3,
+      "unread_changed": [
+        "web/nav.js",
+        "web/ui.css"
+      ],
+      "read_calls": 3,
+      "source_chars": 5729,
+      "probes": 0
+    }
+  },
+  "agent_metrics": {
+    "discover": {
+      "engine": "opencode",
+      "input_tokens": 1165568,
+      "output_tokens": 2435,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cli_cost_estimate_usd": 0,
+      "billed_cost_usd": null,
+      "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+      "wall_ms": 190913
+    },
+    "verify": {
+      "engine": "opencode",
+      "input_tokens": 84304,
+      "output_tokens": 408,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cli_cost_estimate_usd": 0,
+      "billed_cost_usd": null,
+      "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+      "wall_ms": 35623
+    }
+  },
+  "precision": null,
+  "known_bug_recall": 0,
+  "missed": [
+    "account-owner-delete-data-warning",
+    "settings-switch-record-dirty",
+    "account-network-lock"
+  ],
+  "severity_errors": 0,
+  "repeated_known_false_alarms": [],
+  "wrongly_reported_fixed": [],
+  "note": "Independent reviewer labels establish correctness; this script only computes metrics, not model confidence. Calibration cases do not establish general model quality."
+}
