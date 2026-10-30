@@ -30,7 +30,12 @@ export function output(name, value) {
 export function parseAgentOutput(raw, stage, key) {
   need(typeof raw === 'string' && raw.length > 1 && raw.length < 150000, 'Invalid agent JSON size');
   need(!key || !raw.includes(key), 'Agent output contains a credential; refusing artifact/publication');
-  let data; try { data = JSON.parse(raw); } catch { throw new Error('Agent output is not valid JSON'); }
+  const fenced = raw.trim().match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
+  const payload = fenced ? fenced[1] : raw;
+  let data; try { data = JSON.parse(payload); } catch {
+    const format = fenced ? 'json-fence' : /^\s*[\[{]/.test(raw) ? 'json-like' : 'text';
+    throw new Error(`Agent output is not valid JSON (stage=${stage === 'discover' ? 'discover' : 'verify'}, format=${format}, chars=${raw.length}; body omitted)`);
+  }
   need(data && typeof data === 'object', 'Invalid agent JSON');
   need(Array.isArray(data[stage === 'discover' ? 'findings' : 'decisions']), `Missing ${stage === 'discover' ? 'findings' : 'decisions'}`);
   return data;

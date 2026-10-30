@@ -339,6 +339,13 @@ test('agent output refuses empty, prose, wrong-stage schema and secret echoes', 
   assert.throws(() => parseAgentOutput('{}', 'discover', 'fake-key'), /findings/);
   assert.throws(() => parseAgentOutput(JSON.stringify({ ...discovery, summary: 'fake-key' }), 'discover', 'fake-key'), /credential/);
 });
+test('agent JSON may be wrapped in one complete JSON fence but never extracted from prose', () => {
+  for (const language of ['json', '']) assert.deepEqual(parseAgentOutput(`\n\`\`\`${language}\n${JSON.stringify(discovery)}\n\`\`\`\n`, 'discover', 'fake-key'), discovery);
+  for (const raw of [`Here is the review:\n\`\`\`json\n${JSON.stringify(discovery)}\n\`\`\``, `\`\`\`json\n${JSON.stringify(discovery)}`, `\`\`\`json\n${JSON.stringify(discovery)}\n\`\`\`\nExtra explanation`]) {
+    assert.throws(() => parseAgentOutput(raw, 'discover', 'fake-key'), /JSON/);
+  }
+  assert.throws(() => parseAgentOutput(`\`\`\`json\n${JSON.stringify({ ...discovery, summary: 'fake-key' })}\n\`\`\``, 'discover', 'fake-key'), /credential/);
+});
 test('agent configurations share source tools but use independent sessions and exclude built-in tools', () => {
   const c = agentConfiguration({ root: '/tmp/source', runtime: '/tmp/runtime', stage: 'verify', dependencies: '/tmp/deps', provider: { engine: 'opencode', model: 'custom/claude', baseUrl: 'https://provider.example/v1' } });
   assert.equal(c.opencode.permission['*'], 'deny');

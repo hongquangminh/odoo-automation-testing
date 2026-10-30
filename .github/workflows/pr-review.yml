@@ -3,7 +3,7 @@ on:
   # Temporary validation of PR #78 from this trusted branch; remove before merge.
   push:
     branches: [codex/fix-review-provider-probe]
-    paths: ['.github/review/provider.mjs', '.github/workflows/pr-review.yml']
+    paths: ['.github/review/control.mjs', '.github/review/provider.mjs', '.github/workflows/pr-review.yml']
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
