@@ -1,0 +1,9 @@
+{
+  "head": "d7a17a7c02d033d34e6b9464d4f7fe6876e12dba",
+  "reviewer": "Codex independent source review and historical Chromium/API-mock replay; not a human adjudication or model confidence score",
+  "findings": [],
+  "candidate_labels": [],
+  "known_expected": [],
+  "known_detected": [],
+  "pipeline_completed": false
+}

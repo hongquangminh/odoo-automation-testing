@@ -35,7 +35,7 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const cases=JSON.parse(fs.readFileSync('.github/review/fixtures/eval-cases.json','utf8'));
-          const retry=['pr63-fixes','pr47-original','pr77-final']; // protocol recovery only, not quality tuning
+          const retry=['pr78-control']; // remaining protocol control, same recovery implementation
           const selected=cases.filter(c=>process.env.CASE_ID==='retry-incomplete'?retry.includes(c.id):process.env.CASE_ID==='all'||c.id===process.env.CASE_ID);
           if(!selected.length) throw new Error('Unknown calibration case');
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'matrix='+JSON.stringify({include:selected.map(c=>({case_id:c.id,pr:c.pr}))})+'\n');

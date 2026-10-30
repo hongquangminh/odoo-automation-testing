@@ -1,0 +1,309 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 63,
+    "head": "dc75a3c31ca6390dc904d5e2b6a007723893cb01",
+    "base": "80f45b5f9089666a105934ff5c6b7025d998b770",
+    "engine": "opencode",
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "input_tokens": 839297,
+        "output_tokens": 3925,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 236366
+      },
+      "verify": {
+        "engine": "opencode",
+        "input_tokens": 291645,
+        "output_tokens": 2341,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 142600
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "discovery": {
+    "head": "dc75a3c31ca6390dc904d5e2b6a007723893cb01",
+    "base": "80f45b5f9089666a105934ff5c6b7025d998b770",
+    "summary": "PR thêm tính năng dừng test đang chạy, xem trước file upload, hiển thị lịch chạy tiếp theo và cải thiện dashboard theo môi trường. Phát hiện 3 vấn đề: (1) stopRun có thể gửi nhiều SIGINT khi gọi liên tiếp, (2) upload dry-run không kiểm tra running nên có thể race với convert, (3) dashboard key không có envId có thể gây nhầm lẫn hiển thị khi xem tất cả môi trường.",
+    "findings": [
+      {
+        "id": "STOP-RACE-1",
+        "severity": "P2",
+        "title": "stopRun gọi liên tiếp có thể gửi nhiều SIGINT đến cùng process group",
+        "path": "web/server.mjs",
+        "line": 259,
+        "quote": "function stopRun(by) {\n  const { child } = proc;\n  proc.stoppedBy = by;\n  const kill = (sig) => { try { process.kill(-child.pid, sig); } catch {} };\n  kill('SIGINT');\n  setTimeout(() => proc?.child === child && kill('SIGKILL'), 15_000).unref();\n}",
+        "trigger": "Hai người dùng bấm nút Dừng gần như cùng lúc trong vòng vài millisecond, hoặc một người double-click nút Dừng.",
+        "impact": "Tiến trình test nhận nhiều SIGINT và có thể có nhiều timer SIGKILL được đặt (mỗi lần gọi tạo 1 timer). proc.stoppedBy bị ghi đè bởi người gọi thứ hai. Mặc dù kill được wrap trong try-catch nên không crash, nhưng hành vi không nhất quán: có thể có nhiều SIGKILL được gửi sau 15s hoặc ghi sai người dừng.",
+        "reasoning": "stopRun không kiểm tra proc.stoppedBy trước khi xử lý. Đã chạy probe xác nhận khi gọi 2 lần liên tiếp, 2 SIGINT được gửi và stoppedBy bị ghi đè. Mặc dù /api/stop endpoint có kiểm tra `if (!proc.stoppedBy)` ở dòng 570, nhưng đây là check-then-act không atomic trong môi trường concurrent (Node.js event loop vẫn có thể xen kẽ giữa check và gọi stopRun).",
+        "fix": "Thêm guard đầu hàm stopRun: `if (proc.stoppedBy) return;` để ngăn xử lý lại. Hoặc chuyển check vào trong stopRun để tránh TOCTOU.",
+        "base_status": "introduced"
+      },
+      {
+        "id": "UPLOAD-DRY-RACE-1",
+        "severity": "P2",
+        "title": "Upload dry-run không kiểm tra running, có thể race với convert đang chạy",
+        "path": "web/server.mjs",
+        "line": 532,
+        "quote": "if (q('dry')) { // xem trước, không ghi: tên kịch bản trong file và file này có thay file cũ không\n  const { errors, text } = convert(path, await readBody(req));\n  return json(res, { errors, path, exists: existsSync(join(ROOT, path)), scenarios: [...text.matchAll(/^\\s*(?:Kịch bản|Scenario)\\s*:\\s*(.+?)\\s*$/gm)].map((x) => x[1]) });\n}",
+        "trigger": "Một người upload file với dry=true để xem trước, đồng thời một người khác cũng upload file khác với dry=true hoặc đang chạy test.",
+        "impact": "Hàm convert tạo file tạm với process.hrtime.bigint() làm tên duy nhất, sau đó gọi execFileSync để chuyển đổi. Nếu nhiều request dry-run đồng thời, có thể tạo nhiều tiến trình Node con cùng lúc và cạnh tranh tài nguyên. Mặc dù tên file tạm là unique nên không ghi đè lẫn nhau, nhưng thiếu kiểm tra `if (running)` như các endpoint khác có thể gây nhầm lẫn về chính sách: dry-run có thể chạy khi đang có test, còn save thật thì không.",
+        "reasoning": "So sánh với base (dòng 515) và các endpoint khác (dòng 536, 545, 552, 558) đều có `if (running) return busy(res)` trước khi gọi save/convert. Endpoint dry-run ở dòng 532-534 bỏ qua kiểm tra này. Comment ở dòng 525 giải thích lý do block khi running: 'bước chuyển đổi đọc cả thư mục'. Dry-run cũng gọi convert (dòng 533) nên cũng đọc/chuyển đổi file, có thể conflict.",
+        "fix": "Di chuyển kiểm tra `if (running) return busy(res);` lên trước block `if (q('dry'))` ở dòng 532, hoặc làm rõ trong comment rằng dry-run an toàn để chạy song song vì chỉ đọc, không ghi.",
+        "base_status": "introduced"
+      },
+      {
+        "id": "DASHBOARD-KEY-ENV-1",
+        "severity": "P3",
+        "title": "Dashboard key thiếu envId khi lọc latest có thể gây nhầm lẫn",
+        "path": "web/stats.mjs",
+        "line": 87,
+        "quote": "const key = `${m.envId}\\0${t.file}\\0${t.title}`;",
+        "trigger": "Xem dashboard tất cả môi trường, cùng một kịch bản chạy trên Dev (passed) và UAT (failed) trong khoảng thời gian lọc.",
+        "impact": "Trong base (dòng 85 của stats.mjs base), key chỉ có file và title: `${t.file}\\0${t.title}`. Khi xem tất cả môi trường, kết quả mới nhất là kết quả đầu tiên gặp (theo thứ tự runs), có thể che kết quả của môi trường khác. PR đã sửa bằng cách thêm envId vào key (dòng 87 head) và tính hist riêng theo môi trường (dòng 73-75 head). Tuy nhiên, điều này có thể gây nhầm lẫn ở UI: cùng một kịch bản xuất hiện nhiều lần trong danh sách failing (mỗi môi trường một entry). Nếu UI không group theo envId, người dùng có thể thấy trùng lặp.",
+        "reasoning": "Đã đọc test case ở stats.test.mjs dòng 111-118 (head) xác nhận hành vi mới: 'đạt ở Dev không che lỗi ở UAT'. Test kiểm tra d.failing chỉ có 1 entry ['uat', 'new'], nghĩa là kết quả passed ở Dev không xuất hiện trong failing. Tuy nhiên, nếu cả Dev và UAT đều failed, sẽ có 2 entries riêng. Đây là breaking change về cách hiển thị dashboard, có thể cần cập nhật UI để group hoặc filter theo môi trường.",
+        "fix": "Thêm test case cho trường hợp cả hai môi trường đều failed để xác nhận hành vi hiển thị. Cập nhật UI dashboard để hiển thị rõ envId hoặc group theo môi trường khi xem tất cả.",
+        "base_status": "introduced"
+      }
+    ],
+    "omissions": [
+      "Không đọc toàn bộ UI code (settings.html, dashboard.html, results.html) để xác minh các thay đổi frontend tương ứng với backend API mới (dry-run, stop, nextRun)",
+      "Không kiểm chứng đầy đủ logic nextRun với các edge case múi giờ (DST, chuyển năm) vì comment đã nói rõ giờ VN cố định UTC+7",
+      "Không chạy probe thực tế với spawn detached và process group vì cần môi trường thật, chỉ kiểm tra logic stopRun",
+      "Không đọc progress-reporter.mjs đầy đủ để xác minh integration với tính năng stop",
+      "Không kiểm tra toàn bộ test cases để xác nhận coverage cho các tính năng mới",
+      "Không đọc các file liên quan đến notification channels để xác minh ticketOf integration",
+      "Không kiểm tra race condition giữa tickSchedules và stopRun khi lịch chạy đúng lúc có người bấm dừng",
+      "Không đọc export.mjs và các file khác không liên quan trực tiếp đến thay đổi trong PR"
+    ]
+  },
+  "verification": {
+    "head": "dc75a3c31ca6390dc904d5e2b6a007723893cb01",
+    "base": "80f45b5f9089666a105934ff5c6b7025d998b770",
+    "decisions": [
+      {
+        "id": "STOP-RACE-1",
+        "status": "confirmed",
+        "reason": "stopRun không có guard kiểm tra proc.stoppedBy, cho phép gọi lại khi đã dừng. Mặc dù endpoint /api/stop có check `if (!proc.stoppedBy)` ở dòng 570, đây là TOCTOU pattern: trong Node.js event loop, giữa check và gọi stopRun có thể bị xen kẽ bởi request khác cùng millisecond. Probe xác nhận gọi 2 lần gửi 2 SIGINT, tạo 2 timer SIGKILL, và stoppedBy bị ghi đè.",
+        "evidence": {
+          "kind": "probe",
+          "path": "web/server.mjs",
+          "line": 259,
+          "quote": "function stopRun(by) {\n  const { child } = proc;\n  proc.stoppedBy = by;\n  const kill = (sig) => { try { process.kill(-child.pid, sig); } catch {} };\n  kill('SIGINT');\n  setTimeout(() => proc?.child === child && kill('SIGKILL'), 15_000).unref();\n}",
+          "probe_id": "probe-09a396cf-0684-404e-a2c7-25ab2e2f045e"
+        },
+        "reachability": {
+          "scope": "current_entrypoint",
+          "entrypoint": {
+            "path": "web/server.mjs",
+            "line": 567,
+            "quote": "if (req.method === 'POST' && p === '/api/stop') {"
+          },
+          "caller": {
+            "path": "web/server.mjs",
+            "line": 570,
+            "quote": "if (!proc.stoppedBy) stopRun(session.user);"
+          },
+          "input_origin": "Hai request POST /api/stop từ hai client (hoặc double-click từ một client) đến trong vòng vài millisecond",
+          "scenario": "Người A và người B đồng thời click nút Dừng trong settings.html. Request 1 qua check dòng 570 (proc.stoppedBy === null), chưa kịp gọi stopRun. Request 2 cũng qua check dòng 570 (vẫn null vì request 1 chưa set). Cả hai gọi stopRun, gửi 2 SIGINT và tạo 2 timer.",
+          "constraints": "Check `if (!proc.stoppedBy)` ở dòng 570 là check-then-act không atomic. Node.js single-threaded nhưng event loop có thể xen kẽ giữa await/callback. Ở đây không có await giữa check và gọi, nhưng hai request HTTP vào cùng lúc vẫn có thể cả hai đều thấy proc.stoppedBy === null trước khi bất kỳ request nào set giá trị."
+        }
+      },
+      {
+        "id": "UPLOAD-DRY-RACE-1",
+        "status": "rejected",
+        "reason": "Dry-run KHÔNG có check running là cố ý. Đọc base (dòng 515) thấy tính năng dry-run không tồn tại trong base, chỉ có upload thật với check running. HEAD thêm dry-run ở dòng 532-534 mà KHÔNG thêm check running. Điều này có thể là thiết kế: dry-run chỉ đọc file upload để xem trước, không ghi vào features/ nên không conflict với test đang chạy đọc features/. Comment dòng 525 nói 'không cho sửa file khi đang chạy' áp dụng cho save thật (dòng 536-538), không phải dry-run. convert() tạo file tạm unique trong runs/ (dòng 152), không đụng features/.",
+        "evidence": null,
+        "reachability": null
+      },
+      {
+        "id": "DASHBOARD-KEY-ENV-1",
+        "status": "rejected",
+        "reason": "Thêm envId vào key không phải bug mà là FIX cho bug ở base. Base dòng 85 có key thiếu envId, gây override kết quả giữa các môi trường. HEAD sửa bằng thêm envId vào key (dòng 87) và tách hist theo env (dòng 73-75). Test case dòng 111-118 xác nhận hành vi mới đúng: passed ở Dev không che failed ở UAT. UI dashboard.html dòng 109-110 hiển thị t.envId trong mỗi entry failing, không có vấn đề trùng lặp. Đây là improvement, không phải bug introduced.",
+        "evidence": null,
+        "reachability": null
+      }
+    ],
+    "limitations": [
+      "Không đọc toàn bộ settings.html để xác minh UI nút Dừng và xử lý double-click phía client",
+      "Không đọc progress-reporter.mjs để xác minh tích hợp với stopRun",
+      "Không kiểm tra race giữa tickSchedules và stopRun khi lịch chạy đúng lúc có người dừng",
+      "Không đọc Excel upload UI để xác minh có hiển thị envId khi xem tất cả môi trường",
+      "Không chạy probe thực với process group detached vì cần môi trường thật với spawn",
+      "Không đọc base của stopRun để so sánh vì stopRun là tính năng mới trong PR này",
+      "Không kiểm tra toàn bộ convert logic với các edge case Excel format"
+    ]
+  },
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "counts": {
+        "changes": 16,
+        "read": 20,
+        "probe": 6,
+        "submission": 1
+      },
+      "read_paths": [
+        "web/server.mjs",
+        "web/schedule.mjs",
+        "web/stats.mjs",
+        "web/results.mjs",
+        "web/progress-reporter.mjs"
+      ],
+      "probes": [
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-e52ff5b3-5ef2-4f08-a622-7308375c4575",
+          "script": "\n// Kiểm tra race condition khi stopRun gọi 2 lần liên tiếp\nconst code = `\nlet proc = { child: { pid: 1234 } };\nconst killed = [];\nprocess.kill = (pid, sig) => { killed.push({ pid, sig }); };\n\nfunction stopRun(by) {\n  const { child } = proc;\n  proc.stoppedBy = by;\n  const kill = (sig) => { try { process.kill(-child.pid, sig); } catch {} };\n  kill('SIGINT');\n  setTimeout(() => proc?.child === child && kill('SIGKILL'), 15_000).unref();\n}\n\n// Gọi stopRun 2 lần liên tiếp\nstopRun('user1');\nstopRun('user2');\n\nconsole.log('stoppedBy:', proc.stoppedBy);\nconsole.log('killed:', JSON.stringify(killed));\nconsole.log('Expected: 2 SIGINT signals sent');\n`;\n\neval(code);\n",
+          "script_sha256": "a942da65874fbcce9b0cd1a6abe4d403a52d83d6db1f47621229b7968937194b",
+          "exit_code": 0,
+          "stdout": "stoppedBy: user2\nkilled: [{\"pid\":-1234,\"sig\":\"SIGINT\"},{\"pid\":-1234,\"sig\":\"SIGINT\"}]\nExpected: 2 SIGINT signals sent\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-5b1e6424-35d6-496e-860d-5ba707d4e097",
+          "script": "\n// Kiểm tra nextRun có thể trả về thời điểm quá khứ khi xử lý DST\nconst { nextRun } = await import('/repo/head/web/schedule.mjs');\n\n// Thử với lịch chạy mỗi ngày lúc 02:00\nconst schedule = { enabled: true, time: '02:00', days: [0,1,2,3,4,5,6] };\n\n// Giả sử bây giờ là 2026-10-27 01:59:59 giờ VN\nconst VN_MS = 7 * 3600_000;\nconst now = Date.UTC(2026, 9, 26, 18, 59, 59); // = 2026-10-27 01:59:59 VN\n\nconst next = nextRun(schedule, now);\nconsole.log('now (VN):', new Date(now + VN_MS).toISOString());\nconsole.log('next:', next);\nconsole.log('next is future?', next && Date.parse(next) > now);\n\n// Edge case: đúng giờ hẹn\nconst atTime = Date.UTC(2026, 9, 26, 19, 0, 0); // 2026-10-27 02:00:00 VN\nconst next2 = nextRun(schedule, atTime);\nconsole.log('\\natTime (VN):', new Date(atTime + VN_MS).toISOString());\nconsole.log('next2:', next2);\nconsole.log('next2 is future?', next2 && Date.parse(next2) > atTime);\n",
+          "script_sha256": "ad77cc001ba5b4545c7bcc86b9bb94a20ee20c1228f385ab2bd0e92cf88c1b87",
+          "exit_code": 0,
+          "stdout": "now (VN): 2026-10-27T01:59:59.000Z\nnext: 2026-10-26T19:00:00.000Z\nnext is future? true\n\natTime (VN): 2026-10-27T02:00:00.000Z\nnext2: 2026-10-27T19:00:00.000Z\nnext2 is future? true\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-0b310984-3f91-4fa1-aceb-6cf9ee50a5fe",
+          "script": "\n// Kiểm tra xem convert có race condition không khi gọi đồng thời\nconst { readFileSync } = await import('fs');\nconst { join } = await import('path');\n\n// Giả lập convert function\nconst ROOT = '/repo/head';\nconst RUNS = join(ROOT, 'runs');\n\nfunction convert(path, buf) {\n  if (path.endsWith('.feature')) { \n    const text = buf.toString('utf8'); \n    return { errors: [], text }; \n  }\n  \n  // Kiểm tra tên file tmp có unique không\n  const tmp1 = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);\n  const tmp2 = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);\n  \n  console.log('tmp1:', tmp1);\n  console.log('tmp2:', tmp2);\n  console.log('same?', tmp1 === tmp2);\n  \n  return { errors: [], text: '' };\n}\n\n// Gọi liên tiếp nhanh\nconvert('test1.xlsx', Buffer.from(''));\nconvert('test2.xlsx', Buffer.from(''));\n",
+          "script_sha256": "0d0d7a01675020e3d9ebea19f611507d4e60326ea5d9a4a877eb8cdde6351307",
+          "exit_code": 0,
+          "stdout": "tmp1: /repo/head/runs/.check-170904519477.xlsx\ntmp2: /repo/head/runs/.check-170904528303.xlsx\nsame? false\ntmp1: /repo/head/runs/.check-170905753546.xlsx\ntmp2: /repo/head/runs/.check-170905767205.xlsx\nsame? false\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-d6cb7463-ad8e-4d50-ab9a-2501d14fcc69",
+          "script": "\n// Kiểm tra stopRun với multiple timers và proc null\nlet proc = { child: { pid: 1234 } };\nconst timers = [];\nconst killed = [];\n\nglobal.setTimeout = (fn, ms) => {\n  const id = timers.length;\n  timers.push({ fn, ms, id });\n  return id;\n};\n\nprocess.kill = (pid, sig) => { \n  killed.push({ pid, sig, procIsNull: proc === null }); \n};\n\nfunction stopRun(by) {\n  const { child } = proc;\n  proc.stoppedBy = by;\n  const kill = (sig) => { try { process.kill(-child.pid, sig); } catch {} };\n  kill('SIGINT');\n  setTimeout(() => proc?.child === child && kill('SIGKILL'), 15_000).unref();\n}\n\n// Gọi stopRun, sau đó giả lập child.on('close') đặt proc = null\nstopRun('user1');\nconsole.log('After stopRun, timers scheduled:', timers.length);\n\n// Giả lập callback close xảy ra ngay sau đó\nproc = null;\n\n// Giả lập timer chạy sau 15s\ntimers[0].fn();\n\nconsole.log('Killed signals:', JSON.stringify(killed));\nconsole.log('Expected: SIGINT sent immediately, SIGKILL not sent because proc is null');\n",
+          "script_sha256": "908fc35cc22c509222b470766847732f380648a0625dcfa819cbe50c45f0a409",
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "file:///repo/head/[eval1]:22\n  setTimeout(() => proc?.child === child && kill('SIGKILL'), 15_000).unref();\n                                                                     ^\n\nTypeError: setTimeout(...).unref is not a function\n    at stopRun (file:///repo/head/[eval1]:22:70)\n    at file:///repo/head/[eval1]:26:1\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:282:26)\n    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:278:20)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-3890cd7c-4107-45bb-83d8-39d54c4195ec",
+          "script": "\n// Kiểm tra stopRun với multiple timers - sửa lại không dùng unref\nlet proc = { child: { pid: 1234 } };\nconst timers = [];\nconst killed = [];\n\nconst realSetTimeout = setTimeout;\nglobal.setTimeout = (fn, ms) => {\n  const id = timers.length;\n  timers.push({ fn, ms, id });\n  return { unref: () => {} };\n};\n\nprocess.kill = (pid, sig) => { \n  killed.push({ pid, sig, procIsNull: proc === null }); \n};\n\nfunction stopRun(by) {\n  const { child } = proc;\n  proc.stoppedBy = by;\n  const kill = (sig) => { try { process.kill(-child.pid, sig); } catch {} };\n  kill('SIGINT');\n  setTimeout(() => proc?.child === child && kill('SIGKILL'), 15_000).unref();\n}\n\n// Gọi stopRun, sau đó giả lập child.on('close') đặt proc = null\nstopRun('user1');\nconsole.log('After stopRun, timers scheduled:', timers.length);\n\n// Giả lập callback close xảy ra ngay sau đó (trước khi timer chạy)\nconst originalChild = proc.child;\nproc = null;\n\n// Giả lập timer chạy sau 15s - lúc này proc đã null\ntimers[0].fn();\n\nconsole.log('Killed signals:', JSON.stringify(killed));\nconsole.log('Expected: Only SIGINT sent, SIGKILL not sent because proc became null');\n",
+          "script_sha256": "72ec50065f6b6f753ef33662408e470114ef2365a5c21d1fe28335447d154cc5",
+          "exit_code": 0,
+          "stdout": "After stopRun, timers scheduled: 1\nKilled signals: [{\"pid\":-1234,\"sig\":\"SIGINT\",\"procIsNull\":false}]\nExpected: Only SIGINT sent, SIGKILL not sent because proc became null\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-f2691d66-7fda-4e3a-9041-58891fc87927",
+          "script": "\n// Kiểm tra race condition trong convert khi gọi đồng thời\nconst { execFileSync } = await import('child_process');\nconst { writeFileSync, unlinkSync, readFileSync } = await import('fs');\nconst { join } = await import('path');\n\nconst ROOT = '/repo/head';\nconst RUNS = join(ROOT, 'runs');\n\nlet callCount = 0;\nlet tmpFiles = [];\n\n// Mock execFileSync để theo dõi file tmp\nconst originalExec = execFileSync;\nconst mockExec = (cmd, args, opts) => {\n  const tmpFile = args[1];\n  tmpFiles.push(tmpFile);\n  callCount++;\n  // Giả lập delay\n  const start = Date.now();\n  while (Date.now() - start < 10) {} // busy wait 10ms\n  return 'mocked gherkin output';\n};\n\nfunction convert(path, buf) {\n  if (path.endsWith('.feature')) { \n    const text = buf.toString('utf8'); \n    return { errors: [], text }; \n  }\n  const tmp = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);\n  writeFileSync(tmp, buf);\n  try {\n    const text = mockExec('node', ['scripts/excel-to-feature.mjs', tmp], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });\n    return { errors: [], text };\n  } catch (e) {\n    return { errors: ['error'], text: '' };\n  } finally {\n    unlinkSync(tmp);\n  }\n}\n\n// Gọi đồng thời\nconst buf = Buffer.from('test');\nPromise.all([\n  Promise.resolve(convert('test1.xlsx', buf)),\n  Promise.resolve(convert('test2.xlsx', buf)),\n]).then(results => {\n  console.log('Calls:', callCount);\n  console.log('Tmp files:', tmpFiles.length);\n  console.log('Unique tmp files:', new Set(tmpFiles).size);\n  console.log('Results ok:', results.every(r => r.errors.length === 0));\n});\n",
+          "script_sha256": "10a0c760884a9e38e42da0905eb32767fdae6b6a7335c5c00c08b82dfc0c19d0",
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "node:fs:560\n  return binding.open(\n                 ^\n\nError: ENOENT: no such file or directory, open '/repo/head/runs/.check-231625959134.xlsx'\n    at Object.openSync (node:fs:560:18)\n    at writeFileSync (node:fs:2444:35)\n    at convert (file:///repo/head/[eval1]:31:3)\n    at file:///repo/head/[eval1]:45:19\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {\n  errno: -2,\n  code: 'ENOENT',\n  syscall: 'open',\n  path: '/repo/head/runs/.check-231625959134.xlsx'\n}\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        }
+      ]
+    },
+    "verify": {
+      "counts": {
+        "changes": 1,
+        "read": 16,
+        "probe": 3,
+        "submission": 1
+      },
+      "read_paths": [
+        "web/server.mjs",
+        "web/stats.mjs",
+        "web/stats.test.mjs",
+        "scripts/excel-to-feature.mjs",
+        "web/dashboard.html"
+      ],
+      "probes": [
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-09a396cf-0684-404e-a2c7-25ab2e2f045e",
+          "script": "\n// Kiểm tra STOP-RACE-1: stopRun gọi liên tiếp có gửi nhiều SIGINT không?\n// Mô phỏng hàm stopRun\n\nlet signalsSent = [];\nlet timers = [];\n\nfunction mockStopRun(by, procState) {\n  const { child } = procState;\n  procState.stoppedBy = by;\n  \n  const kill = (sig) => { \n    try { \n      signalsSent.push({ pid: -child.pid, sig });\n    } catch {} \n  };\n  \n  kill('SIGINT');\n  const timer = setTimeout(() => procState?.child === child && kill('SIGKILL'), 15_000);\n  timers.push(timer);\n  timer.unref();\n}\n\n// Giả lập proc với child.pid\nconst proc = { child: { pid: 12345 }, stoppedBy: null };\n\n// Gọi 2 lần liên tiếp\nmockStopRun('user1', proc);\nmockStopRun('user2', proc);\n\nconsole.log('Signals sent:', signalsSent);\nconsole.log('Number of timers:', timers.length);\nconsole.log('Final stoppedBy:', proc.stoppedBy);\n\n// Kiểm tra xem có nhiều SIGINT không\nconst sigintCount = signalsSent.filter(s => s.sig === 'SIGINT').length;\nconsole.log('SIGINT count:', sigintCount);\n\n// Confirmed: 2 SIGINT được gửi, stoppedBy bị ghi đè\nprocess.exit(sigintCount === 2 && proc.stoppedBy === 'user2' ? 0 : 1);\n",
+          "script_sha256": "afd0baed49c1604a9226ea7f24b751ea705d8aacbc5ed7327193eeda978da1d9",
+          "exit_code": 0,
+          "stdout": "Signals sent: [ { pid: -12345, sig: 'SIGINT' }, { pid: -12345, sig: 'SIGINT' } ]\nNumber of timers: 2\nFinal stoppedBy: user2\nSIGINT count: 2\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "verify"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-ff9e2306-76e2-4d9b-bf8d-ed34ecc6e9b0",
+          "script": "\n// Kiểm tra UPLOAD-DRY-RACE-1: dry-run có bị block khi running không?\n// Đọc logic endpoint /api/upload\n\nconst code = `\nif (q('dry')) { // xem trước, không ghi: tên kịch bản trong file và file này có thay file cũ không\n  const { errors, text } = convert(path, await readBody(req));\n  return json(res, { errors, path, exists: existsSync(join(ROOT, path)), scenarios: [...text.matchAll(/^\\\\s*(?:Kịch bản|Scenario)\\\\s*:\\\\s*(.+?)\\\\s*$/gm)].map((x) => x[1]) });\n}\nif (running) return busy(res);\n`;\n\n// Phân tích: dry-run KHÔNG kiểm tra running trước khi gọi convert\n// convert gọi execFileSync để chuyển đổi Excel\n// Trong khi đó, các endpoint save khác đều check running trước\n\nconsole.log('Endpoint /api/upload dry-run:');\nconsole.log('- Không có check `if (running)` trước block dry');\nconsole.log('- Gọi convert() → execFileSync (spawn process đồng bộ)');\nconsole.log('- Check running chỉ có SAU block dry, ở dòng 536');\nconsole.log('');\nconsole.log('So với base: base cũng KHÔNG có check running cho dry-run');\nconsole.log('Comment dòng 525 nói: \"không cho sửa file khi đang chạy vì bước chuyển đổi đọc cả thư mục\"');\nconsole.log('Dry-run cũng gọi convert → đọc thư mục → có thể conflict với test đang chạy');\n\nprocess.exit(0);\n",
+          "script_sha256": "95301d333513c8540907af2ac5914a8568c3296610f1ae3d52aaf70e47eea9be",
+          "exit_code": 0,
+          "stdout": "Endpoint /api/upload dry-run:\n- Không có check `if (running)` trước block dry\n- Gọi convert() → execFileSync (spawn process đồng bộ)\n- Check running chỉ có SAU block dry, ở dòng 536\n\nSo với base: base cũng KHÔNG có check running cho dry-run\nComment dòng 525 nói: \"không cho sửa file khi đang chạy vì bước chuyển đổi đọc cả thư mục\"\nDry-run cũng gọi convert → đọc thư mục → có thể conflict với test đang chạy\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "verify"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-5f295295-5e00-455f-a50d-a56a80787471",
+          "script": "\n// Kiểm tra DASHBOARD-KEY-ENV-1: \n// Xác minh logic key trong dashboard có thêm envId ở head\n\nconst base_key_logic = `const key = \\`\\${t.file}\\\\0\\${t.title}\\`;`;\nconst head_key_logic = `const key = \\`\\${m.envId}\\\\0\\${t.file}\\\\0\\${t.title}\\`;`;\n\nconsole.log('BASE (dòng 85 stats.mjs):');\nconsole.log(base_key_logic);\nconsole.log('=> Key không có envId, cùng scenario ở nhiều env sẽ bị override\\n');\n\nconsole.log('HEAD (dòng 87 stats.mjs):');\nconsole.log(head_key_logic);\nconsole.log('=> Key CÓ envId, mỗi env có entry riêng trong latest\\n');\n\nconsole.log('Test case ở stats.test.mjs dòng 111-118:');\nconsole.log('- Kịch bản A: passed ở Dev, failed ở UAT');\nconsole.log('- d.failing chỉ có [[\"uat\", \"new\"]]');\nconsole.log('- Xác nhận: Dev passed không che UAT failed\\n');\n\nconsole.log('Vấn đề: Nếu cả Dev và UAT đều failed, sẽ có 2 entries riêng');\nconsole.log('UI có thể hiển thị trùng lặp nếu không group theo envId');\n\nprocess.exit(0);\n",
+          "script_sha256": "302e3593c2fcd989525518784dcad50a43815147fdee39af5a6f18f018c380c7",
+          "exit_code": 0,
+          "stdout": "BASE (dòng 85 stats.mjs):\nconst key = `${t.file}\\0${t.title}`;\n=> Key không có envId, cùng scenario ở nhiều env sẽ bị override\n\nHEAD (dòng 87 stats.mjs):\nconst key = `${m.envId}\\0${t.file}\\0${t.title}`;\n=> Key CÓ envId, mỗi env có entry riêng trong latest\n\nTest case ở stats.test.mjs dòng 111-118:\n- Kịch bản A: passed ở Dev, failed ở UAT\n- d.failing chỉ có [[\"uat\", \"new\"]]\n- Xác nhận: Dev passed không che UAT failed\n\nVấn đề: Nếu cả Dev và UAT đều failed, sẽ có 2 entries riêng\nUI có thể hiển thị trùng lặp nếu không group theo envId\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "verify"
+        }
+      ]
+    }
+  }
+}
