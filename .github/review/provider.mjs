@@ -61,6 +61,8 @@ async function handshake(config, fetchFn, anthropic) {
     if (payload === '[DONE]') { if (!anthropic) complete = true; continue; }
     let event; try { event = JSON.parse(payload); } catch { throw new CapabilityError('Provider returned an invalid stream'); }
     frames++;
+    if (!event || typeof event !== 'object') throw new CapabilityError(`${protocol} stream: invalid event; response omitted`);
+    if (event.error || event.type === 'error') throw new CapabilityError(`${protocol} stream: provider error event; response omitted`);
     if (anthropic) {
       if (event.type === 'content_block_delta') result += event.delta?.text || '';
       if (event.type === 'message_stop') complete = true;
@@ -68,6 +70,8 @@ async function handshake(config, fetchFn, anthropic) {
     } else {
       result += event.choices?.[0]?.delta?.content || '';
       if (event.choices?.[0]?.finish_reason && event.choices[0].finish_reason !== 'stop') throw new CapabilityError('Provider returned a truncated stream');
+      // Compatible SSE servers may close after the explicit stop frame without sending [DONE].
+      if (event.choices?.[0]?.finish_reason === 'stop') complete = true;
     }
   }
   if (!complete || result.trim() !== `READY:${nonce}`) throw new CapabilityError(`${protocol} stream: format=${responseFormat(raw)}, frames=${frames}, terminal=${complete}, ready_match=${result.trim() === `READY:${nonce}`}, ready_contains=${result.includes(`READY:${nonce}`)}, text_chars=${result.length}, bytes=${Buffer.byteLength(raw)}; response omitted`, true);

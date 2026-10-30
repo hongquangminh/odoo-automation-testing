@@ -1,5 +1,9 @@
 name: AI PR review
 on:
+  # Temporary validation of PR #78 from this trusted branch; remove before merge.
+  push:
+    branches: [codex/fix-review-provider-probe]
+    paths: ['.github/review/provider.mjs', '.github/workflows/pr-review.yml']
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
@@ -24,7 +28,7 @@ permissions:
   contents: read
 concurrency:
   # Metadata edits cannot cancel a paid source review, including shadow runs without a marker.
-  group: ai-review-v3-${{ github.event.pull_request.number || inputs.pr_number }}-${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'source' }}
+  group: ai-review-v3-${{ github.event.pull_request.number || inputs.pr_number || (github.event_name == 'push' && '78') }}-${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'source' }}
   cancel-in-progress: true
 
 jobs:
@@ -56,8 +60,8 @@ jobs:
         run: node .github/review/control.mjs prepare
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
-          REVIEW_MODE: ${{ inputs.review_mode || vars.REVIEW_MODE || 'shadow' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number || (github.event_name == 'push' && '78') }}
+          REVIEW_MODE: ${{ github.event_name == 'push' && 'shadow' || inputs.review_mode || vars.REVIEW_MODE || 'shadow' }}
           EVALUATION_CASE: ${{ inputs.evaluation_case || 'none' }}
           REVIEW_DATA_ROOT: ${{ runner.temp }}/review-data
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

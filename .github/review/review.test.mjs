@@ -229,6 +229,31 @@ test('a failed Messages tool challenge exposes only safe boolean diagnostics', a
     return true;
   });
 });
+test('Chat streaming may terminate with an explicit stop frame without a DONE sentinel', async () => {
+  const p = fakeProvider('chat');
+  const selected = await selectProvider(config, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (!body.stream) return p.fetchFn(url, opts);
+    const nonce = body.messages[0].content.match(/NONCE:([a-z0-9-]+)/)[1];
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'READY:' + nonce }, finish_reason: null }] })}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n`);
+  });
+  assert.equal(selected.engine, 'opencode');
+});
+test('correct Chat text alone cannot pass a cut-off or failed stream', async () => {
+  for (const ending of ['', 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n', 'data: {"error":{"message":"fake-key PRIVATE"}}\n\ndata: [DONE]\n\n']) {
+    const p = fakeProvider('chat');
+    await assert.rejects(selectProvider(config, async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (!body.stream) return p.fetchFn(url, opts);
+      const nonce = body.messages[0].content.match(/NONCE:([a-z0-9-]+)/)[1];
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'READY:' + nonce }, finish_reason: null }] })}\n\n${ending}`);
+    }), error => {
+      assert.match(error.message, /stream/);
+      assert.doesNotMatch(error.message, /fake-key|PRIVATE/);
+      return true;
+    });
+  }
+});
 test('rejects incompatible tool calls, truncated streaming output and credential-bearing URLs', async () => {
   await assert.rejects(selectProvider({ ...config, engine: 'claude' }, async () => Response.json({ content: [{ type: 'text', text: 'Hello' }] })), /tool/);
   const p = fakeProvider('anthropic');
