@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync } fro
 import { resolve, sep, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { saveSubmission } from './submission.mjs';
 
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 export function validPath(path) {
@@ -61,6 +62,11 @@ export class SourceTools {
     return lines;
   }
   async call(name, args = {}) {
+    if (name === 'submit_review') {
+      need(this.events.filter(e => e.type === 'submission').length < 3, 'Submission budget exhausted');
+      const result = saveSubmission(this.root, this.stage, args, process.env.REVIEW_API_KEY);
+      this.record({ type: 'submission' }); return result;
+    }
     need(this.events.filter(e => e.type === 'read').length < 200, 'Source-read budget exhausted (200 reads per stage)');
     if (name === 'changes') {
       const offset = args.offset ?? 0; need(Number.isInteger(offset) && offset >= 0, 'Invalid offset');

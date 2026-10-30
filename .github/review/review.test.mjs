@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { selectProvider } from './provider.mjs';
 import { buildReview, formatComment, mayPublish } from './contracts.mjs';
 import { SourceTools, probeCommand } from './source.mjs';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, statSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, statSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseAgentOutput, publishReview, agentConfiguration, usageMetrics, parseOpenCodeOutput, snapshots, prepare } from './control.mjs';
 import { evaluateReport } from './eval.mjs';
+import { saveSubmission, loadSubmission, submissionTool, submissionPath } from './submission.mjs';
 
 const SHA = 'a'.repeat(40), BASE = 'b'.repeat(40);
 const meta = { head: SHA, base: BASE, number: 12, repository: 'owner/repo', engine: 'claude', model: 'test-model' };
@@ -345,6 +346,56 @@ test('agent JSON may be wrapped in one complete JSON fence but never extracted f
     assert.throws(() => parseAgentOutput(raw, 'discover', 'fake-key'), /JSON/);
   }
   assert.throws(() => parseAgentOutput(`\`\`\`json\n${JSON.stringify({ ...discovery, summary: 'fake-key' })}\n\`\`\``, 'discover', 'fake-key'), /credential/);
+});
+test('structured submission validates stage, schema, SHAs and credentials before writing a fixed receipt', () => {
+  const f = fixture();
+  try {
+    assert.deepEqual(submissionTool('discover').inputSchema.required, ['head', 'base', 'summary', 'findings', 'omissions']);
+    assert.ok(submissionTool('verify').inputSchema.required.includes('decisions'));
+    for (const [stage, data, key] of [
+      ['discover', { ...discovery, head: BASE }, undefined],
+      ['discover', verification, undefined],
+      ['verify', discovery, undefined],
+      ['discover', { ...discovery, unexpected: true }, undefined],
+      ['discover', { ...discovery, findings: [{ ...finding, line: 0 }] }, undefined],
+      ['discover', { ...discovery, findings: [{ ...finding, severity: 'P0' }] }, undefined],
+      ['discover', { ...discovery, summary: 'fake-key' }, 'fake-key'],
+    ]) assert.throws(() => saveSubmission(f.root, stage, data, key), /submission|credential/i);
+    assert.throws(() => loadSubmission(f.root, 'discover'), /submission/i);
+    saveSubmission(f.root, 'discover', discovery);
+    assert.deepEqual(loadSubmission(f.root, 'discover'), discovery);
+    assert.throws(() => loadSubmission(f.root, 'verify'), /submission/i);
+    saveSubmission(f.root, 'verify', verification);
+    assert.deepEqual(loadSubmission(f.root, 'verify'), verification);
+    assert.throws(() => submissionTool('../head/a'), /stage/i);
+  } finally { f.cleanup(); }
+});
+test('a structured submission survives a prose final answer but never a truncated CLI', () => {
+  const raw = reason => [{ type: 'text', part: { text: 'Review complete; structured data was submitted.' } }, { type: 'step_finish', part: { reason } }].map(x => JSON.stringify(x)).join('\n');
+  assert.deepEqual(parseOpenCodeOutput(raw('stop'), 'discover', 'fake-key', discovery).data, discovery);
+  assert.throws(() => parseOpenCodeOutput(raw('length'), 'discover', 'fake-key', discovery), /complete|finish/);
+});
+test('OpenCode cannot reuse a receipt from an earlier invocation', () => {
+  const f = fixture();
+  try {
+    const runtimeBase = join(f.root, 'runtime'), runtime = join(runtimeBase, 'review-discover');
+    mkdirSync(runtime, { recursive: true });
+    writeFileSync(join(f.root, 'provider.json'), JSON.stringify({ engine: 'opencode', model: 'test', baseUrl: 'https://unused.example/v1' }));
+    writeFileSync(join(runtime, 'prompt.txt'), 'Submit a structured review');
+    writeFileSync(join(runtime, 'started.txt'), String(Date.now()));
+    const executable = join(f.root, 'cli');
+    writeFileSync(executable, `#!${process.execPath}\nconsole.log(JSON.stringify({type:'step_finish',part:{reason:'stop'}}));\n`, { mode: 0o755 });
+    saveSubmission(f.root, 'discover', discovery);
+    assert.throws(() => execFileSync(process.execPath, [join(process.cwd(), '.github/review/control.mjs'), 'opencode', 'discover'], {
+      env: { ...process.env, REVIEW_DATA_ROOT: f.root, RUNNER_TEMP: runtimeBase, OPENCODE_EXECUTABLE: executable, REVIEW_API_KEY: 'fake-test-only' }, stdio: ['ignore', 'pipe', 'pipe'],
+    }), error => {
+      assert.equal(error.status, 1);
+      assert.match(error.stderr.toString(), /Missing structured submission/);
+      return true;
+    });
+    assert.equal(existsSync(submissionPath(f.root, 'discover')), false);
+    assert.equal(existsSync(join(f.root, 'candidates.json')), false);
+  } finally { f.cleanup(); }
 });
 test('agent configurations share source tools but use independent sessions and exclude built-in tools', () => {
   const c = agentConfiguration({ root: '/tmp/source', runtime: '/tmp/runtime', stage: 'verify', dependencies: '/tmp/deps', provider: { engine: 'opencode', model: 'custom/claude', baseUrl: 'https://provider.example/v1' } });
