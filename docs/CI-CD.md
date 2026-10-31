@@ -5,7 +5,7 @@ Workflow `.github/workflows/deploy.yml`:
 | Khi nào | Làm gì |
 |---------|--------|
 | Mở / cập nhật PR | `typecheck` + sinh kịch bản (`excel-to-feature` + `bddgen`, bắt feature/step lệch nhau) + `test:web`. Không deploy. |
-| Merge vào `main` (hoặc bấm **Run workflow**) | Test → build Docker image, đẩy lên `ghcr.io/minhhq-a1/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml`, `docker compose pull` + `up -d` → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
+| Merge vào `main` (hoặc bấm **Run workflow**) | Test → build Docker image, đẩy lên `ghcr.io/minhhq-a1/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml` (dòng `image:` ghim theo mã commit thay cho `latest`), `docker compose pull` + `up -d`, xoá image qc-web cũ → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
 
 VPS **không build**, chỉ kéo image. File `.env` và 3 volume dữ liệu (`testcases`, `features`, `runs` gồm cả `projects.json`) trên VPS **không bị đụng tới**.
 
@@ -58,6 +58,7 @@ Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lầ
 ## Khi có sự cố
 
 - **Job deploy đỏ ở bước "Kiểm tra trang web"**: log container in ngay trong job. Sửa rồi merge tiếp, hoặc quay về bản cũ (bên dưới).
-- **Quay về bản cũ** trên VPS: `cd ~/qc-web && sed -i 's/:latest/:<mã-commit>/' docker-compose.yml && docker compose up -d` (lần deploy sau sẽ chép đè lại `latest`). Hoặc revert commit trên GitHub là tự deploy lại bản trước.
+- **Quay về bản cũ**: vào **Actions → CI/CD**, mở lần chạy của commit muốn quay về, bấm **Re-run jobs → deploy** (chỉ chạy lại job deploy, không build lại). VPS kéo đúng image của commit đó từ GHCR. GitHub chỉ cho re-run trong 30 ngày, và chỉ các lần chạy từ khi deploy ghim theo mã commit; bản cũ hơn thì revert commit trên GitHub là tự deploy lại bản trước.
+- **Đang chạy bản nào trên VPS**: `grep image: ~/qc-web/docker-compose.yml` cho ra mã commit. Chạy tay `docker compose up -d` trên VPS vẫn giữ đúng bản đó.
 - **Lỗi `Host key verification failed`**: VPS đổi host key (cài lại OS, đổi máy) hoặc `VPS_KNOWN_HOSTS` sai tên host/port. Lấy lại bằng `ssh-keyscan` ở bước 1. Nếu không tự đổi gì trên VPS thì **đừng cập nhật vội**: có thể có máy khác đang mạo danh.
 - **Không SSH được từ GitHub** (port 22 bị firewall chặn): mở port SSH cho Internet và chỉ cho đăng nhập bằng key, hoặc báo em chuyển sang SSH qua Cloudflare Tunnel (cần thêm Service Token của Cloudflare Access).
