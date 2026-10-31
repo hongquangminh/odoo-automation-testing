@@ -1,0 +1,70 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 75,
+    "head": "568721b0130bef05a11e25070167521cecd33349",
+    "base": "0663e2da370794d17e804614744fd9be37f6a07c",
+    "engine": "opencode",
+    "model": "kr/glm-5",
+    "comparison": {
+      "arm": "challenger",
+      "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066",
+      "run_id": "41168216887",
+      "case_id": "pr75-paired",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "input_tokens": 16776,
+        "output_tokens": 28,
+        "reasoning_tokens": 0,
+        "output_with_reasoning_tokens": 28,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 10032,
+        "budget": {
+          "input_limit": 250000,
+          "output_limit": 20000,
+          "observed_input_with_cache": 16776,
+          "observed_output": 28,
+          "stopped": null,
+          "scope": "completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap"
+        }
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "counts": {
+        "changes": 1
+      },
+      "read_paths": [],
+      "probes": []
+    },
+    "verify": {
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

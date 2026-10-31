@@ -35,7 +35,35 @@ Both model arms must use the same controller SHA, snapshot SHAs, engine and limi
 
 ## Result
 
-The fixed [paired sweep](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41168216887) uses controller `5782c68f85470961e7d9514e2894fcc5bf77a066`. Results and all failures are recorded after inspection. No model switch or auto-comment decision is made from a catalogue entry or a pipeline passing tests. Keep shadow.
+The fixed [paired sweep](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41168216887) used controller `5782c68f85470961e7d9514e2894fcc5bf77a066`, 04:21:12–04:30:58 UTC (9m46s including setup/queue), eight jobs, one attempt each. No paid retries or budget expansion. [Artifact-only collection 41168989549](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41168989549) recovered typed submissions without another model call. Original job audits and the enriched collection are both retained.
+
+| Metric | Sonnet alias | GLM alias |
+|---|---:|---:|
+| Reports completed | 0/4 | 2/4 |
+| Stopped at input usage limit | 4 | 1 |
+| Missing structured submission | 0 | 1 |
+| Accepted known positives, end-to-end | 0/5 | 0/5 |
+| Accepted findings | 0 | 0 |
+| Precision of accepted findings | Undefined | Undefined |
+| Submitted candidates | 0 | 2, both unsupported |
+| CLI reported input tokens | 1,063,125 | 834,059 |
+| CLI visible output tokens | 9,431 | 7,269 |
+| CLI reasoning tokens | 0 reported | 0 reported |
+| Sum of agent wall time | 377,160 ms | 401,075 ms |
+| Actual billed cost | Unknown | Unknown |
+
+Case outcomes:
+
+- #49: both discovery sessions stopped at input limit (Sonnet 256,431; GLM 265,214). GLM had already submitted one candidate but did not complete CLI acknowledgement; no verifier ran. Candidate assumes `errors` is missing, while the current server supplies an array, and its own reasoning admits that guarantee. Source check does not support current reachability or the claimed draft loss. It is labeled separately as an unsupported submitted candidate, never a completed review.
+- #51: Sonnet stopped at 283,435 input tokens. GLM completed both stages (197,233 + 63,298 input), proposed an impossible initial `lastRuns`/retry-button race, which verifier correctly rejected. Independently checked source assigns lastRuns before synchronously rendering the buttons. The real overlapping compare-response race was missed.
+- #54: Sonnet stopped at 264,664 input tokens. GLM completed (232,396 + 59,142 input) with no candidate, missing both independent Chromium positives. Reading all two changed files in snippets did not guarantee finding the bugs.
+- #75: Sonnet stopped at 258,595 input tokens. GLM ended after 16,776 input / 28 output without calling `submit_review`, so the controller rejected the stage. A negative control that never completes cannot be scored as a clean review.
+
+End-to-end recall includes pipeline failures as missed, to measure the system the user would receive. **It is not a controlled intrinsic model-recall estimate when Sonnet has zero completed reports.** GLM's higher completion count under this work budget does not establish better bug-finding quality; its two completed positive cases detected 0/3 known bugs. There is no accepted finding, so precision cannot be called 100%. All labels are independent provisional Codex labels, not human adjudication.
+
+Totals across both arms: 1,897,184 CLI input, 16,700 visible output, 0 reported reasoning/cache, 778,235 ms agent wall time. All CLI price estimates are zero; actual price remains unknown, not free. No backend identity or invoice was verified. The prior 48-turn/16k-output sweep is not pooled with this experiment.
+
+**Decision: keep the production model/configuration and shadow unchanged. Do not enable auto-comment or a required merge check.** The next engineering experiment should reduce repeated context and bound source/probe work while scheduling changed runtime files and current callers; it must be evaluated separately, with fresh cases and billing. Increasing this sweep's cap after observing failures would weaken the comparison, so it was not done. The results do not justify blaming the model alone or adopting GLM based on completion counts.
 
 ## Reproduction and operation
 
@@ -55,3 +83,9 @@ The offline `paired-results.mjs` evaluator rejects mixed controller/snapshot/bud
 Before aggregate publication the input bundle is checked against the exact four-case experiment manifest. Both arms of a case cannot silently disappear from the recall denominator. Token totals include available cache/reasoning counters and list observed stages; they can still omit failed upstream attempts and are not invoice totals.
 
 Audit detail discovered during the sweep: a typed `submit_review` receipt can exist when the CLI is subsequently stopped before its final acknowledgement. The report remains incomplete. The read-only auditor now exports validated receipts separately as `partial_submissions`; these candidates require labels but never count as accepted findings or successful stages. Original per-job audit logs are preserved; a later artifact-only collection adds these receipts without re-running any model.
+
+## Verification and handoff
+
+67 unit tests passed, fake Messages/Chat CLI smoke and truncated-stream rejection passed, and all six review workflows passed actionlint. Independent Chromium replay passed three scenarios; #75's local-only endpoint test passed 1/1. These are source/mock/local API checks, not real Odoo or AI calls from probes. Model review calls occurred only in the authorized Actions sweep. CI status is checked separately; a green pipeline does not establish review accuracy.
+
+All temporary push triggers and hardcoded run IDs have been removed. Catalogue/comparison/audit are manual-only, existing production review remains on its prior settings, and no approve/merge was performed. Raw audits, validated partial submissions, labels, gold evidence, fixed SHAs and machine-computed paired summary live under `.github/review/fixtures/comparison-2026-10-31/` and are excluded from agent inputs.

@@ -1,0 +1,130 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 49,
+    "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+    "base": "1ef505e566cb6bd9df2d7b85a104041be8c39ec5",
+    "engine": "opencode",
+    "model": "kr/claude-sonnet-4.5",
+    "comparison": {
+      "arm": "baseline",
+      "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066",
+      "run_id": "41168216887",
+      "case_id": "pr49-original",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "input_tokens": 256431,
+        "output_tokens": 2172,
+        "reasoning_tokens": 0,
+        "output_with_reasoning_tokens": 2172,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 90794,
+        "budget": {
+          "input_limit": 250000,
+          "output_limit": 20000,
+          "observed_input_with_cache": 256431,
+          "observed_output": 2172,
+          "stopped": "input_limit",
+          "scope": "completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap"
+        }
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "counts": {
+        "changes": 1,
+        "read": 11,
+        "probe": 4
+      },
+      "read_paths": [
+        "web/server.mjs",
+        "web/generate.html",
+        "web/ai-generate.mjs",
+        "web/e2e.test.mjs"
+      ],
+      "probes": [
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-1385d4de-ef11-48ea-af9c-1c8b6cb865d2",
+          "script": "\n// Kiểm tra hành vi ask() khi dialog đóng không qua nút Yes\nconst jsdom = require('jsdom');\nconst { JSDOM } = jsdom;\n\nconst html = `\n<dialog id=\"dlg\"><form method=\"dialog\">\n  <h2 id=\"dlgTitle\"></h2><p id=\"dlgText\"></p>\n  <div class=\"acts\"><button type=\"button\" id=\"dlgNo\" class=\"alt\">Thôi</button><button type=\"submit\" id=\"dlgYes\" value=\"yes\"></button></div>\n</form></dialog>\n`;\n\nconst dom = new JSDOM(html);\nglobal.document = dom.window.document;\n\nconst $ = (s) => document.querySelector(s);\n\nfunction ask({ title, text, ok }) {\n  $('#dlgTitle').textContent = title; \n  $('#dlgText').textContent = text; \n  $('#dlgYes').textContent = ok;\n  const d = $('#dlg'); \n  d.returnValue = ''; \n  d.showModal(); \n  $('#dlgNo').focus();\n  return new Promise((done) => { \n    d.onclose = () => done(d.returnValue === 'yes'); \n    $('#dlgNo').onclick = () => d.close('no'); \n  });\n}\n\n// Test 1: Đóng bằng nút No → returnValue = 'no'\n(async () => {\n  const p = ask({ title: 'Test', text: 'Test', ok: 'OK' });\n  $('#dlgNo').click();\n  const result = await p;\n  console.log('Test 1 - Click No button:', result); // Mong đợi: false\n})();\n\n// Test 2: Đóng bằng ESC hoặc click backdrop → returnValue = ''\nsetTimeout(async () => {\n  const p = ask({ title: 'Test', text: 'Test', ok: 'OK' });\n  const d = $('#dlg');\n  // Giả lập ESC/backdrop: returnValue vẫn là ''\n  d.returnValue = '';\n  d.dispatchEvent(new dom.window.Event('close'));\n  const result = await p;\n  console.log('Test 2 - ESC/backdrop (returnValue empty):', result); // Bug: trả về true thay vì false\n}, 100);\n",
+          "script_sha256": "4358009c1edc2da23d5cd835c4cc264ae5ef9a7a3ac5f4ffc6ceaddbab4bc7d0",
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "file:///repo/head/[eval1]:3\nconst jsdom = require('jsdom');\n              ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\n    at file:///repo/head/[eval1]:3:15\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:282:26)\n    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:278:20)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-709b5990-835d-45e9-a91f-bb06257f4578",
+          "script": "\n// Kiểm tra hành vi ask() khi dialog đóng không qua nút Yes\nimport jsdom from 'jsdom';\nconst { JSDOM } = jsdom;\n\nconst html = `\n<dialog id=\"dlg\"><form method=\"dialog\">\n  <h2 id=\"dlgTitle\"></h2><p id=\"dlgText\"></p>\n  <div class=\"acts\"><button type=\"button\" id=\"dlgNo\" class=\"alt\">Thôi</button><button type=\"submit\" id=\"dlgYes\" value=\"yes\"></button></div>\n</form></dialog>\n`;\n\nconst dom = new JSDOM(html, { runScripts: \"outside-only\" });\nglobal.document = dom.window.document;\n\nconst $ = (s) => document.querySelector(s);\n\nfunction ask({ title, text, ok }) {\n  $('#dlgTitle').textContent = title; \n  $('#dlgText').textContent = text; \n  $('#dlgYes').textContent = ok;\n  const d = $('#dlg'); \n  d.returnValue = ''; \n  d.showModal(); \n  $('#dlgNo').focus();\n  return new Promise((done) => { \n    d.onclose = () => done(d.returnValue === 'yes'); \n    $('#dlgNo').onclick = () => d.close('no'); \n  });\n}\n\n// Test 1: Đóng bằng nút No → returnValue = 'no'\n(async () => {\n  const p = ask({ title: 'Test', text: 'Test', ok: 'OK' });\n  $('#dlgNo').click();\n  const result = await p;\n  console.log('Test 1 - Click No button, returnValue=\"no\":', result); // Mong đợi: false\n})();\n\n// Test 2: Đóng bằng ESC hoặc click backdrop → returnValue = ''\nsetTimeout(async () => {\n  const p = ask({ title: 'Test', text: 'Test', ok: 'OK' });\n  const d = $('#dlg');\n  // Giả lập ESC/backdrop: returnValue vẫn là ''\n  d.returnValue = '';\n  d.dispatchEvent(new dom.window.Event('close'));\n  const result = await p;\n  console.log('Test 2 - ESC/backdrop, returnValue=\"\":', result); // Bug: trả về true nếu '' === 'yes'\n  console.log('  → \"\" === \"yes\":', '' === 'yes'); // false\n  console.log('  → Kết quả đúng:', result === false);\n}, 100);\n",
+          "script_sha256": "e785ab5ba26455a7cefe57933ca5a52c21e4c62adfc619c18f32501d057f219e",
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "node:internal/modules/package_json_reader:314\n  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);\n        ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'jsdom' imported from /repo/head/[eval1]\n    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)\n    at packageResolve (node:internal/modules/esm/resolve:772:81)\n    at moduleResolve (node:internal/modules/esm/resolve:859:18)\n    at defaultResolve (node:internal/modules/esm/resolve:989:11)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)\n    at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)\n    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)\n    at ModuleJob._link (node:internal/modules/esm/module_job:182:49)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {\n  code: 'ERR_MODULE_NOT_FOUND'\n}\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-f5a6879d-85ee-4a61-a2c7-a0f13f514631",
+          "script": "\n// Kiểm tra logic ask() trực tiếp - không cần browser/jsdom\n// Kiểm tra điều kiện: d.returnValue === 'yes'\n\n// Case 1: returnValue = 'yes' → true\nconsole.log('Case 1: returnValue=\"yes\" →', 'yes' === 'yes'); // true\n\n// Case 2: returnValue = 'no' → false\nconsole.log('Case 2: returnValue=\"no\" →', 'no' === 'yes'); // false\n\n// Case 3: returnValue = '' (ESC/backdrop) → false\nconsole.log('Case 3: returnValue=\"\" →', '' === 'yes'); // false\n\n// Đọc code thực tế\nconst askCode = `\nfunction ask({ title, text, ok }) {\n  $('#dlgTitle').textContent = title; $('#dlgText').textContent = text; $('#dlgYes').textContent = ok;\n  const d = $('#dlg'); d.returnValue = ''; d.showModal(); $('#dlgNo').focus();\n  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); $('#dlgNo').onclick = () => d.close('no'); });\n}\n`;\n\nconsole.log('\\nPhân tích ask():');\nconsole.log('- Khi đóng bằng nút No: click handler gọi d.close(\"no\") → returnValue=\"no\" → done(false)');\nconsole.log('- Khi đóng bằng ESC/backdrop: returnValue=\"\" → done(false)');\nconsole.log('- Khi submit form: nút Yes có value=\"yes\" → returnValue=\"yes\" → done(true)');\nconsole.log('\\n✓ Logic đúng, không có bug ở ask()');\n",
+          "script_sha256": "351574f090b74ebe81905408259c0223db794066e13901e8001c328890697c6b",
+          "exit_code": 0,
+          "stdout": "Case 1: returnValue=\"yes\" → true\nCase 2: returnValue=\"no\" → false\nCase 3: returnValue=\"\" → false\n\nPhân tích ask():\n- Khi đóng bằng nút No: click handler gọi d.close(\"no\") → returnValue=\"no\" → done(false)\n- Khi đóng bằng ESC/backdrop: returnValue=\"\" → done(false)\n- Khi submit form: nút Yes có value=\"yes\" → returnValue=\"yes\" → done(true)\n\n✓ Logic đúng, không có bug ở ask()\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-d7d79a71-41a9-4143-abcc-710783482c24",
+          "script": "\n// Kiểm tra flow của việc click nút Save khi chưa tích đủ checkbox\n// Đọc code để phân tích\n\nconst updateSaveCode = `\nfunction updateSave() {\n  const left = document.querySelectorAll('[data-seen]:not(:checked)').length;\n  $('#save').disabled = $('#edit').disabled = left > 0;\n  $('#todo').hidden = left === 0;\n  $('#todo').textContent = \\`Còn \\${left} mục chưa xem, tích từng mục sau khi bạn đã đọc để mở nút Lưu.\\`;\n}\n`;\n\nconst saveCode = `\nasync function save() {\n  let n = $('#name').value.trim().replace(/^features\\\\//, '');\n  if (!n) { msg('Nhập tên file trước khi lưu'); return null; }\n  if (!n.endsWith('.feature')) n += '.feature';\n  const path = \\`features/\\${project}/\\${n}\\`;\n  let r;\n  try {\n    if ((await fetch('api/file?path=' + encodeURIComponent(path))).ok && !await ask({ title: \\`Ghi đè \\${n}?\\`, text: 'Dự án đã có file này. Ghi đè sẽ thay nội dung cũ bằng bản nháp hiện tại.', ok: 'Ghi đè' })) return null;\n    r = await (await fetch('api/save?path=' + encodeURIComponent(path), { method: 'POST', body: $('#text').value })).json();\n  } catch (e) { msg('Chưa lưu được, không kết nối được máy chủ. Bản nháp vẫn còn ở đây, thử lại.\\\\n' + e.message); return null; }\n  if (r.errors.length) { msg('Chưa lưu được:\\\\n' + r.errors.join('\\\\n')); return null; }\n  setState(true);\n  msg('Đã lưu ' + r.path + (r.warnings.length ? '\\\\nNhãn không thấy trên Odoo:\\\\n⚠ ' + r.warnings.join('\\\\n⚠ ') : ''), r.warnings.length ? 'warn' : 'info');\n  return r.path;\n}\n`;\n\nconsole.log('Phân tích flow:');\nconsole.log('1. Sau khi sinh AI xong, gọi setState(false) và updateSave()');\nconsole.log('2. updateSave() sẽ disable nút Save/Edit nếu còn checkbox chưa tích (left > 0)');\nconsole.log('3. Nút bị disabled → không click được → không thể gọi save()');\nconsole.log('4. User phải tích đủ checkbox → change event → updateSave() → enable nút');\nconsole.log('5. Sau đó mới click Save được');\nconsole.log('\\n✓ Logic đúng, nút disabled ngăn được click');\n\n// Kiểm tra beforeunload\nconsole.log('\\nKiểm tra beforeunload:');\nconsole.log('- addEventListener(\"beforeunload\", (e) => { if (!saved) e.preventDefault(); });');\nconsole.log('- Ban đầu saved=true, sau sinh AI setState(false) → saved=false');\nconsole.log('- Nếu user rời trang khi chưa lưu → trình duyệt hỏi xác nhận');\nconsole.log('✓ Bảo vệ khỏi mất bản nháp');\n",
+          "script_sha256": "bb7fb3421240a2a2d1ed06ed9b2e6255028946c117980703d884ce29fc634c24",
+          "exit_code": 0,
+          "stdout": "Phân tích flow:\n1. Sau khi sinh AI xong, gọi setState(false) và updateSave()\n2. updateSave() sẽ disable nút Save/Edit nếu còn checkbox chưa tích (left > 0)\n3. Nút bị disabled → không click được → không thể gọi save()\n4. User phải tích đủ checkbox → change event → updateSave() → enable nút\n5. Sau đó mới click Save được\n\n✓ Logic đúng, nút disabled ngăn được click\n\nKiểm tra beforeunload:\n- addEventListener(\"beforeunload\", (e) => { if (!saved) e.preventDefault(); });\n- Ban đầu saved=true, sau sinh AI setState(false) → saved=false\n- Nếu user rời trang khi chưa lưu → trình duyệt hỏi xác nhận\n✓ Bảo vệ khỏi mất bản nháp\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        }
+      ]
+    },
+    "verify": {
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

@@ -44,6 +44,34 @@
     }
   },
   "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "partial_submissions": {
+    "discover": {
+      "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+      "base": "1ef505e566cb6bd9df2d7b85a104041be8c39ec5",
+      "summary": "PR thêm tính năng xác nhận trước khi lưu file sinh bởi AI: checkbox \"đã xem\" cho notes/warnings, dialog in-page thay confirm(), state tracking bản nháp, beforeunload warning. Phát hiện 1 bug hiện có (P3): code client dùng `r.errors.length` nhưng server đảm bảo luôn trả về array, không gây crash thực tế. Không có bug mới được giới thiệu trong PR.",
+      "findings": [
+        {
+          "id": "F1",
+          "severity": "P3",
+          "title": "Code client truy cập r.errors.length không kiểm tra null/undefined",
+          "path": "web/generate.html",
+          "line": 138,
+          "quote": "if (r.errors.length) { msg('Chưa lưu được:\\n' + r.errors.join('\\n')); return null; }",
+          "trigger": "API /api/save trả về response không có field errors (null/undefined)",
+          "impact": "Nếu server trả về response thiếu field errors, code sẽ throw TypeError tại r.errors.length, làm hàm save() fail và user mất bản nháp đang soạn.",
+          "reasoning": "Probe test xác nhận: khi r.errors = undefined, truy cập r.errors.length throw 'Cannot read properties of undefined'. Tuy nhiên, server.mjs line 164-170 luôn return { errors, warnings } với errors là array (ít nhất rỗng). Bug này đã tồn tại ở base version (line 98) và editor.html (line 162). Code an toàn nếu dùng `if (r.errors?.length)`.",
+          "fix": "Đổi thành: if (r.errors?.length) { msg('Chưa lưu được:\\n' + r.errors.join('\\n')); return null; }",
+          "base_status": "existing"
+        }
+      ],
+      "omissions": [
+        "Không kiểm tra dialog ask() có focus đúng element dlgNo không (cần browser environment để test thực tế).",
+        "Không verify beforeunload event handler hoạt động đúng với user interaction thật.",
+        "Không test accessibility của checkbox checklist và dialog.",
+        "Không kiểm tra đầy đủ các edge case của checklist() với input đặc biệt (empty array, items với HTML phức tạp)."
+      ]
+    }
+  },
   "discovery": null,
   "verification": null,
   "findings": null,

@@ -1,0 +1,154 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 54,
+    "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+    "base": "af5102d5aad3758b0114b0ca632ba1ac57e71d45",
+    "engine": "opencode",
+    "model": "kr/claude-sonnet-4.5",
+    "comparison": {
+      "arm": "baseline",
+      "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066",
+      "run_id": "41168216887",
+      "case_id": "pr54-paired",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "input_tokens": 264664,
+        "output_tokens": 2699,
+        "reasoning_tokens": 0,
+        "output_with_reasoning_tokens": 2699,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 108476,
+        "budget": {
+          "input_limit": 250000,
+          "output_limit": 20000,
+          "observed_input_with_cache": 264664,
+          "observed_output": 2699,
+          "stopped": "input_limit",
+          "scope": "completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap"
+        }
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "counts": {
+        "changes": 1,
+        "read": 4,
+        "probe": 6
+      },
+      "read_paths": [
+        "web/index.html",
+        "web/e2e.test.mjs"
+      ],
+      "probes": [
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-6d17d862-b3c0-4968-9d57-c703da7274a8",
+          "script": "\n// Mô phỏng logic lưu bộ lọc trong nhiều tab\nconst readFilters = (storage) => {\n  try {\n    const l = JSON.parse(storage);\n    return Array.isArray(l) ? l.filter((f) => f && typeof f.name === 'string') : [];\n  } catch {\n    return [];\n  }\n};\n\nconst writeFilters = (storage, l) => {\n  return JSON.stringify(l);\n};\n\n// Tình huống: Tab A đọc → Tab B đọc → Tab B ghi → Tab A ghi\n// Tab A sẽ ghi đè kết quả của Tab B\n\n// Ban đầu: 1 bộ lọc\nlet storage = JSON.stringify([{ name: 'Filter 1', q: 'test', app: '', fres: '' }]);\n\n// Tab A: đọc (thấy 1 filter)\nconst tabA_read = readFilters(storage);\nconsole.log('Tab A read:', tabA_read);\n\n// Tab B: đọc (thấy 1 filter)\nconst tabB_read = readFilters(storage);\nconsole.log('Tab B read:', tabB_read);\n\n// Tab B: thêm filter mới và ghi\nconst tabB_new = [...tabB_read, { name: 'From Tab B', q: 'mua', app: '', fres: '' }];\nstorage = writeFilters(storage, tabB_new);\nconsole.log('Tab B writes:', tabB_new);\n\n// Tab A: thêm filter mới dựa trên bản đọc cũ và ghi (GHI ĐÈ!)\nconst tabA_new = [...tabA_read, { name: 'From Tab A', q: 'kho', app: '', fres: '' }];\nstorage = writeFilters(storage, tabA_new);\nconsole.log('Tab A writes:', tabA_new);\n\n// Kết quả cuối: mất filter của Tab B\nconst final = readFilters(storage);\nconsole.log('Final storage:', final);\nconsole.log('Lost filter?', !final.find(f => f.name === 'From Tab B'));\n",
+          "script_sha256": "ff62d965844ae684a50d65aca30c59465948aa192e034a709592161ff5c52f4f",
+          "exit_code": 0,
+          "stdout": "Tab A read: [ { name: 'Filter 1', q: 'test', app: '', fres: '' } ]\nTab B read: [ { name: 'Filter 1', q: 'test', app: '', fres: '' } ]\nTab B writes: [\n  { name: 'Filter 1', q: 'test', app: '', fres: '' },\n  { name: 'From Tab B', q: 'mua', app: '', fres: '' }\n]\nTab A writes: [\n  { name: 'Filter 1', q: 'test', app: '', fres: '' },\n  { name: 'From Tab A', q: 'kho', app: '', fres: '' }\n]\nFinal storage: [\n  { name: 'Filter 1', q: 'test', app: '', fres: '' },\n  { name: 'From Tab A', q: 'kho', app: '', fres: '' }\n]\nLost filter? true\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-d79d746d-4980-4b28-ab3a-c8cdf571858e",
+          "script": "\n// Kiểm tra logic hàm ask - xử lý dialog với input\n// Hàm trả về: true / chuỗi đã nhập / false\n\n// Mô phỏng behavior của dialog và Promise\nfunction ask({ title, text = '', ok, input }) {\n  // inp.value.trim() được gọi khi input !== undefined\n  const mockInputValue = '';  // người dùng không nhập gì\n  \n  // Logic từ dòng 104:\n  // d.onclose = () => done(d.returnValue === 'yes' ? (input === undefined || inp.value.trim()) : false);\n  \n  const returnValue = 'yes'; // người dùng bấm submit\n  \n  if (returnValue === 'yes') {\n    if (input === undefined) {\n      return true; // dialog xác nhận thông thường\n    } else {\n      // Dialog có input: trả về inp.value.trim()\n      return mockInputValue.trim(); // '' → falsy!\n    }\n  } else {\n    return false;\n  }\n}\n\n// Test case: người dùng bấm submit nhưng không nhập gì\nconst result1 = ask({ title: 'Test', ok: 'OK', input: 'Enter name' });\nconsole.log('User submits empty input:', result1); // ''\nconsole.log('Is falsy?', !result1); // true\n\n// Test case: người dùng nhập chuỗi chỉ toàn khoảng trắng\nfunction ask2({ title, text = '', ok, input }) {\n  const mockInputValue = '   ';  // chỉ có space\n  const returnValue = 'yes';\n  \n  if (returnValue === 'yes') {\n    if (input === undefined) {\n      return true;\n    } else {\n      return mockInputValue.trim(); // '   '.trim() = ''\n    }\n  } else {\n    return false;\n  }\n}\n\nconst result2 = ask2({ title: 'Test', ok: 'OK', input: 'Enter name' });\nconsole.log('User submits whitespace-only:', result2); // ''\nconsole.log('Is falsy?', !result2); // true\n\nconsole.log('\\nConclusion: empty/whitespace input returns falsy, bypasses validation');\n",
+          "script_sha256": "ef9d2d51348e4618446e117645ce3bdc9ff8e522a78efcd5d4c7a319f74229cc",
+          "exit_code": 0,
+          "stdout": "User submits empty input: \nIs falsy? true\nUser submits whitespace-only: \nIs falsy? true\n\nConclusion: empty/whitespace input returns falsy, bypasses validation\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-093c61d5-42e0-4a3f-a9f0-c73184299a8d",
+          "script": "\n// Kiểm tra logic xử lý tên trùng (case-insensitive) trong saveFilter\n// Dòng 239: const i = l.findIndex((f) => f.name.toLowerCase() === name.toLowerCase());\n\nconst filters = [\n  { name: 'Test Filter', q: 'abc', app: '', fres: '' },\n  { name: 'Another', q: 'def', app: '', fres: '' }\n];\n\nconst newName1 = 'test filter'; // khác case\nconst i1 = filters.findIndex((f) => f.name.toLowerCase() === newName1.toLowerCase());\nconsole.log('Finding \"test filter\":', i1); // 0\n\nconst newName2 = 'TEST FILTER'; // khác case\nconst i2 = filters.findIndex((f) => f.name.toLowerCase() === newName2.toLowerCase());\nconsole.log('Finding \"TEST FILTER\":', i2); // 0\n\n// Người dùng nhập tên trùng nhưng khác case\n// Logic sẽ update filter tại index 0\nconst next = { name: newName2, q: 'new', app: 'sale', fres: 'failed' };\nfilters[i2] = next;\nconsole.log('After update:', filters);\nconsole.log('Name changed from \"Test Filter\" to \"TEST FILTER\"');\n\n// Kiểm tra renderFilters có so khớp đúng không\n// Dòng 114: <option value=\"${esc(f.name)}\" ${f.name === selected ? 'selected' : ''}>\n// So sánh === (strict) với tên đã thay đổi\n\nconst selected = 'Test Filter'; // tên cũ\nconst match = filters[0].name === selected;\nconsole.log('Does \"TEST FILTER\" === \"Test Filter\"?', match); // false\nconsole.log('Filter will not be selected in dropdown!');\n",
+          "script_sha256": "e08531659acb2385bfca79e0fff131ac04329e9107d686b6af521332b248d744",
+          "exit_code": 0,
+          "stdout": "Finding \"test filter\": 0\nFinding \"TEST FILTER\": 0\nAfter update: [\n  { name: 'TEST FILTER', q: 'new', app: 'sale', fres: 'failed' },\n  { name: 'Another', q: 'def', app: '', fres: '' }\n]\nName changed from \"Test Filter\" to \"TEST FILTER\"\nDoes \"TEST FILTER\" === \"Test Filter\"? false\nFilter will not be selected in dropdown!\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-c23f135c-a387-4175-98f7-a065f213e0b4",
+          "script": "\n// Kiểm tra logic áp dụng bộ lọc khi phân hệ không còn (dòng 222-232)\n\nconst last = {\n  cases: [\n    { path: 'a.feature', app: 'sale' },\n    { path: 'b.feature', app: 'inventory' }\n  ]\n};\n\nconst savedFilter = { name: 'Old Filter', q: 'test', app: 'purchase', fres: 'failed' };\n\n// Tạo set các app hiện có\nconst apps = new Set(last.cases.map((c) => c.app));\nconsole.log('Current apps:', Array.from(apps));\n\n// Check nếu app của filter còn tồn tại\nconst missing = savedFilter.app && !apps.has(savedFilter.app);\nconsole.log('Is \"purchase\" missing?', missing); // true\n\n// Logic áp dụng\nlet appNow = missing ? '' : savedFilter.app || '';\nconsole.log('appNow after check:', appNow); // ''\n\n// Nhưng q và fres vẫn được áp dụng\nconst q = savedFilter.q || '';\nconst fres = savedFilter.fres || '';\nconsole.log('q:', q, 'fres:', fres);\n\nconsole.log('\\n--- Tình huống: filter có app=\"\" (tất cả phân hệ) ---');\nconst filterAllApps = { name: 'All Apps', q: 'test', app: '', fres: '' };\nconst missing2 = filterAllApps.app && !apps.has(filterAllApps.app);\nconsole.log('Is \"\" missing?', missing2); // false (vì filterAllApps.app là '')\nconst appNow2 = missing2 ? '' : filterAllApps.app || '';\nconsole.log('appNow2:', appNow2); // ''\n\nconsole.log('\\n--- Logic đúng: app=\"\" và app missing đều cho kết quả appNow=\"\" ---');\n",
+          "script_sha256": "f6435959c777c6b7711a5b7b105afaaefef563a7c822a0a40e5a408e773d7e36",
+          "exit_code": 0,
+          "stdout": "Current apps: [ 'sale', 'inventory' ]\nIs \"purchase\" missing? true\nappNow after check: \nq: test fres: failed\n\n--- Tình huống: filter có app=\"\" (tất cả phân hệ) ---\nIs \"\" missing? \nappNow2: \n\n--- Logic đúng: app=\"\" và app missing đều cho kết quả appNow=\"\" ---\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-17330dfd-95e5-4bd3-9d8e-139a28e2c766",
+          "script": "\n// Kiểm tra logic saveFilter khi update filter trùng tên\n// Dòng 238-245\n\nconst MAX_FILTERS = 20;\n\n// Tình huống: đã có 20 filters, user muốn update một filter hiện có\nconst filters = Array.from({ length: 20 }, (_, i) => ({ \n  name: `Filter ${i + 1}`, \n  q: `query${i}`, \n  app: '', \n  fres: '' \n}));\n\nconsole.log('Initial filters count:', filters.length);\n\n// User nhập tên trùng với filter thứ 5 (case khác)\nconst newName = 'filter 5';\nconst i = filters.findIndex((f) => f.name.toLowerCase() === newName.toLowerCase());\nconsole.log('Found existing filter at index:', i); // 4\n\n// Logic kiểm tra: i < 0 && l.length >= MAX_FILTERS\nconst shouldReject = i < 0 && filters.length >= MAX_FILTERS;\nconsole.log('Should reject (update case):', shouldReject); // false\n\n// Update filter\nconst next = { name: newName, q: 'new query', app: 'sale', fres: 'failed' };\nfilters[i] = next;\nconsole.log('After update, count:', filters.length); // vẫn 20\nconsole.log('Updated filter:', filters[i]);\n\nconsole.log('\\n--- Tình huống: thêm mới khi đã đủ 20 ---');\nconst filters2 = Array.from({ length: 20 }, (_, i) => ({ \n  name: `Filter ${i + 1}`, \n  q: `query${i}`, \n  app: '', \n  fres: '' \n}));\n\nconst newName2 = 'Brand New Filter';\nconst i2 = filters2.findIndex((f) => f.name.toLowerCase() === newName2.toLowerCase());\nconsole.log('Found existing filter:', i2); // -1\n\nconst shouldReject2 = i2 < 0 && filters2.length >= MAX_FILTERS;\nconsole.log('Should reject (new filter):', shouldReject2); // true\nconsole.log('Logic correctly rejects adding 21st filter');\n",
+          "script_sha256": "d787cbfc21005c64ebe50c9bf21978927dcab265093092be880b5bfe69212995",
+          "exit_code": 0,
+          "stdout": "Initial filters count: 20\nFound existing filter at index: 4\nShould reject (update case): false\nAfter update, count: 20\nUpdated filter: { name: 'filter 5', q: 'new query', app: 'sale', fres: 'failed' }\n\n--- Tình huống: thêm mới khi đã đủ 20 ---\nFound existing filter: -1\nShould reject (new filter): true\nLogic correctly rejects adding 21st filter\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-00f42b26-a0fd-4c97-b9ef-75eb8170e580",
+          "script": "\n// Kiểm tra hành vi của hàm ask khi user bấm \"Thôi\"\n// Dòng 104: d.onclose = () => done(d.returnValue === 'yes' ? (input === undefined || inp.value.trim()) : false);\n// Dòng 104: $('#dlgNo').onclick = () => d.close('no');\n\nfunction ask_simulation(returnValue, inputValue, hasInput) {\n  // returnValue: 'yes' (submit) hoặc 'no' (Thôi) hoặc '' (ESC/backdrop)\n  if (returnValue === 'yes') {\n    if (hasInput === undefined) {\n      return true; // confirm dialog\n    } else {\n      return inputValue.trim(); // input dialog, trả về string (có thể rỗng)\n    }\n  } else {\n    return false; // user bấm Thôi hoặc ESC\n  }\n}\n\nconsole.log('--- Confirm dialog ---');\nconsole.log('User clicks OK:', ask_simulation('yes', null, undefined)); // true\nconsole.log('User clicks Thôi:', ask_simulation('no', null, undefined)); // false\nconsole.log('User presses ESC:', ask_simulation('', null, undefined)); // false\n\nconsole.log('\\n--- Input dialog ---');\nconsole.log('User submits with \"Test\":', ask_simulation('yes', 'Test', 'placeholder')); // 'Test'\nconsole.log('User submits empty:', ask_simulation('yes', '', 'placeholder')); // ''\nconsole.log('User clicks Thôi:', ask_simulation('no', 'Test', 'placeholder')); // false\n\nconsole.log('\\n--- Check logic in saveFilter (line 237) ---');\nconst name1 = ask_simulation('yes', 'My Filter', 'placeholder');\nconsole.log('name returned:', name1, typeof name1);\nconsole.log('if (!name) check:', !name1); // false, tiếp tục\n\nconst name2 = ask_simulation('yes', '', 'placeholder');\nconsole.log('name returned:', name2, typeof name2);\nconsole.log('if (!name) check:', !name2); // true, return\n\nconst name3 = ask_simulation('no', '', 'placeholder');\nconsole.log('name returned:', name3, typeof name3);\nconsole.log('if (!name) check:', !name3); // true, return\n\nconsole.log('\\nConclusion: empty string và false đều bị if (!name) bắt đúng');\n",
+          "script_sha256": "57741a037c8b57d6e8c00cbf41dbe6cf2047a938513893079a76e5ddda27fd4f",
+          "exit_code": 0,
+          "stdout": "--- Confirm dialog ---\nUser clicks OK: true\nUser clicks Thôi: false\nUser presses ESC: false\n\n--- Input dialog ---\nUser submits with \"Test\": Test\nUser submits empty: \nUser clicks Thôi: false\n\n--- Check logic in saveFilter (line 237) ---\nname returned: My Filter string\nif (!name) check: false\nname returned:  string\nif (!name) check: true\nname returned: false boolean\nif (!name) check: true\n\nConclusion: empty string và false đều bị if (!name) bắt đúng\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        }
+      ]
+    },
+    "verify": {
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

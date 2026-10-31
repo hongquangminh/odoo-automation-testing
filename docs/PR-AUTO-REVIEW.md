@@ -126,7 +126,7 @@ Kết quả lịch sử agent-v3 trên PR #78: [shadow run 41087712612](https://
 
 Workflow **Paired review model comparison** dùng cố định `kr/claude-sonnet-4.5` và `kr/glm-5`, cùng controller, prompts, OpenCode, snapshots và ngân sách: 16 lượt/phiên, output config 4.000 token/phản hồi; dừng khi CLI báo vượt 250.000 input/cache hoặc 20.000 output + reasoning token trong phiên. Một request có thể vượt ngưỡng trước khi guard quan sát được; đây không phải hạn mức tiền cứng. Missing usage, capability failure hoặc output truncated vẫn là review chưa hoàn tất. Workflow không có publisher, không thay model đang dùng của **AI PR review**.
 
-Workflow **Inspect review model catalogue** chỉ đọc `/models`, không gọi completions; ID được công bố không chứng minh quyền sử dụng, backend hoặc giá. Cả hai model vẫn qua capability gate trước review. [Thiết kế, bằng chứng và kết quả paired experiment](reviews/2026-10-31-review-model-comparison.md) được tách khỏi calibration trước để không so các ngân sách khác nhau như cùng một benchmark.
+Workflow **Inspect review model catalogue** chỉ đọc `/models`, không gọi completions; ID được công bố không chứng minh quyền sử dụng, backend hoặc giá. Cả hai model vẫn qua capability gate trước review. [Thiết kế, bằng chứng và kết quả paired experiment](reviews/2026-10-31-review-model-comparison.md) được tách khỏi calibration trước để không so các ngân sách khác nhau như cùng một benchmark. Kết quả: Sonnet 0/4 hoàn tất, GLM 2/4, không tìm được lỗi đã biết nào được xác nhận; chưa đủ để đổi model hoặc bật comment.
 
 ## Kiểm thử và bảo trì
 

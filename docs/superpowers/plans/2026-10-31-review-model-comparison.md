@@ -25,10 +25,12 @@
 - [x] Test/report per-stage observed-usage stop behavior in fake CLI before enabling bounded comparisons; retain partial metrics and failed status rather than a clean report.
 - [x] Independently inspect three new PR snapshots and build source/repro gold labels before model calls; document limitations and negative controls.
 - [x] Add manual paired comparison workflow with fixed budgets/controller identity, safe matrix values and no publisher; update calibration/audit actions to versions from #79.
-- [ ] Run unit/CLI fake API smoke/actionlint. Publish a reviewable PR and execute one bounded paired sweep if both models pass capability gates.
-- [ ] Inspect all reports/partial audits; label candidates and findings, measure recall/precision/coverage/runtime and known billing limitations. Preserve failures and do not combine with old-budget baseline.
-- [ ] Remove temporary launch triggers, publish results and next decision; keep shadow. Confirm CI; no approve/merge.
+- [x] Run unit/CLI fake API smoke/actionlint. Publish a reviewable PR and execute one bounded paired sweep if both models pass capability gates.
+- [x] Inspect all reports/partial audits; label candidates and findings, measure recall/precision/coverage/runtime and known billing limitations. Preserve failures and do not combine with old-budget baseline.
+- [x] Remove temporary launch triggers, publish results and next decision; keep shadow. Confirm CI; no approve/merge.
 
 Implementation review: fresh reviewer found two P2 gaps (CLI synthesizes zero usage; reasoning output separate). Both reproduced with failing tests, then fixed; all-zero input/cache now stops as usage_missing, output guard counts visible+reasoning, metrics preserve reasoning separately. No other concrete blocker reported. Same-budget comparison awaits actual runs; no quality claim yet.
 
 Offline evaluator added with RED→GREEN tests for incomplete reviews, planned case coverage, duplicate/missing arms, controller/budget/SHA/run/model identity. Reviewer noted whole-case omission and identity/partial-usage assembly risks; explicit experiment manifest and cache/stage totals now address them.
+
+Final sweep: run 41168216887, Sonnet 0/4 complete, GLM 2/4 complete, accepted known bugs 0/5 each. Five input-limit stops, one missing submission. Two GLM candidates unsupported (one interrupted-stage receipt, one independently rejected). Keep shadow and production alias unchanged; no paid retries, actual billing unknown. Report docs/reviews/2026-10-31-review-model-comparison.md.

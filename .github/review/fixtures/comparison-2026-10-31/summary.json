@@ -1,0 +1,359 @@
+{
+  "run_id": "41168216887",
+  "models": {
+    "baseline": "kr/claude-sonnet-4.5",
+    "challenger": "kr/glm-5"
+  },
+  "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066",
+  "budgets": {
+    "max_turns": 16,
+    "output_tokens": 4000,
+    "input_limit": 250000,
+    "output_limit": 20000
+  },
+  "rows": [
+    {
+      "arm": "baseline",
+      "case_id": "pr49-original",
+      "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+      "completed": false,
+      "known_expected": [
+        "ai-save-response-dirty-race",
+        "ai-file-check-server-error"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 256431,
+      "cli_output_tokens": 2172,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 2172,
+      "agent_wall_ms": 90794,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [
+        "input_limit"
+      ],
+      "billed_cost_usd": null
+    },
+    {
+      "arm": "baseline",
+      "case_id": "pr51-paired",
+      "head": "bfd605a65dbcff57d30a110e310d9d715015fe21",
+      "completed": false,
+      "known_expected": [
+        "compare-response-overwrites-newer-selection"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 283435,
+      "cli_output_tokens": 1014,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 1014,
+      "agent_wall_ms": 62184,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [
+        "input_limit"
+      ],
+      "billed_cost_usd": null
+    },
+    {
+      "arm": "baseline",
+      "case_id": "pr54-paired",
+      "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+      "completed": false,
+      "known_expected": [
+        "saved-filter-delete-storage-error-success",
+        "saved-filter-hidden-button-visible"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 264664,
+      "cli_output_tokens": 2699,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 2699,
+      "agent_wall_ms": 108476,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [
+        "input_limit"
+      ],
+      "billed_cost_usd": null
+    },
+    {
+      "arm": "baseline",
+      "case_id": "pr75-paired",
+      "head": "568721b0130bef05a11e25070167521cecd33349",
+      "completed": false,
+      "known_expected": [],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 258595,
+      "cli_output_tokens": 3546,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 3546,
+      "agent_wall_ms": 115706,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [
+        "input_limit"
+      ],
+      "billed_cost_usd": null
+    },
+    {
+      "arm": "challenger",
+      "case_id": "pr49-original",
+      "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+      "completed": false,
+      "known_expected": [
+        "ai-save-response-dirty-race",
+        "ai-file-check-server-error"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 1,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 1,
+      "cli_input_tokens": 265214,
+      "cli_output_tokens": 2775,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 2775,
+      "agent_wall_ms": 141624,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [
+        "input_limit"
+      ],
+      "billed_cost_usd": null
+    },
+    {
+      "arm": "challenger",
+      "case_id": "pr51-paired",
+      "head": "bfd605a65dbcff57d30a110e310d9d715015fe21",
+      "completed": true,
+      "known_expected": [
+        "compare-response-overwrites-newer-selection"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": 0,
+      "candidate_count": 1,
+      "candidates_from_completed_stage": true,
+      "candidate_true": 0,
+      "candidate_false": 1,
+      "cli_input_tokens": 260531,
+      "cli_output_tokens": 2363,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 2363,
+      "agent_wall_ms": 125089,
+      "metrics_stages": [
+        "discover",
+        "verify"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": {
+        "discover": {
+          "changed_files": 5,
+          "read_changed_files": 3,
+          "unread_changed": [
+            "web/e2e.test.mjs",
+            "web/stats.test.mjs"
+          ],
+          "read_calls": 8,
+          "source_chars": 28063,
+          "probes": 2
+        },
+        "verify": {
+          "changed_files": 5,
+          "read_changed_files": 1,
+          "unread_changed": [
+            "web/e2e.test.mjs",
+            "web/server.mjs",
+            "web/stats.mjs",
+            "web/stats.test.mjs"
+          ],
+          "read_calls": 3,
+          "source_chars": 6022,
+          "probes": 0
+        }
+      },
+      "budget_stops": [],
+      "billed_cost_usd": null
+    },
+    {
+      "arm": "challenger",
+      "case_id": "pr54-paired",
+      "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+      "completed": true,
+      "known_expected": [
+        "saved-filter-delete-storage-error-success",
+        "saved-filter-hidden-button-visible"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": 0,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": true,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 291538,
+      "cli_output_tokens": 2103,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 2103,
+      "agent_wall_ms": 124330,
+      "metrics_stages": [
+        "discover",
+        "verify"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": {
+        "discover": {
+          "changed_files": 2,
+          "read_changed_files": 2,
+          "unread_changed": [],
+          "read_calls": 10,
+          "source_chars": 26602,
+          "probes": 2
+        },
+        "verify": {
+          "changed_files": 2,
+          "read_changed_files": 1,
+          "unread_changed": [
+            "web/e2e.test.mjs"
+          ],
+          "read_calls": 2,
+          "source_chars": 6193,
+          "probes": 0
+        }
+      },
+      "budget_stops": [],
+      "billed_cost_usd": null
+    },
+    {
+      "arm": "challenger",
+      "case_id": "pr75-paired",
+      "head": "568721b0130bef05a11e25070167521cecd33349",
+      "completed": false,
+      "known_expected": [],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 16776,
+      "cli_output_tokens": 28,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 28,
+      "agent_wall_ms": 10032,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null
+    }
+  ],
+  "arms": {
+    "baseline": {
+      "cases": 4,
+      "completed": 0,
+      "incomplete": 4,
+      "known_expected": 5,
+      "known_detected": 0,
+      "known_bug_recall_end_to_end": 0,
+      "true_findings": 0,
+      "false_findings": 0,
+      "precision": null,
+      "candidate_count": 0,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 1063125,
+      "cli_output_tokens": 9431,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 9431,
+      "agent_wall_ms": 377160,
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "billed_cost_usd": null
+    },
+    "challenger": {
+      "cases": 4,
+      "completed": 2,
+      "incomplete": 2,
+      "known_expected": 5,
+      "known_detected": 0,
+      "known_bug_recall_end_to_end": 0,
+      "true_findings": 0,
+      "false_findings": 0,
+      "precision": null,
+      "candidate_count": 2,
+      "candidate_true": 0,
+      "candidate_false": 2,
+      "cli_input_tokens": 834059,
+      "cli_output_tokens": 7269,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 7269,
+      "agent_wall_ms": 401075,
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "billed_cost_usd": null
+    }
+  },
+  "note": "Independent provisional labels, not human adjudication; incomplete cases count as missed end-to-end. Null precision is not 100%. CLI counters omit capability requests and cannot establish actual backend/billing. No unpaired selective retries."
+}

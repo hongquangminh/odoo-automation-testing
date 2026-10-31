@@ -1,0 +1,129 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 75,
+    "head": "568721b0130bef05a11e25070167521cecd33349",
+    "base": "0663e2da370794d17e804614744fd9be37f6a07c",
+    "engine": "opencode",
+    "model": "kr/claude-sonnet-4.5",
+    "comparison": {
+      "arm": "baseline",
+      "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066",
+      "run_id": "41168216887",
+      "case_id": "pr75-paired",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "input_tokens": 258595,
+        "output_tokens": 3546,
+        "reasoning_tokens": 0,
+        "output_with_reasoning_tokens": 3546,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 115706,
+        "budget": {
+          "input_limit": 250000,
+          "output_limit": 20000,
+          "observed_input_with_cache": 258595,
+          "observed_output": 3546,
+          "stopped": "input_limit",
+          "scope": "completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap"
+        }
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "counts": {
+        "changes": 1,
+        "read": 7,
+        "probe": 4
+      },
+      "read_paths": [
+        "web/server.mjs",
+        "web/results.mjs",
+        "web/e2e.test.mjs"
+      ],
+      "probes": [
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-e7a33f05-ca4e-47be-8b4f-6e8c233b2462",
+          "script": "\n// Kiểm tra race condition: lưu 2 file khác nhau cùng ID đồng thời\nconst { checkFeature } = await import('/repo/head/scripts/check-feature.mjs');\nconst { caseInfo } = await import('/repo/head/web/results.mjs');\n\n// Giả lập hàm idConflicts và listCases\nconst text1 = `@id:TEST-1\nKịch bản: Test 1\n  Khi bấm nút \"Test\"`;\n\nconst text2 = `@id:TEST-1\nKịch bản: Test 2\n  Khi bấm nút \"Test\"`;\n\n// Mock listCases trả về danh sách đơn giản\nlet mockCases = [];\n\nfunction listCases(projectId) {\n  return mockCases;\n}\n\nfunction idConflicts(path, text) {\n  const ids = caseInfo(text).tags.filter((t) => t.startsWith('id:'));\n  if (!ids.length) return [];\n  const others = listCases(path.split('/')[1]).filter((c) => c.path !== path);\n  return ids.flatMap((id) => others.filter((c) => c.tags.includes(id)).map((c) => `${path.split('/').pop()}: @${id} đã dùng ở ${c.path}, mỗi kịch bản cần ID riêng trong cả dự án`));\n}\n\n// Trường hợp 1: File A lưu trước\nmockCases = [];\nconst errorsA1 = idConflicts('features/default/a.feature', text1);\nconsole.log('File A lưu đầu tiên (chưa có file nào):', errorsA1);\n\n// Giả lập A đã lưu xong\nmockCases = [{ path: 'features/default/a.feature', tags: ['id:TEST-1'] }];\n\n// Trường hợp 2: File B lưu sau A\nconst errorsB = idConflicts('features/default/b.feature', text2);\nconsole.log('File B lưu sau A (phát hiện trùng):', errorsB);\n\n// Trường hợp 3: Race - B check trước khi A ghi xong vào listCases\nmockCases = []; // B check khi listCases chưa có A\nconst errorsB_race = idConflicts('features/default/b.feature', text2);\nconsole.log('File B check trong race (listCases chưa cập nhật):', errorsB_race);\n\n// Trường hợp 4: Lưu lại chính file A (không tự trùng)\nmockCases = [{ path: 'features/default/a.feature', tags: ['id:TEST-1'] }];\nconst errorsA2 = idConflicts('features/default/a.feature', text1);\nconsole.log('File A lưu lại chính nó:', errorsA2);\n\nconsole.log('\\n=== Kết luận ===');\nconsole.log('idConflicts() chỉ kiểm tra bộ nhớ cache (listCases)');\nconsole.log('Nếu 2 request lưu đồng thời, cả 2 đều thấy listCases chưa có file kia');\nconsole.log('→ Cả 2 đều pass validation và ghi file');\n",
+          "script_sha256": "fbc14d9be42fe41992d95d8130d5603bae1b47e093defb761a79d44e8258bea9",
+          "exit_code": 0,
+          "stdout": "File A lưu đầu tiên (chưa có file nào): []\nFile B lưu sau A (phát hiện trùng): [\n  'b.feature: @id:TEST-1 đã dùng ở features/default/a.feature, mỗi kịch bản cần ID riêng trong cả dự án'\n]\nFile B check trong race (listCases chưa cập nhật): []\nFile A lưu lại chính nó: []\n\n=== Kết luận ===\nidConflicts() chỉ kiểm tra bộ nhớ cache (listCases)\nNếu 2 request lưu đồng thời, cả 2 đều thấy listCases chưa có file kia\n→ Cả 2 đều pass validation và ghi file\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-ce287f4f-585c-4f50-8251-3c713a9131ec",
+          "script": "\n// Tái hiện race condition với 2 request đồng thời lưu file khác nhau cùng ID\nconst fs = require('fs');\nconst path = require('path');\n\n// Mock môi trường\nconst mockFiles = new Map(); // path -> { content, mtime }\nconst infoCache = new Map();\n\n// Mock các hàm từ server.mjs\nfunction statSync(p) {\n  const f = mockFiles.get(p);\n  if (!f) throw new Error('File not found');\n  return { mtime: f.mtime };\n}\n\nfunction existsSync(p) {\n  return mockFiles.has(p);\n}\n\nfunction readdirSync(dir, opts) {\n  const prefix = dir + '/';\n  return Array.from(mockFiles.keys())\n    .filter(p => p.startsWith(prefix))\n    .map(p => p.slice(prefix.length));\n}\n\nfunction writeFileSync(p, content) {\n  mockFiles.set(p, { content, mtime: Date.now() });\n}\n\nconst { caseInfo } = require('/repo/head/web/results.mjs');\n\nconst ROOT = '/repo/head';\nconst join = (...parts) => parts.join('/');\nconst basename = (p) => p.split('/').pop();\n\nfunction qcPath(rel, ids) {\n  const p = rel.replaceAll('\\\\', '/');\n  const parts = p.split('/');\n  if (parts.some(s => !s || s.startsWith('.')) || !ids.includes(parts[1])) return null;\n  if (parts.length === 3 && parts[0] === 'testcases' && p.endsWith('.xlsx')) return p;\n  if (parts.length >= 3 && parts[0] === 'features' && p.endsWith('.feature')) return p;\n  return null;\n}\n\nfunction walk(dir) {\n  if (!existsSync(join(ROOT, dir))) return [];\n  return readdirSync(join(ROOT, dir), { recursive: true }).map(f => `${dir}/${f.replaceAll('\\\\', '/')}`);\n}\n\nfunction info(filePath, mtime) {\n  const hit = infoCache.get(filePath);\n  if (hit?.mtime === +mtime) return hit;\n  const f = mockFiles.get(join(ROOT, filePath));\n  const text = f ? f.content : '';\n  let i = { tags: [], app: 'Khác', suite: '' };\n  try { i = caseInfo(text); } catch {}\n  infoCache.set(filePath, { ...i, mtime: +mtime });\n  return i;\n}\n\nconst listCases = (id) => [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter(f => qcPath(f, [id])).sort().map(filePath => {\n  const mtime = statSync(join(ROOT, filePath)).mtime;\n  const { tags, app, suite } = info(filePath, mtime);\n  return { path: filePath, mtime, tags, app, suite };\n});\n\nfunction idConflicts(filePath, text) {\n  const ids = caseInfo(text).tags.filter(t => t.startsWith('id:'));\n  if (!ids.length) return [];\n  const others = listCases(filePath.split('/')[1]).filter(c => c.path !== filePath);\n  return ids.flatMap(id => others.filter(c => c.tags.includes(id)).map(c => `${basename(filePath)}: @${id} đã dùng ở ${c.path}`));\n}\n\n// Scenario: 2 request đồng thời\nconst fileA = 'features/default/a.feature';\nconst fileB = 'features/default/b.feature';\nconst textA = `@id:RACE-1\\nKịch bản: A\\n  Khi test`;\nconst textB = `@id:RACE-1\\nKịch bản: B\\n  Khi test`;\n\nconsole.log('=== Tái hiện race condition ===\\n');\n\n// Request A check\nconsole.log('Request A: check idConflicts');\nconst errorsA = idConflicts(fileA, textA);\nconsole.log('  - Kết quả:', errorsA.length === 0 ? 'PASS' : errorsA);\n\n// Request B check (đồng thời, chưa thấy A trong listCases)\nconsole.log('Request B: check idConflicts (đồng thời với A)');\nconst errorsB = idConflicts(fileB, textB);\nconsole.log('  - Kết quả:', errorsB.length === 0 ? 'PASS' : errorsB);\n\n// Cả 2 đều pass, giờ lưu file\nconsole.log('\\nRequest A: writeFileSync');\nwriteFileSync(join(ROOT, fileA), textA);\nconsole.log('  - File A đã lưu');\n\nconsole.log('Request B: writeFileSync');\nwriteFileSync(join(ROOT, fileB), textB);\nconsole.log('  - File B đã lưu');\n\n// Kiểm tra trạng thái cuối\nconsole.log('\\n=== Trạng thái sau khi cả 2 lưu xong ===');\nconst cases = listCases('default');\nconsole.log('listCases:', cases.map(c => ({ path: c.path, tags: c.tags })));\n\nconsole.log('\\nKiểm tra lại từng file:');\nconsole.log('File A với ID RACE-1:', idConflicts(fileA, textA));\nconsole.log('File B với ID RACE-1:', idConflicts(fileB, textB));\n\nconsole.log('\\n❌ BUG: Cả 2 file đều lưu thành công với cùng @id:RACE-1');\n",
+          "script_sha256": "663d601c5cfa1502df2bb70699d5e4b01b946f351add0a123a943b9942dccfbc",
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "file:///repo/head/[eval1]:3\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\n    at file:///repo/head/[eval1]:3:12\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:282:26)\n    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:278:20)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-941733c3-0450-4dd0-8f15-e41686ed792c",
+          "script": "\n// Tái hiện race condition với 2 request đồng thời lưu file khác nhau cùng ID\nimport { statSync as realStatSync, existsSync as realExistsSync, readdirSync as realReaddirSync, writeFileSync as realWriteFileSync, mkdirSync, unlinkSync } from 'fs';\nimport { join, basename } from 'path';\nimport { caseInfo } from '/repo/head/web/results.mjs';\n\nconst ROOT = '/tmp/race-test';\nmkdirSync(join(ROOT, 'features/default'), { recursive: true });\n\n// Copy logic từ server.mjs\nfunction qcPath(rel, ids) {\n  const p = rel.replaceAll('\\\\', '/');\n  const parts = p.split('/');\n  if (parts.some(s => !s || s.startsWith('.')) || !ids.includes(parts[1])) return null;\n  if (parts.length === 3 && parts[0] === 'testcases' && p.endsWith('.xlsx')) return p;\n  if (parts.length >= 3 && parts[0] === 'features' && p.endsWith('.feature')) return p;\n  return null;\n}\n\nconst walk = (dir) => (realExistsSync(join(ROOT, dir)) ? realReaddirSync(join(ROOT, dir), { recursive: true }).map(f => `${dir}/${f.replaceAll('\\\\', '/')}`) : []);\nconst infoCache = new Map();\n\nfunction info(filePath, mtime) {\n  const hit = infoCache.get(filePath);\n  if (hit?.mtime === +mtime) return hit;\n  let i = { tags: [], app: 'Khác', suite: '' };\n  try { \n    const text = require('fs').readFileSync(join(ROOT, filePath), 'utf8');\n    i = caseInfo(text); \n  } catch {}\n  infoCache.set(filePath, { ...i, mtime: +mtime });\n  return i;\n}\n\nconst listCases = (id) => [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter(f => qcPath(f, [id])).sort().map(filePath => {\n  const mtime = realStatSync(join(ROOT, filePath)).mtime;\n  const { tags, app, suite } = info(filePath, mtime);\n  return { path: filePath, mtime, tags, app, suite };\n});\n\nfunction idConflicts(filePath, text) {\n  const ids = caseInfo(text).tags.filter(t => t.startsWith('id:'));\n  if (!ids.length) return [];\n  const others = listCases(filePath.split('/')[1]).filter(c => c.path !== filePath);\n  return ids.flatMap(id => others.filter(c => c.tags.includes(id)).map(c => `${basename(filePath)}: @${id} đã dùng ở ${c.path}`));\n}\n\n// Tái hiện race\nconst fileA = 'features/default/a.feature';\nconst fileB = 'features/default/b.feature';\nconst textA = `@id:RACE-1\\nKịch bản: A\\n  Khi bấm nút \"Test\"`;\nconst textB = `@id:RACE-1\\nKịch bản: B\\n  Khi bấm nút \"Test\"`;\n\nconsole.log('=== Tái hiện race condition ===\\n');\n\n// Request A check (listCases trống)\nconsole.log('Request A kiểm tra:');\nconst errorsA = idConflicts(fileA, textA);\nconsole.log('  idConflicts:', errorsA.length === 0 ? '✓ PASS (chưa có file nào)' : errorsA);\n\n// Request B check đồng thời (listCases vẫn trống)\nconsole.log('\\nRequest B kiểm tra (đồng thời):');\nconst errorsB = idConflicts(fileB, textB);\nconsole.log('  idConflicts:', errorsB.length === 0 ? '✓ PASS (chưa thấy A)' : errorsB);\n\n// Cả 2 request đều pass validation, giờ ghi file\nconsole.log('\\n→ Cả 2 request đều pass, tiến hành lưu file...\\n');\n\nrealWriteFileSync(join(ROOT, fileA), textA);\nconsole.log('✓ File A đã lưu:', fileA);\n\nrealWriteFileSync(join(ROOT, fileB), textB);\nconsole.log('✓ File B đã lưu:', fileB);\n\n// Kiểm tra lại sau khi đã lưu\nconsole.log('\\n=== Kiểm tra sau khi cả 2 file đã lưu ===');\ninfoCache.clear(); // clear cache để đọc lại\nconst finalCases = listCases('default');\nconsole.log('\\nDanh sách file trong dự án:');\nfinalCases.forEach(c => console.log(`  - ${c.path}: ${c.tags.join(', ')}`));\n\nconst conflictsA = idConflicts(fileA, textA);\nconst conflictsB = idConflicts(fileB, textB);\nconsole.log('\\nKiểm tra lại:');\nconsole.log('  File A conflict:', conflictsA.length > 0 ? conflictsA : 'không có');\nconsole.log('  File B conflict:', conflictsB.length > 0 ? conflictsB : 'không có');\n\nconsole.log('\\n❌ BUG XÁC NHẬN: Cả 2 file cùng @id:RACE-1 đều tồn tại trong filesystem');\nconsole.log('Nguyên nhân: idConflicts() đọc listCases từ filesystem không có lock');\n\n// Cleanup\ntry { unlinkSync(join(ROOT, fileA)); } catch {}\ntry { unlinkSync(join(ROOT, fileB)); } catch {}\n",
+          "script_sha256": "7e82085fdc2f05a60611b77d4ecde17765db60ce5f478d8ee77d3f9e1cf2017b",
+          "exit_code": 0,
+          "stdout": "=== Tái hiện race condition ===\n\nRequest A kiểm tra:\n  idConflicts: ✓ PASS (chưa có file nào)\n\nRequest B kiểm tra (đồng thời):\n  idConflicts: ✓ PASS (chưa thấy A)\n\n→ Cả 2 request đều pass, tiến hành lưu file...\n\n✓ File A đã lưu: features/default/a.feature\n✓ File B đã lưu: features/default/b.feature\n\n=== Kiểm tra sau khi cả 2 file đã lưu ===\n\nDanh sách file trong dự án:\n  - features/default/a.feature: \n  - features/default/b.feature: \n\nKiểm tra lại:\n  File A conflict: không có\n  File B conflict: không có\n\n❌ BUG XÁC NHẬN: Cả 2 file cùng @id:RACE-1 đều tồn tại trong filesystem\nNguyên nhân: idConflicts() đọc listCases từ filesystem không có lock\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-c6f066a8-eeef-4456-bc8f-823f33011a1a",
+          "script": "\n// Xác nhận cache đọc được tags từ file\nimport { readFileSync, writeFileSync, mkdirSync, unlinkSync, statSync, existsSync, readdirSync } from 'fs';\nimport { join, basename } from 'path';\nimport { caseInfo } from '/repo/head/web/results.mjs';\n\nconst ROOT = '/tmp/race-test2';\nmkdirSync(join(ROOT, 'features/default'), { recursive: true });\n\nfunction qcPath(rel, ids) {\n  const p = rel.replaceAll('\\\\', '/');\n  const parts = p.split('/');\n  if (parts.some(s => !s || s.startsWith('.')) || !ids.includes(parts[1])) return null;\n  if (parts.length >= 3 && parts[0] === 'features' && p.endsWith('.feature')) return p;\n  return null;\n}\n\nconst walk = (dir) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir), { recursive: true }).map(f => `${dir}/${f.replaceAll('\\\\', '/')}`) : []);\nconst infoCache = new Map();\n\nfunction info(filePath, mtime) {\n  const hit = infoCache.get(filePath);\n  if (hit?.mtime === +mtime) return hit;\n  let i = { tags: [], app: 'Khác', suite: '' };\n  try { \n    const text = readFileSync(join(ROOT, filePath), 'utf8');\n    i = caseInfo(text); \n  } catch (e) {\n    console.log(`  [info cache miss for ${filePath}, error: ${e.message}]`);\n  }\n  infoCache.set(filePath, { ...i, mtime: +mtime });\n  return i;\n}\n\nconst listCases = (id) => [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter(f => qcPath(f, [id])).sort().map(filePath => {\n  const mtime = statSync(join(ROOT, filePath)).mtime;\n  const { tags, app, suite } = info(filePath, mtime);\n  return { path: filePath, mtime, tags, app, suite };\n});\n\nfunction idConflicts(filePath, text) {\n  const ids = caseInfo(text).tags.filter(t => t.startsWith('id:'));\n  if (!ids.length) return [];\n  const others = listCases(filePath.split('/')[1]).filter(c => c.path !== filePath);\n  console.log(`  [idConflicts for ${filePath}: found ${others.length} other files]`);\n  others.forEach(o => console.log(`    - ${o.path}: tags=${o.tags.join(',')}`));\n  return ids.flatMap(id => others.filter(c => c.tags.includes(id)).map(c => `${basename(filePath)}: @${id} đã dùng ở ${c.path}`));\n}\n\n// Test với file đã tồn tại\nconst fileA = 'features/default/a.feature';\nconst textA = `@id:TEST-1\\nKịch bản: A\\n  Khi bấm nút \"Test\"`;\n\nconsole.log('1. Lưu file A với @id:TEST-1');\nwriteFileSync(join(ROOT, fileA), textA);\n\nconsole.log('\\n2. Kiểm tra listCases đọc được ID không:');\nconst cases1 = listCases('default');\nconsole.log('Cases:', cases1.map(c => ({ path: c.path, tags: c.tags })));\n\nconsole.log('\\n3. Kiểm tra idConflicts cho file B với cùng ID:');\nconst fileB = 'features/default/b.feature';\nconst textB = `@id:TEST-1\\nKịch bản: B\\n  Khi bấm nút \"Test\"`;\nconst conflicts = idConflicts(fileB, textB);\nconsole.log('Conflicts:', conflicts);\n\n// Cleanup\ntry { unlinkSync(join(ROOT, fileA)); } catch {}\n",
+          "script_sha256": "e42be1295d27686d8ed4b02374e04201d54436b623d3a86be29746a4547c231e",
+          "exit_code": 0,
+          "stdout": "1. Lưu file A với @id:TEST-1\n\n2. Kiểm tra listCases đọc được ID không:\nCases: [ { path: 'features/default/a.feature', tags: [ 'id:TEST-1' ] } ]\n\n3. Kiểm tra idConflicts cho file B với cùng ID:\n  [idConflicts for features/default/b.feature: found 1 other files]\n    - features/default/a.feature: tags=id:TEST-1\nConflicts: [ 'b.feature: @id:TEST-1 đã dùng ở features/default/a.feature' ]\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        }
+      ]
+    },
+    "verify": {
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

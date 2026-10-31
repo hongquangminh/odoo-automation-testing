@@ -1,0 +1,9 @@
+{
+  "head": "568721b0130bef05a11e25070167521cecd33349",
+  "reviewer": "Codex independent source/Chromium review; not human adjudication or model confidence",
+  "pipeline_completed": false,
+  "findings": [],
+  "candidate_labels": [],
+  "known_detected": [],
+  "note": "Failed CLI with a validated submission remains incomplete; submitted candidate is labeled but never counted as an accepted finding."
+}

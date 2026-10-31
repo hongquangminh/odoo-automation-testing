@@ -1,0 +1,182 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 49,
+    "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+    "base": "1ef505e566cb6bd9df2d7b85a104041be8c39ec5",
+    "engine": "opencode",
+    "model": "kr/glm-5",
+    "comparison": {
+      "arm": "challenger",
+      "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066",
+      "run_id": "41168216887",
+      "case_id": "pr49-original",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "input_tokens": 265214,
+        "output_tokens": 2775,
+        "reasoning_tokens": 0,
+        "output_with_reasoning_tokens": 2775,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 141624,
+        "budget": {
+          "input_limit": 250000,
+          "output_limit": 20000,
+          "observed_input_with_cache": 265214,
+          "observed_output": 2775,
+          "stopped": "input_limit",
+          "scope": "completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap"
+        }
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "counts": {
+        "changes": 1,
+        "read": 10,
+        "probe": 8,
+        "submission": 1
+      },
+      "read_paths": [
+        "web/generate.html",
+        "web/server.mjs",
+        "web/editor.html"
+      ],
+      "probes": [
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-0fbc4c8c-8390-4ae3-a04f-c2c80093a0bd",
+          "script": "\n// Test lỗi tiềm ẩn khi API trả về r.errors undefined/null thay vì array\nconst code = `\nfunction setState(x) { return x; }\nfunction updateSave() { return true; }\nfunction $(s) { \n  return {\n    set value(v) { this._value = v; },\n    get value() { return this._value || ''; },\n    set hidden(h) { this._hidden = h; },\n    set textContent(t) { this._text = t; },\n    get textContent() { return this._text || ''; },\n    set innerHTML(h) { this._html = h; }\n  };\n}\nfunction msg(t, k) { console.log('msg:', t); }\n\n// Giả lập response từ API\nconst r = { path: '/test.feature', warnings: [] }; // r.errors undefined\n\n// Code từ PR line 138\nif (r.errors.length) { msg('Lỗi'); } else { msg('OK'); }\n`;\n\ntry {\n  eval(code);\n  console.log('PASS: No error with r.errors undefined');\n} catch(e) {\n  console.log('ERROR:', e.message);\n}\n",
+          "script_sha256": "75f7667bd56df76f2b50b77111a412fd3ee2e1fd2c507840e211cbfea3a96a4e",
+          "exit_code": 0,
+          "stdout": "ERROR: Cannot read properties of undefined (reading 'length')\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-b0d1d92c-0b63-4a38-8c5b-8eff3410acb5",
+          "script": "\n// Test state ban đầu của saved\nconst code = `\nlet saved = true; // initial state from line 76\n\n// Khi load trang, saved = true\n// Khi gọi setState(false) ở line 116, saved = false\n\n// Khi user sửa textarea #text (line 85)\n// Event listener: $('#text').addEventListener('input', () => setState(false));\n\n// Khi user nhập tên file (line 85)  \n// Event listener: $('#name').addEventListener('input', () => setState(false));\n\n// Test: saved state flow\nconsole.log('Initial saved:', saved);\n\nfunction setState(isSaved) { saved = isSaved; console.log('saved now:', saved); }\n\nsetState(false); // after generate\nconsole.log('After generate, saved:', saved);\n\n// User edits text\nsetState(false);\nconsole.log('After edit, saved:', saved);\n\n// User saves successfully\nsetState(true);\nconsole.log('After save, saved:', saved);\n`;\n\neval(code);\n",
+          "script_sha256": "21fe9029b3ab79d00baccf080fed1a5a967f9adcd5e1cf158aaba65967c5b427",
+          "exit_code": 0,
+          "stdout": "Initial saved: true\nsaved now: false\nAfter generate, saved: false\nsaved now: false\nAfter edit, saved: false\nsaved now: true\nAfter save, saved: true\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "base",
+          "probe_id": "probe-cc5fd0bc-9836-4b32-a22a-6d3e7180f85f",
+          "script": "\n// Test same pattern in base version of generate.html\nconst code = `\nfunction msg(t, k) { console.log('msg:', t); }\n\n// Giả lập response từ API\nconst r = { path: '/test.feature', warnings: [] }; // r.errors undefined\n\n// Code từ base line 98\nif (r.errors.length) { msg('Lỗi'); } else { msg('OK'); }\n`;\n\ntry {\n  eval(code);\n  console.log('PASS: No error with r.errors undefined');\n} catch(e) {\n  console.log('ERROR:', e.message);\n}\n",
+          "script_sha256": "10096afe7321338424ba0ad7cda8abc14523bc5b022784c683e5e54a507623e4",
+          "exit_code": 0,
+          "stdout": "ERROR: Cannot read properties of undefined (reading 'length')\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-d4e143ed-1396-415a-8126-3c1120bb6f4f",
+          "script": "\n// Test dialog ask() function với dlgNo.onclick\nconst code = `\nlet saved = true;\nfunction $(s) { \n  const el = {\n    _textContent: '', _returnValue: '', _closed: false,\n    set textContent(t) { this._textContent = t; },\n    get textContent() { return this._textContent; },\n    set returnValue(v) { this._returnValue = v; },\n    get returnValue() { return this._returnValue; },\n    showModal: function() { this._open = true; },\n    close: function(v) { this._returnValue = v; this._closed = true; },\n    onclose: null\n  };\n  return el;\n}\n\nfunction ask({ title, text, ok }) {\n  $('#dlgTitle').textContent = title; \n  $('#dlgText').textContent = text; \n  $('#dlgYes').textContent = ok;\n  const d = $('#dlg'); \n  d.returnValue = ''; \n  d.showModal(); \n  // $('#dlgNo').focus(); // skip for test\n  return new Promise((done) => { \n    d.onclose = () => done(d.returnValue === 'yes'); \n    // Simulate user clicking dlgNo after a delay\n    setTimeout(() => {\n      d.onclick = () => d.close('no');\n      d.onclick();\n    }, 10);\n  });\n}\n\n// Test case\nask({ title: 'Test', text: 'Message', ok: 'OK' }).then(result => {\n  console.log('Dialog result:', result);\n});\n`;\n\neval(code);\n",
+          "script_sha256": "78e9cb93cfd2369a844f9404781753373775a07bb33595920b303f4c4520a458",
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-20744a5c-2991-4e97-bf84-59eb7de44667",
+          "script": "\n// Test escape function trong checklist\nconst esc = (s) => String(s).replace(/[&<>\"']/g, (c) => `&#${c.charCodeAt(0)};`);\n\nconst checklist = (items) => items.map((x) => `<label class=\"chk\"><input type=\"checkbox\" data-seen> <span>${esc(x)}</span></label>`).join('');\n\n// Test với input chứa XSS\nconst maliciousItems = [\n  '<script>alert(\"xss\")</script>',\n  'Normal text',\n  '<img src=x onerror=alert(1)>'\n];\n\nconst html = checklist(maliciousItems);\nconsole.log('Generated HTML:');\nconsole.log(html);\n\n// Verify script tags are escaped\nif (html.includes('<script>')) {\n  console.log('FAIL: Script tag not escaped');\n} else if (html.includes('&lt;script&gt;')) {\n  console.log('PASS: Script tags properly escaped');\n}\n",
+          "script_sha256": "6506c1de00f94b9863201ca8b9a7646097079a96dec9351d45b76532796671f7",
+          "exit_code": 0,
+          "stdout": "Generated HTML:\n<label class=\"chk\"><input type=\"checkbox\" data-seen> <span>&#60;script&#62;alert(&#34;xss&#34;)&#60;/script&#62;</span></label><label class=\"chk\"><input type=\"checkbox\" data-seen> <span>Normal text</span></label><label class=\"chk\"><input type=\"checkbox\" data-seen> <span>&#60;img src=x onerror=alert(1)&#62;</span></label>\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-2cc98e6d-92ec-4ce8-ab20-871c1f0ecefe",
+          "script": "\n// Test flow: setState saved=false → beforeunload warning\nconst code = `\nlet saved = true;\n\nfunction setState(isSaved) { \n  saved = isSaved; \n  console.log('saved =', saved);\n}\n\n// Simulate beforeunload handler\nconst beforeunloadHandler = (e) => { \n  if (!saved) {\n    e.preventDefault();\n    console.log('Would show beforeunload warning');\n    return true; // would show warning\n  }\n  console.log('No warning, saved=', saved);\n  return false;\n};\n\n// Test 1: Initial state\nconsole.log('Test 1: Initial saved =', saved);\nbeforeunloadHandler({});\n\n// Test 2: After generate (setState(false))\nsetState(false);\nbeforeunloadHandler({});\n\n// Test 3: After successful save (setState(true))\nsetState(true);\nbeforeunloadHandler({});\n`;\n\neval(code);\n",
+          "script_sha256": "a35fc39edaffe0cf666a7aca2fe33dd12879fef766aaa8a865e4a2524bdbe843",
+          "exit_code": 1,
+          "stdout": "Test 1: Initial saved = true\nNo warning, saved= true\nsaved = false\n",
+          "stderr": "<anonymous_script>:12\n    e.preventDefault();\n      ^\n\nTypeError: e.preventDefault is not a function\n    at beforeunloadHandler (eval at <anonymous> (file:///repo/head/[eval1]:35:1), <anonymous>:12:7)\n    at eval (eval at <anonymous> (file:///repo/head/[eval1]:35:1), <anonymous>:26:1)\n    at file:///repo/head/[eval1]:35:1\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:282:26)\n    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:278:20)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-9c51f2f9-8209-4ebb-aa15-f0fcb9744b61",
+          "script": "\n// Test updateSave với số lượng checkbox khác nhau\nconst code = `\n// Mock DOM\nconst elements = {};\nconst $ = (s) => elements[s] || (elements[s] = { _disabled: false, _hidden: true, _textContent: '', set disabled(v) { this._disabled = v; }, get disabled() { return this._disabled; }, set hidden(v) { this._hidden = v; }, set textContent(v) { this._textContent = v; } });\n\n// Mock querySelectorAll với số lượng checkbox chưa check\nlet uncheckedCount = 0;\ndocument.querySelectorAll = (sel) => {\n  const arr = [];\n  for (let i = 0; i < uncheckedCount; i++) arr.push({});\n  return arr;\n};\n\nfunction updateSave() {\n  const left = document.querySelectorAll('[data-seen]:not(:checked)').length;\n  $('#save').disabled = $('#edit').disabled = left > 0;\n  $('#todo').hidden = left === 0;\n  $('#todo').textContent = \\`Còn \\${left} mục chưa xem, tích từng mục sau khi bạn đã đọc để mở nút Lưu.\\`;\n}\n\n// Test 1: 0 unchecked\nuncheckedCount = 0;\nupdateSave();\nconsole.log('Test 1 (0 unchecked): save.disabled =', $('#save')._disabled, 'todo.hidden =', $('#todo')._hidden);\n\n// Test 2: 1 unchecked\nuncheckedCount = 1;\nupdateSave();\nconsole.log('Test 2 (1 unchecked): save.disabled =', $('#save')._disabled, 'todo.hidden =', $('#todo')._hidden);\n\n// Test 3: 3 unchecked\nuncheckedCount = 3;\nupdateSave();\nconsole.log('Test 3 (3 unchecked): save.disabled =', $('#save')._disabled, 'todo.textContent =', $('#todo')._textContent);\n`;\n\neval(code);\n",
+          "script_sha256": "4df16a9ba715b871d79619afb79d98a87115d5ec894dbba486679550857f40c3",
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "<anonymous_script>:8\ndocument.querySelectorAll = (sel) => {\n^\n\nReferenceError: document is not defined\n    at eval (eval at <anonymous> (file:///repo/head/[eval1]:39:1), <anonymous>:8:1)\n    at file:///repo/head/[eval1]:39:1\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:282:26)\n    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:278:20)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-6aca7c0f-4e06-475d-9c3b-86cc2b1f92fb",
+          "script": "\n// Test ask() dialog với dlgNo.onclick binding\nconst code = `\nconst elements = {};\n\nconst $ = (s) => {\n  if (!elements[s]) {\n    elements[s] = {\n      _textContent: '', _returnValue: '', _onclick: null, _open: false,\n      set textContent(v) { this._textContent = v; },\n      get textContent() { return this._textContent; },\n      set returnValue(v) { this._returnValue = v; },\n      get returnValue() { return this._returnValue; },\n      set onclick(v) { this._onclick = v; },\n      get onclick() { return this._onclick; },\n      showModal() { this._open = true; },\n      close(v) { this._returnValue = v; this._open = false; if (this.onclose) this.onclose(); }\n    };\n  }\n  return elements[s];\n};\n\nfunction ask({ title, text, ok }) {\n  $('#dlgTitle').textContent = title; \n  $('#dlgText').textContent = text; \n  $('#dlgYes').textContent = ok;\n  const d = $('#dlg'); \n  d.returnValue = ''; \n  d.showModal(); \n  $('#dlgNo').focus();\n  return new Promise((done) => { \n    d.onclose = () => done(d.returnValue === 'yes'); \n    $('#dlgNo').onclick = () => d.close('no');\n  });\n}\n\n// Test\nask({ title: 'Ghi đè test.feature?', text: 'Dự án đã có file này.', ok: 'Ghi đè' }).then(result => {\n  console.log('Dialog closed with result:', result);\n  console.log('dlgNo.onclick set:', typeof $('#dlgNo')._onclick === 'function');\n});\n\n// Simulate clicking dlgNo\nsetTimeout(() => {\n  if ($('#dlgNo')._onclick) $('#dlgNo')._onclick();\n}, 10);\n`;\n\neval(code);\n",
+          "script_sha256": "859b8f89a8c180edc443dc539b2d6b4b3a88b681ef6b6a27ddc56cafcefc8d8b",
+          "exit_code": 1,
+          "stdout": "",
+          "stderr": "<anonymous_script>:28\n  $('#dlgNo').focus();\n              ^\n\nTypeError: $(...).focus is not a function\n    at ask (eval at <anonymous> (file:///repo/head/[eval1]:49:1), <anonymous>:28:15)\n    at eval (eval at <anonymous> (file:///repo/head/[eval1]:49:1), <anonymous>:36:1)\n    at file:///repo/head/[eval1]:49:1\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:282:26)\n    at async ModuleLoader.executeModuleJob (node:internal/modules/esm/loader:278:20)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        }
+      ]
+    },
+    "verify": {
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

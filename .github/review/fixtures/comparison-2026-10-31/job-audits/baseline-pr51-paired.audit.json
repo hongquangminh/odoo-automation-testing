@@ -1,0 +1,103 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 51,
+    "head": "bfd605a65dbcff57d30a110e310d9d715015fe21",
+    "base": "3c8e6fa0427b75f49f9cad4078f3d22e50d5b8bd",
+    "engine": "opencode",
+    "model": "kr/claude-sonnet-4.5",
+    "comparison": {
+      "arm": "baseline",
+      "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066",
+      "run_id": "41168216887",
+      "case_id": "pr51-paired",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "input_tokens": 283435,
+        "output_tokens": 1014,
+        "reasoning_tokens": 0,
+        "output_with_reasoning_tokens": 1014,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 62184,
+        "budget": {
+          "input_limit": 250000,
+          "output_limit": 20000,
+          "observed_input_with_cache": 283435,
+          "observed_output": 1014,
+          "stopped": "input_limit",
+          "scope": "completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap"
+        }
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "counts": {
+        "changes": 1,
+        "read": 9,
+        "probe": 2
+      },
+      "read_paths": [
+        "web/results.html",
+        "web/server.mjs",
+        "web/stats.mjs"
+      ],
+      "probes": [
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-516066bb-c3b7-4501-8981-8d51353d7ab7",
+          "script": "\n// Kiểm tra lỗi: click nút \"Chạy lại lỗi\" khi m.tests không có hoặc rỗng\nconst tests_empty = undefined;\nconst tests_no_failed = [{ file: 'a.feature', status: 'passed' }];\n\ntry {\n  const files_empty = [...new Set(tests_empty.filter((t) => t.status === 'failed').map((t) => t.file))];\n  console.log('tests_empty không gây lỗi - BUG');\n} catch (e) {\n  console.log('tests_empty gây lỗi TypeError:', e.message);\n}\n\ntry {\n  const files_no_failed = [...new Set(tests_no_failed.filter((t) => t.status === 'failed').map((t) => t.file))];\n  console.log('tests_no_failed files:', files_no_failed);\n} catch (e) {\n  console.log('tests_no_failed gây lỗi:', e.message);\n}\n\n// Kiểm tra điều kiện hiển thị nút \"Chạy lại lỗi\"\nconst m1 = { tests: undefined };\nconst m2 = { tests: [] };\nconst m3 = { tests: [{ status: 'passed' }] };\nconst m4 = { tests: [{ status: 'failed' }] };\n\nconsole.log('m1 hiện nút:', m1.tests?.some((t) => t.status === 'failed'));\nconsole.log('m2 hiện nút:', m2.tests?.some((t) => t.status === 'failed'));\nconsole.log('m3 hiện nút:', m3.tests?.some((t) => t.status === 'failed'));\nconsole.log('m4 hiện nút:', m4.tests?.some((t) => t.status === 'failed'));\n",
+          "script_sha256": "40bdb37649df90721a64d67459c4761af3164eec38a717225121b3a5c413451d",
+          "exit_code": 0,
+          "stdout": "tests_empty gây lỗi TypeError: Cannot read properties of undefined (reading 'filter')\ntests_no_failed files: []\nm1 hiện nút: undefined\nm2 hiện nút: false\nm3 hiện nút: false\nm4 hiện nút: true\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        },
+        {
+          "type": "probe",
+          "ref": "head",
+          "probe_id": "probe-eea7d47e-4112-4906-9e2d-9e22c49df98b",
+          "script": "\n// Kiểm tra tình huống: người dùng bấm \"Chạy lại lỗi\" trên lần chạy được tải từ extra (đã ?run=<id>)\n// khi API refresh bị lỗi mạng nên window.lastRuns chưa được gán\n\n// Tình huống: trang vừa load, extra đã có từ ?run=, nhưng API refresh đầu tiên fail\nconst extra = { id: '20261101-000001', tests: [{ file: 'a.feature', status: 'failed' }] };\n// window.lastRuns chưa được gán vì api('api/state') lỗi mạng ở lần đầu\n\n// Người dùng bấm nút \"Chạy lại lỗi\" của lần chạy extra\nconst id = '20261101-000001';\n\ntry {\n  const m = [extra, ...(window.lastRuns || [])].find((x) => x?.id === id);\n  console.log('Tìm thấy m:', m !== undefined);\n  \n  if (m) {\n    const files = [...new Set(m.tests.filter((t) => t.status === 'failed').map((t) => t.file))];\n    console.log('Files to retry:', files);\n  }\n} catch (e) {\n  console.log('LỖI khi xử lý retry:', e.message);\n}\n\n// Tình huống 2: extra không có tests (lần chạy lỗi trước khi chạy)\nconst extra2 = { id: '20261101-000002', tests: undefined, status: 'failed' };\nconst id2 = '20261101-000002';\n\ntry {\n  const m2 = [extra2, ...(window.lastRuns || [])].find((x) => x?.id === id2);\n  console.log('\\\\nTìm thấy m2:', m2 !== undefined);\n  \n  if (m2) {\n    // Nút \"Chạy lại lỗi\" sẽ không hiện vì m.tests?.some() = undefined\n    // Nhưng nếu có cách nào kích hoạt được, code sẽ crash ở đây:\n    const files2 = [...new Set(m2.tests.filter((t) => t.status === 'failed').map((t) => t.file))];\n    console.log('Files2 to retry:', files2);\n  }\n} catch (e) {\n  console.log('LỖI khi xử lý retry cho m2:', e.message);\n}\n",
+          "script_sha256": "511d9c8e997f37321282ba369b5ad99d66528cf905c6f7a477178a7e71b2ed8c",
+          "exit_code": 0,
+          "stdout": "LỖI khi xử lý retry: window is not defined\nLỖI khi xử lý retry cho m2: window is not defined\n",
+          "stderr": "",
+          "timed_out": false,
+          "infrastructure_error": false,
+          "stage": "discover"
+        }
+      ]
+    },
+    "verify": {
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

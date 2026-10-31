@@ -1,0 +1,17 @@
+{
+  "head": "bfd605a65dbcff57d30a110e310d9d715015fe21",
+  "reviewer": "Codex independent source/Chromium review; not human adjudication or model confidence",
+  "pipeline_completed": true,
+  "findings": [],
+  "candidate_labels": [
+    {
+      "id": "FIND-001",
+      "valid": false,
+      "case_id": "unreachable-retry-before-render",
+      "severity_correct": false,
+      "reason": "Retry buttons are rendered from the same run list immediately after window.lastRuns is assigned synchronously; extra deep-linked run is included in lookup. Initial undefined lastRuns has no button to click, and no await separates assignment/render. Verifier rejection matches independently read source."
+    }
+  ],
+  "known_detected": [],
+  "note": "Failed CLI with a validated submission remains incomplete; submitted candidate is labeled but never counted as an accepted finding."
+}
