@@ -103,6 +103,7 @@ jobs:
       - name: Kéo image mới và khởi động lại
         # GITHUB_TOKEN chỉ dùng để pull image lúc này, hết hạn khi job xong; .env và 3 volume dữ liệu trên VPS giữ nguyên.
         # trap: luôn docker logout, kể cả khi pull/up lỗi. Chỉ xoá image cũ của qc-web, không đụng image khác trên VPS.
+        # Dọn image là việc phụ (|| true): lỗi ở đó không được làm đỏ một lần deploy đã chạy xong.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -112,7 +113,7 @@ jobs:
             docker compose pull qc-web
             docker compose up -d --no-build --remove-orphans
             docker images '$IMAGE' --format '{{.Repository}}:{{.Tag}}' | grep -vx '$IMAGE:$GITHUB_SHA' | xargs -r docker rmi >/dev/null 2>&1 || true
-            docker image prune -f >/dev/null"
+            docker image prune -f >/dev/null || true"
       - name: Kiểm tra trang web đã chạy
         # Cổng thật lấy từ docker compose (theo QC_PORT trong .env trên VPS), không giả định 8080.
         # Trang đăng nhập không cần mật khẩu, trả 200 là server đã sống.
