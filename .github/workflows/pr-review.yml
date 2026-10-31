@@ -29,8 +29,9 @@ concurrency:
 
 jobs:
   prepare:
+    # Tự chạy trên PR chỉ khi variable REVIEW_AUTO=true (mặc định tắt cho tới khi calibration đạt); chạy tay luôn được.
     # Keep retarget reviews; skip title/body edits before preparing snapshots or calling the provider.
-    if: github.event.action != 'edited' || github.event.changes.base
+    if: (github.event_name != 'pull_request_target' || vars.REVIEW_AUTO == 'true') && (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

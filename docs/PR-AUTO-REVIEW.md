@@ -23,6 +23,7 @@ Giữ secret **`REVIEW_API_KEY`** đang dùng. Không chép key vào source, tà
 | `REVIEW_MODEL` | `kr/claude-sonnet-4.5` | Variable trước, rồi secret cùng tên. |
 | `REVIEW_ENGINE` | `auto` | `auto`, `claude` hoặc `opencode`. |
 | `REVIEW_MODE` | `shadow` | `shadow` lưu artifact, `comment` mới đăng review tham khảo. |
+| `REVIEW_AUTO` | *(trống = tắt)* | `true` thì tự review mỗi PR (`pull_request_target`). Mặc định tắt vì calibration 2026-10-31 với MiniMax-M3 vẫn recall 0 trên lỗi đã biết; chạy tay và calibration không phụ thuộc biến này. |
 | `REVIEW_MAX_TURNS` | `48` | Giới hạn mỗi phiên cho cả hai CLI; số nguyên 8–64. |
 | `REVIEW_OUTPUT_TOKENS` | `16000` | Output budget cho OpenCode; số nguyên 4000–32000, cần phù hợp model/gateway. |
 
@@ -31,7 +32,7 @@ Sau merge workflow vào main:
 1. **Actions → AI PR review → Run workflow**, chọn main, nhập PR đang mở, evaluation_case=`none`, review_mode=`shadow`.
 2. Xem bước capability gate để biết engine được chọn. Cấu hình sai/auth lỗi phải được sửa, không ép fallback để che lỗi.
 3. Xem Step Summary và artifact `verified-review-<run>-<attempt>`: `review.md`, `review.json`, `candidates.json`, `verification.json`, snapshot manifest và tool receipts.
-4. Sau khi đánh giá chất lượng đạt yêu cầu, đặt variable `REVIEW_MODE=comment`. Commit mới kích hoạt bằng `synchronize`, không dùng cron. Manual input `review_mode` được ưu tiên trong lần chạy tay.
+4. Sau khi đánh giá chất lượng đạt yêu cầu, đặt variable `REVIEW_AUTO=true` để tự review mỗi PR và `REVIEW_MODE=comment` để đăng comment. Commit mới kích hoạt bằng `synchronize`, không dùng cron. Khi `REVIEW_AUTO` chưa bật, run do PR kích hoạt vẫn hiện nhưng mọi job bị bỏ qua, không gọi provider. Manual input `review_mode` được ưu tiên trong lần chạy tay.
 
 Các PR fork, draft, đã đóng được bỏ qua trước khi hỏi quyền collaborator. Actor không có write/maintain/admin hoặc endpoint permission trả 404 (ví dụ bot không phải collaborator) được bỏ qua kèm notice, trước khi gọi provider. Lỗi auth/hạ tầng GitHub như 401/403/5xx vẫn fail để không che cấu hình sai. Calibration thủ công đã định nghĩa được phép review PR đã đóng nhưng vẫn đòi actor có quyền ghi và luôn shadow. Marker trùng hoặc PR đổi head/base/state cũng có notice giải thích việc không review/đăng.
 
