@@ -27,6 +27,8 @@ jobs:
         run: |
           node .github/review/smoke.mjs opencode
           node .github/review/smoke.mjs opencode --truncated
+          node .github/review/smoke.mjs opencode --focused --truncated
+          node .github/review/smoke.mjs opencode --compaction
         env:
           OPENCODE_EXECUTABLE: ${{ runner.temp }}/review-tools/node_modules/.bin/opencode
       - name: Test Docker probe isolation

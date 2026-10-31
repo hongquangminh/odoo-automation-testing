@@ -1,3 +1,4 @@
+import {pendingReads} from './read-plan.mjs';
 export const VERSION = 'agent-v4';
 const str = { type: 'string' }, integer = { type: 'integer', minimum: 1 };
 const object = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -23,7 +24,7 @@ function wasRead(events, path, line, quote) {
 }
 export function marker(meta) { return `<!-- auto-review:${VERSION}:${meta.number}:${meta.head}:${meta.base_tip || meta.base} -->`; }
 export function mayPublish(meta, pr, comments, mode) {
-  return mode === 'comment' && pr.state === 'open' && !pr.draft && pr.head.sha === meta.head && pr.base?.sha === (meta.base_tip || meta.base) && (!meta.base_ref || pr.base.ref === meta.base_ref) && pr.head.repo?.full_name === meta.repository && !comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker(meta)));
+  return (!meta.context_profile || meta.context_profile === 'legacy') && mode === 'comment' && pr.state === 'open' && !pr.draft && pr.head.sha === meta.head && pr.base?.sha === (meta.base_tip || meta.base) && (!meta.base_ref || pr.base.ref === meta.base_ref) && pr.head.repo?.full_name === meta.repository && !comments.some(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker(meta)));
 }
 export function assertStageCoverage(meta, stage, events) {
   if (!Array.isArray(meta.files)) return { readable: [], reads: [] };
@@ -32,6 +33,11 @@ export function assertStageCoverage(meta, stage, events) {
   const readable = meta.files.filter(f => meta.trees?.head?.includes(f.path) || meta.trees?.base?.includes(f.previous_path || f.path));
   const reads = events.filter(e => e.stage === stage && e.type === 'read');
   if (readable.length) need(reads.some(e => readable.some(f => e.path === f.path || e.path === f.previous_path)), `No ${stage} source coverage; use read_file on a changed file before submit_review`);
+  if(meta.context_profile==='focused-v1'&&stage==='discover'){
+    need(meta.source_plan,'Focused review missing required source regions plan');
+    const pending=pendingReads(meta.source_plan,events,stage);
+    need(!meta.source_plan.blocked.length&&!pending.length,`Unread required source regions: ${pending.slice(0,8).map(r=>r.ref+':'+r.path+':'+r.start+'-'+r.end).join(', ')}; use read_next before probes/submit_review`);
+  }
   return { readable, reads };
 }
 export function buildReview(meta, discovery, verification, source, events) {
@@ -44,7 +50,7 @@ export function buildReview(meta, discovery, verification, source, events) {
     for (const stage of ['discover', 'verify']) {
       const { readable, reads } = assertStageCoverage(meta, stage, events);
       const unread = readable.filter(f => !events.some(e => e.stage === stage && e.type === 'read' && (e.path === f.path || e.path === f.previous_path)));
-      coverage[stage] = { changed_files: readable.length, read_changed_files: readable.length - unread.length, unread_changed: unread.map(f => f.path), read_calls: reads.length, source_chars: reads.reduce((sum, e) => sum + (e.chars || 0), 0), probes: events.filter(e => e.stage === stage && e.type === 'probe').length };
+      coverage[stage] = { changed_files: readable.length, read_changed_files: readable.length - unread.length, unread_changed: unread.map(f => f.path), read_calls: reads.length, source_chars: reads.reduce((sum, e) => sum + (e.chars || 0), 0), probes: events.filter(e => e.stage === stage && e.type === 'probe').length, ...(meta.context_profile==='focused-v1'?{required_regions:meta.source_plan.regions.length,unread_required_regions:pendingReads(meta.source_plan,events,stage).length,repeated_lines:reads.reduce((n,e)=>n+(e.repeated_lines||0),0),scope:meta.source_plan.scope}:{}) };
       if (unread.length) coverageLimits.push(`${stage}: chưa đọc source của ${unread.length} file thay đổi: ${unread.slice(0, 20).map(f => f.path).join(', ')}${unread.length > 20 ? ', …' : ''}`);
     }
   }

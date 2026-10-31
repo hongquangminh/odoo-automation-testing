@@ -5,13 +5,16 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agentConfiguration, parseOpenCodeOutput } from './control.mjs';
+import { agentConfiguration, parseOpenCodeOutput, usageMetrics } from './control.mjs';
 import { DISCOVERY_SCHEMA } from './contracts.mjs';
 import { SourceTools } from './source.mjs';
+import {usageBudget} from './usage-budget.mjs';
 import { loadSubmission } from './submission.mjs';
 
 const engine = process.argv[2];
 const truncated = engine === 'opencode' && process.argv.includes('--truncated');
+const forceCompaction = engine === 'opencode' && process.argv.includes('--compaction');
+const focused = engine === 'opencode' && (process.argv.includes('--focused') || forceCompaction);
 assert.ok(['claude', 'opencode', 'probe'].includes(engine), 'Usage: node smoke.mjs claude|opencode|probe');
 const root = mkdtempSync(join(tmpdir(), 'review-smoke-')); chmodSync(root, 0o755);
 let server;
@@ -21,7 +24,7 @@ try {
     mkdirSync(join(root, ref, 'node_modules')); chmodSync(join(root, ref, 'node_modules'), 0o755);
     writeFileSync(join(root, ref, 'a.mjs'), 'export const value = 42;\n// source fixture\n'); chmodSync(join(root, ref, 'a.mjs'), 0o644);
   }
-  writeFileSync(join(root, 'manifest.json'), JSON.stringify({ head: 'a'.repeat(40), base: 'b'.repeat(40), trees: { head: ['a.mjs'], base: ['a.mjs'] }, files: [{ path: 'a.mjs', status: 'modified', patch: '+export const value = 42;' }] }));
+  writeFileSync(join(root, 'manifest.json'), JSON.stringify({ head: 'a'.repeat(40), base: 'b'.repeat(40), ...(focused?{mode:'shadow',context_profile:'focused-v1'}:{}), trees: { head: ['a.mjs'], base: ['a.mjs'] }, files: [{ path: 'a.mjs', status: 'modified', patch: '+export const value = 42;' }] }));
   if (engine === 'probe') {
     const dependencies = join(root, 'dependencies'); mkdirSync(dependencies); chmodSync(dependencies, 0o755);
     const tools = new SourceTools({ root, stage: 'verify', dependencies, image: process.env.REVIEW_PROBE_IMAGE });
@@ -32,13 +35,14 @@ try {
   } else {
     const runtime = join(root, 'runtime'); mkdirSync(runtime);
     const answer = { head: 'a'.repeat(40), base: 'b'.repeat(40), summary: 'Mock transport smoke only', findings: [], omissions: [] };
-    let requests = 0, toolsSeen = [];
+    let requests = 0, toolsSeen = [], reviewStep=0, noTools=0, compactionRequests=0, titleRequests=0;
     server = createServer(async (req, res) => {
       let raw = ''; for await (const chunk of req) raw += chunk;
       if (req.method !== 'POST') { res.end('{}'); return; }
       let body; try { body = JSON.parse(raw); } catch { res.end('{}'); return; }
       requests++; toolsSeen = body.tools?.map(t => t.name || t.function?.name) || [];
-      const readTool = toolsSeen.find(x => x.endsWith('read_file'));
+      const readTool = toolsSeen.find(x => x.endsWith(focused?'read_next':'read_file'));
+
       const submitTool = toolsSeen.find(x => x.endsWith('submit_review'));
       const changesTool = toolsSeen.find(x => x.endsWith('changes'));
       const hasResult = body.messages?.some(m => m.role === 'tool' || Array.isArray(m.content) && m.content.some(c => c.type === 'tool_result'));
@@ -48,19 +52,22 @@ try {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       if (engine === 'opencode') {
         const emit = data => res.write('data: ' + JSON.stringify(data) + '\n\n');
-        if (!hasChanges && changesTool) {
+        if(forceCompaction&&!readTool){noTools++;const system=body.messages?.filter(m=>m.role==='system').map(m=>String(m.content)).join('\n')||'';if(system.startsWith('You are a context summarization agent.'))compactionRequests++;if(system.startsWith('You are a title generator.'))titleRequests++;emit({id:'summary',object:'chat.completion.chunk',choices:[{index:0,delta:{role:'assistant',content:'The task is to inspect synthetic a.mjs using MCP, then submit the provided empty report. Continue with read_next and submit_review.'},finish_reason:null}]});emit({choices:[{index:0,delta:{},finish_reason:'stop'}],usage:{prompt_tokens:7777,completion_tokens:77,total_tokens:7854}});res.end('data: [DONE]\n\n');return;}
+        if(forceCompaction)reviewStep++;
+        if ((forceCompaction?reviewStep===1:!hasChanges) && changesTool) {
           emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'changes1', type: 'function', function: { name: changesTool, arguments: '{}' } }] }, finish_reason: null }] });
           emit({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
-        } else if (!hasRead && readTool) {
-          emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'read1', type: 'function', function: { name: readTool, arguments: JSON.stringify({ ref: 'head', path: 'a.mjs', start: 1, count: 2 }) } }] }, finish_reason: null }] });
+        } else if ((forceCompaction?reviewStep===2:!hasRead) && readTool) {
+          emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'read1', type: 'function', function: { name: readTool, arguments: JSON.stringify(focused?{}:{ ref: 'head', path: 'a.mjs', start: 1, count: 2 }) } }] }, finish_reason: null }] });
           emit({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
-        } else if (!hasSubmission && submitTool) {
+        } else if ((forceCompaction?reviewStep===3:!hasSubmission) && submitTool) {
           emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'submit1', type: 'function', function: { name: submitTool, arguments: JSON.stringify(answer) } }] }, finish_reason: null }] });
           emit({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] });
         } else {
           emit({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: 'Structured review submitted successfully.' }, finish_reason: null }] });
           emit({ choices: [{ index: 0, delta: {}, finish_reason: truncated ? 'length' : 'stop' }] });
         }
+        if(forceCompaction)emit({choices:[],usage:{prompt_tokens:reviewStep===1?30000:1000,completion_tokens:100,total_tokens:reviewStep===1?30100:1100}});
         res.end('data: [DONE]\n\n'); return;
       }
       const tool = !hasResult ? readTool : toolsSeen.find(x => x === 'StructuredOutput');
@@ -76,7 +83,7 @@ try {
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     const endpoint = 'http://127.0.0.1:' + server.address().port;
     const provider = { engine, baseUrl: endpoint + '/v1', model: 'claude-sonnet-4-5-20250929' };
-    const config = agentConfiguration({ root, runtime, stage: 'discover', dependencies: runtime, provider });
+    const config = agentConfiguration({ root, runtime, stage: 'discover', dependencies: runtime, provider, ...(focused?{profile:'focused-v1',outputTokens:4000,maxTurns:16}:{}) });
     writeFileSync(join(runtime, 'claude-mcp.json'), JSON.stringify(config.claudeMcp)); writeFileSync(join(runtime, 'opencode.json'), JSON.stringify(config.opencode));
     const prompt = 'Use the review MCP read_file tool to read head a.mjs lines 1-2, then ' + (engine === 'opencode' ? 'call submit_review with this exact object and finish with a short acknowledgement: ' : 'return exactly this JSON as final output (no markdown): ') + JSON.stringify(answer);
     // Match the Action parser's variadic-zero --tools flag; MCP is inline as in production.
@@ -96,8 +103,10 @@ try {
     }
     const ledger = readFileSync(join(root, 'discover-tools.jsonl'), 'utf8'); assert.match(ledger, /"type":"read"/);
     if (engine === 'opencode') assert.match(ledger, /"type":"submission"/);
+    if(focused)assert.match(ledger,/"via":"read_next"/);
+    if(forceCompaction){assert.equal(compactionRequests,1,'Real pinned CLI compaction request must occur');assert.equal(titleRequests,0,'Focused profile disables unaccounted title requests');const events=stdout.split('\n').flatMap(l=>{try{return[JSON.parse(l)];}catch{return[];}});const m=usageMetrics('opencode',events);assert.equal(m.input_tokens,40777,'Compactor usage must be included in CLI counters');assert.equal(m.output_tokens,477);assert.equal(m.intermediate_stop_events,1);const guard=usageBudget({inputLimit:35000,outputLimit:20000});assert.equal(guard.push(stdout),'input_limit');assert.equal(guard.input,37777,'Compactor step must trigger usage guard before subsequent review requests');console.log('PASS: pinned CLI compacted context with zero tools, preserved typed submission, counted compactor usage and enforced its usage guard');}
     assert.ok(requests >= 2);
     assert.ok(toolsSeen.length > 0 && toolsSeen.every(t => /^review_|^mcp__review__|^StructuredOutput$/.test(t)), 'Unexpected built-in tool exposed to the agent');
-    console.log(truncated ? 'PASS: OpenCode truncated stream was rejected despite valid JSON and CLI exit 0' : `PASS: ${engine} CLI used constrained MCP source tools and returned structured JSON against a local fake API`);
+    console.log(truncated ? 'PASS: OpenCode truncated stream was rejected despite valid JSON and CLI exit 0' : `PASS: ${engine}${focused?' focused':''} CLI used constrained MCP source tools and returned structured JSON against a local fake API`);
   }
 } finally { server?.close(); rmSync(root, { recursive: true, force: true }); }
