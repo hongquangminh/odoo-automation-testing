@@ -26,3 +26,7 @@ test('paired plan fixes identical cases and budgets, and rejects a same-model co
  assert.throws(()=>comparisonPlan({baseline:'vendor/a',challenger:'other/b',caseIds:['case-a','case-a']},fixtures),/Duplicate/);
  assert.throws(()=>comparisonPlan({baseline:'vendor/a',challenger:'other/b',caseIds:['case-a'],maxTurns:64},fixtures),/fixed/);
 });
+
+test('OpenCode metrics retain visible and reasoning tokens separately',async()=>{
+ const {usageMetrics}=await import('./control.mjs');const m=usageMetrics('opencode',[{type:'step_finish',part:{tokens:{input:100,output:1,reasoning:21,cache:{read:0,write:0}},cost:0}}]);assert.equal(m.reasoning_tokens,21);assert.equal(m.output_with_reasoning_tokens,22);
+});

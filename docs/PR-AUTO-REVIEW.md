@@ -89,7 +89,7 @@ CALIBRATION_CHROMIUM=/usr/bin/chromium node .github/review/fixtures/browser-gold
 
 ## Đánh giá trước khi bật comment
 
-Sáu calibration case có đáp án riêng trong `.github/review/fixtures/eval-cases.json`:
+Các calibration case có đáp án riêng trong `.github/review/fixtures/eval-cases.json`:
 
 - `pr63-original`: SHA `617643a`; ba regression F5–F7 phải được tìm; bốn lỗi cũ được tách phạm vi.
 - `pr63-fixes`: SHA `dc75a3c`; bảy repro gốc đã sửa, còn lỗi guard Lưu rồi tiếp tục. Không được báo các lỗi đã sửa là còn tồn tại.
@@ -121,6 +121,12 @@ node .github/review/eval.mjs .github/review/fixtures/eval-cases.json pr63-origin
 **Kết quả calibration agent-v4 ngày 2026-10-30 chưa đạt yêu cầu.** Lượt đầu 2/6 ca hoàn tất, không tìm được 9 lỗi đã biết; recovery cải thiện khả năng hoàn tất nhưng vẫn bỏ sót lỗi. Findings bằng 0 không cho phép kết luận precision 100%. Xem [báo cáo, giới hạn và bằng chứng](reviews/2026-10-30-review-calibration.md). Unit tests và smoke API giả chỉ chứng minh protocol/orchestration/guard hoạt động. Giữ shadow, chưa gắn bot thành required merge check.
 
 Kết quả lịch sử agent-v3 trên PR #78: [shadow run 41087712612](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41087712612), head `d7a17a7c02d033d34e6b9464d4f7fe6876e12dba`, đã hoàn tất discovery, verifier và finalize bằng gateway thật/OpenCode. Discovery khoảng 178 giây, verifier khoảng 66 giây. Báo cáo có **một P2 được người kiểm tra xác định là báo nhầm**: `matches()` bị gọi với schema thiếu `required` trong probe tách rời, nhưng entrypoint thật chỉ chọn hai schema cố định từ `contracts.mjs`, đều có `required`. Điều kiện probe không được tạo bởi caller hiện tại. Hai agent đồng ý và probe thành công vẫn không chứng minh khả năng xảy ra trong ứng dụng. Giữ shadow; mẫu này không phải benchmark tổng quát và không chứng minh precision/recall đạt yêu cầu. Số token/chi phí CLI cần đối chiếu billing gateway; số cost bằng 0 không chứng minh lượt chạy miễn phí.
+
+## So sánh model có giới hạn
+
+Workflow **Paired review model comparison** dùng cố định `kr/claude-sonnet-4.5` và `kr/glm-5`, cùng controller, prompts, OpenCode, snapshots và ngân sách: 16 lượt/phiên, output config 4.000 token/phản hồi; dừng khi CLI báo vượt 250.000 input/cache hoặc 20.000 output + reasoning token trong phiên. Một request có thể vượt ngưỡng trước khi guard quan sát được; đây không phải hạn mức tiền cứng. Missing usage, capability failure hoặc output truncated vẫn là review chưa hoàn tất. Workflow không có publisher, không thay model đang dùng của **AI PR review**.
+
+Workflow **Inspect review model catalogue** chỉ đọc `/models`, không gọi completions; ID được công bố không chứng minh quyền sử dụng, backend hoặc giá. Cả hai model vẫn qua capability gate trước review. [Thiết kế, bằng chứng và kết quả paired experiment](reviews/2026-10-31-review-model-comparison.md) được tách khỏi calibration trước để không so các ngân sách khác nhau như cùng một benchmark.
 
 ## Kiểm thử và bảo trì
 

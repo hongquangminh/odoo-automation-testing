@@ -1,0 +1,11 @@
+{
+  "baseline": "kr/claude-sonnet-4.5",
+  "challenger": "kr/glm-5",
+  "cases": [
+    "pr49-original",
+    "pr51-paired",
+    "pr54-paired",
+    "pr75-paired"
+  ],
+  "note": "One old regression and three newly evaluated PRs; not fully independent or guaranteed unseen in pretraining. Fixed aliases, same gateway, actual backend unverified."
+}

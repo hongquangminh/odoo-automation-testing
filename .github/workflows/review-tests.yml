@@ -1,7 +1,7 @@
 name: Review pipeline tests
 on:
   pull_request:
-    paths: ['.github/review/**', '.github/workflows/pr-review.yml', '.github/workflows/review-tests.yml', 'docs/PR-AUTO-REVIEW.md']
+    paths: ['.github/review/**', '.github/workflows/review-*.yml', '.github/workflows/pr-review.yml', 'docs/PR-AUTO-REVIEW.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: node .github/review/review.test.mjs
+      - run: node --test .github/review/*.test.mjs
       - name: Install pinned agents (no provider credentials)
         run: npm install --prefix "$RUNNER_TEMP/review-tools" @anthropic-ai/claude-code@2.1.312 opencode-ai@1.19.5
       - name: Claude CLI with a local fake Messages API

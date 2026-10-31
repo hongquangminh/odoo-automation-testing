@@ -8,15 +8,16 @@ import { SourceTools, validPath } from './source.mjs';
 import { discoveryPrompt, verificationPrompt } from './prompts.mjs';
 import { selectProvider } from './provider.mjs';
 import { loadSubmission, submissionPath } from './submission.mjs';
+import { usageBudget } from './usage-budget.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const need = (ok, message) => { if (!ok) throw new Error(message); };
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const writeJson = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 export function usageMetrics(engine, events) {
-  const rows = engine === 'claude' ? events.filter(e => e.type === 'result').slice(-1).map(e => ({ input: e.usage?.input_tokens, output: e.usage?.output_tokens, cache_read: e.usage?.cache_read_input_tokens, cache_write: e.usage?.cache_creation_input_tokens, cost: e.total_cost_usd })) : events.filter(e => e.type === 'step_finish').map(e => ({ input: e.part?.tokens?.input, output: e.part?.tokens?.output, cache_read: e.part?.tokens?.cache?.read, cache_write: e.part?.tokens?.cache?.write, cost: e.part?.cost }));
+  const rows = engine === 'claude' ? events.filter(e => e.type === 'result').slice(-1).map(e => ({ input: e.usage?.input_tokens, output: e.usage?.output_tokens, cache_read: e.usage?.cache_read_input_tokens, cache_write: e.usage?.cache_creation_input_tokens, cost: e.total_cost_usd })) : events.filter(e => e.type === 'step_finish').map(e => ({ input: e.part?.tokens?.input, output: e.part?.tokens?.output, reasoning: e.part?.tokens?.reasoning, cache_read: e.part?.tokens?.cache?.read, cache_write: e.part?.tokens?.cache?.write, cost: e.part?.cost }));
   const sum = field => { const values = rows.map(x => x[field]).filter(n => typeof n === 'number' && Number.isFinite(n) && n >= 0); return values.length ? values.reduce((a, b) => a + b, 0) : null; };
-  return { engine, input_tokens: sum('input'), output_tokens: sum('output'), cache_read_tokens: sum('cache_read'), cache_write_tokens: sum('cache_write'), cli_cost_estimate_usd: sum('cost'), billed_cost_usd: null, usage_scope: 'agent_cli_only; capability gate and retries may be omitted' };
+  return { engine, input_tokens: sum('input'), output_tokens: sum('output'), reasoning_tokens: sum('reasoning'), output_with_reasoning_tokens: sum('output') === null ? null : sum('output') + (sum('reasoning') || 0), cache_read_tokens: sum('cache_read'), cache_write_tokens: sum('cache_write'), cli_cost_estimate_usd: sum('cost'), billed_cost_usd: null, usage_scope: 'agent_cli_only; capability gate and retries may be omitted' };
 }
 function saveMetrics(root, runtime, stage, engine, events) {
   const metrics = usageMetrics(engine, events), start = Number(readFileSync(join(runtime, 'started.txt'), 'utf8'));
@@ -181,28 +182,38 @@ export function finalized(root) {
   const meta = json(join(root, 'manifest.json')), discovery = json(join(root, 'candidates.json')), verification = json(join(root, 'verification.json'));
   return buildReview(meta, discovery, verification, new SourceTools({ root, stage: 'verify' }), toolsLedger(root));
 }
-async function runOpenCode(root, runtime, stage) {
+export async function runOpenCode(root, runtime, stage) {
   const provider = json(join(root, 'provider.json'));
   const executable = process.env.OPENCODE_EXECUTABLE || 'opencode';
   rmSync(submissionPath(root, stage), { force: true });
   const env = { ...process.env, OPENCODE_CONFIG: join(runtime, 'opencode.json'), OPENCODE_DISABLE_PROJECT_CONFIG: 'true', OPENCODE_DISABLE_AUTOUPDATE: 'true', OPENCODE_DISABLE_DEFAULT_PLUGINS: 'true' };
   // The cwd contains only trusted generated configuration. Snapshot .claude/.opencode files are inert data elsewhere.
   const args = ['run', '--format', 'json', '--agent', 'review', '--model', 'review/' + provider.model, readFileSync(join(runtime, 'prompt.txt'), 'utf8')];
+  const limited = process.env.REVIEW_INPUT_LIMIT !== undefined || process.env.REVIEW_OUTPUT_LIMIT !== undefined;
+  const budget = limited ? usageBudget({ inputLimit: Number(process.env.REVIEW_INPUT_LIMIT), outputLimit: Number(process.env.REVIEW_OUTPUT_LIMIT) }) : null;
   const raw = await new Promise((done, fail) => {
     const child = spawn(executable, args, { cwd: runtime, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), 480000);
     // spawn streams stdout (no exec-style maxBuffer); this is our explicit memory/output cap.
-    child.stdout.on('data', d => { stdout += d; if (stdout.length > 5000000) child.kill('SIGKILL'); });
+    child.stdout.on('data', d => { stdout += d; if (stdout.length > 5000000 || budget?.push(d)) child.kill('SIGKILL'); });
     child.stderr.on('data', d => { stderr = (stderr + d).slice(-4000); });
     child.on('error', () => fail(new Error('Cannot start OpenCode')));
-    child.on('close', code => { clearTimeout(timer); code === 0 ? done(stdout) : fail(new Error('OpenCode failed; raw provider/process output omitted')); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      // Preserve safe counters on failures too; no candidates/report are invented.
+      const usageEvents = stdout.split('\n').flatMap(line => { try { const e=JSON.parse(line); return e.type==='step_finish'?[e]:[]; } catch { return []; } });
+      saveMetrics(root, runtime, stage, 'opencode', usageEvents);
+      if(budget){const meta=json(join(root,'manifest.json'));meta.metrics[stage].budget={input_limit:Number(process.env.REVIEW_INPUT_LIMIT),output_limit:Number(process.env.REVIEW_OUTPUT_LIMIT),observed_input_with_cache:budget.input,observed_output:budget.output,stopped:budget.reason,scope:'completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap'};writeJson(join(root,'manifest.json'),meta);}
+      if(budget?.reason)return fail(new Error('OpenCode usage budget stopped: '+budget.reason+'; incomplete review'));
+      code === 0 ? done(stdout) : fail(new Error('OpenCode failed; raw provider/process output omitted'));
+    });
   });
   const submission = loadSubmission(root, stage, process.env.REVIEW_API_KEY);
-  const { data, events } = parseOpenCodeOutput(raw, stage, process.env.REVIEW_API_KEY, submission);
+  const { data } = parseOpenCodeOutput(raw, stage, process.env.REVIEW_API_KEY, submission);
   writeJson(join(root, stage === 'discover' ? 'candidates.json' : 'verification.json'), data);
-  saveMetrics(root, runtime, stage, 'opencode', events);
 }
+
 async function main() {
   const [command, stage] = process.argv.slice(2), root = resolve(process.env.REVIEW_DATA_ROOT || '.review-data');
   mkdirSync(root, { recursive: true });

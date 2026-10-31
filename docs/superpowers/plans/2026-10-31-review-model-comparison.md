@@ -20,11 +20,13 @@
 
 ## Tasks
 
-- [ ] Write tests for safe model catalogue parsing (invalid IDs, duplicates, key echo, HTTP/redirect/size failures) and paired-plan input validation (same model, wrong case, budget ceilings).
-- [ ] Add catalogue diagnostic and paired-plan builder; run red/green tests. Prepare a one-time catalogue GET on branch if connector cannot dispatch manually; remove temporary push trigger before handoff.
-- [ ] Test/report per-stage observed-usage stop behavior in fake CLI before enabling bounded comparisons; retain partial metrics and failed status rather than a clean report.
-- [ ] Independently inspect three new PR snapshots and build source/repro gold labels before model calls; document limitations and negative controls.
-- [ ] Add manual paired comparison workflow with fixed budgets/controller identity, safe matrix values and no publisher; update calibration/audit actions to versions from #79.
+- [x] Write tests for safe model catalogue parsing (invalid IDs, duplicates, key echo, HTTP/redirect/size failures) and paired-plan input validation (same model, wrong case, budget ceilings).
+- [x] Add catalogue diagnostic and paired-plan builder; run red/green tests. Prepare a one-time catalogue GET on branch if connector cannot dispatch manually; remove temporary push trigger before handoff.
+- [x] Test/report per-stage observed-usage stop behavior in fake CLI before enabling bounded comparisons; retain partial metrics and failed status rather than a clean report.
+- [x] Independently inspect three new PR snapshots and build source/repro gold labels before model calls; document limitations and negative controls.
+- [x] Add manual paired comparison workflow with fixed budgets/controller identity, safe matrix values and no publisher; update calibration/audit actions to versions from #79.
 - [ ] Run unit/CLI fake API smoke/actionlint. Publish a reviewable PR and execute one bounded paired sweep if both models pass capability gates.
 - [ ] Inspect all reports/partial audits; label candidates and findings, measure recall/precision/coverage/runtime and known billing limitations. Preserve failures and do not combine with old-budget baseline.
 - [ ] Remove temporary launch triggers, publish results and next decision; keep shadow. Confirm CI; no approve/merge.
+
+Implementation review: fresh reviewer found two P2 gaps (CLI synthesizes zero usage; reasoning output separate). Both reproduced with failing tests, then fixed; all-zero input/cache now stops as usage_missing, output guard counts visible+reasoning, metrics preserve reasoning separately. No other concrete blocker reported. Same-budget comparison awaits actual runs; no quality claim yet.

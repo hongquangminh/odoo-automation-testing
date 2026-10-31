@@ -1,0 +1,45 @@
+{
+  "reviewer": "Codex independent source review and full historical Chromium/API-mock replay; not human adjudication",
+  "cases": {
+    "pr51-paired": {
+      "head": "bfd605a65dbcff57d30a110e310d9d715015fe21",
+      "known_expected": [
+        "compare-response-overwrites-newer-selection"
+      ],
+      "evidence": "Select A/B and compare with first request pending; switch picks to C/D and compare; second response renders NEWER_PAIR, then first overwrites panel with OLDER_PAIR while C/D stay selected. Full results.html and nav/assets, all requests mocked."
+    },
+    "pr54-paired": {
+      "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+      "known_expected": [
+        "saved-filter-delete-storage-error-success",
+        "saved-filter-hidden-button-visible"
+      ],
+      "evidence": "Full index.html/assets. Storage write throws after selecting a saved filter; delete confirmation displays success while original filter remains stored and offered. Separately hidden attribute is present but inline CSS display wins and the button is visible."
+    },
+    "pr75-paired": {
+      "head": "568721b0130bef05a11e25070167521cecd33349",
+      "known_expected": [],
+      "evidence": "Source inspected for checkAll/idConflicts and /api/save/upload validation. Negative control, not a bug-free proof; endpoint regression test result recorded separately.",
+      "endpoint_test": {
+        "command": "node --test --test-name-pattern='@id trùng với file khác' web/e2e.test.mjs",
+        "passed": 1,
+        "failed": 0,
+        "environment": "isolated historical tree, temporary data, localhost only, ODOO_URL and ODOO19E_URL empty; no Odoo/AI requests"
+      }
+    }
+  },
+  "chromium_results": [
+    {
+      "id": "saved-filter-hidden-button-visible",
+      "status": "reproduced"
+    },
+    {
+      "id": "saved-filter-delete-storage-error-success",
+      "status": "reproduced"
+    },
+    {
+      "id": "compare-response-overwrites-newer-selection",
+      "status": "reproduced"
+    }
+  ]
+}

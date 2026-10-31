@@ -1,0 +1,127 @@
+name: Paired review model comparison
+on:
+  # One authorized bounded sweep; remove this launch before handoff.
+  push:
+    branches: [codex/review-model-comparison]
+    paths: ['.github/workflows/review-model-comparison.yml']
+  workflow_dispatch:
+    inputs:
+      case_set:
+        description: Fixed evaluation cases, always paired and shadow
+        type: choice
+        options: [all, pr49-original, pr51-paired, pr54-paired, pr75-paired]
+        default: all
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+concurrency:
+  group: paired-review-comparison-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          CASE_SET: ${{ inputs.case_set || 'all' }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {comparisonPlan} from './.github/review/comparison.mjs';
+          const ids=['pr49-original','pr51-paired','pr54-paired','pr75-paired'];
+          if(process.env.CASE_SET!=='all'&&!ids.includes(process.env.CASE_SET))throw new Error('Unknown comparison case');
+          const fixtures=JSON.parse(fs.readFileSync('.github/review/fixtures/eval-cases.json','utf8'));
+          const plan=comparisonPlan({baseline:'kr/claude-sonnet-4.5',challenger:'kr/glm-5',caseIds:process.env.CASE_SET==='all'?ids:[process.env.CASE_SET]},fixtures);
+          // Do not put a model alias that might also be configured as a secret in job outputs.
+          const matrix={include:plan.map(({arm,case_id,pr})=>({arm,case_id,pr}))};
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'matrix='+JSON.stringify(matrix)+'\n');
+          NODE
+  compare:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.arm }}-${{ matrix.case_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REVIEW_DATA_ROOT: ${{ github.workspace }}/.comparison-data
+      REVIEW_DEPENDENCIES: ${{ github.workspace }}/node_modules
+      REVIEW_PROBE_IMAGE: node@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+      REVIEW_MAX_TURNS: '16'
+      REVIEW_OUTPUT_TOKENS: '4000'
+      REVIEW_INPUT_LIMIT: '250000'
+      REVIEW_OUTPUT_LIMIT: '20000'
+      REVIEW_ENGINE: opencode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Freeze the same historical source for both arms
+        run: node .github/review/control.mjs prepare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.pr }}
+          EVALUATION_CASE: ${{ matrix.case_id }}
+          REVIEW_MODE: shadow
+      - name: Require snapshot and stamp comparison identity
+        env:
+          COMPARISON_ARM: ${{ matrix.arm }}
+          COMPARISON_CASE: ${{ matrix.case_id }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const file=process.env.REVIEW_DATA_ROOT+'/manifest.json',meta=JSON.parse(fs.readFileSync(file,'utf8'));
+          if(!['baseline','challenger'].includes(process.env.COMPARISON_ARM))throw new Error('Invalid arm');
+          meta.comparison={arm:process.env.COMPARISON_ARM,controller:process.env.GITHUB_WORKFLOW_SHA,run_id:process.env.GITHUB_RUN_ID,case_id:process.env.COMPARISON_CASE,engine:'opencode',max_turns:16,output_tokens:4000,input_limit:250000,output_limit:20000};
+          fs.writeFileSync(file,JSON.stringify(meta,null,2)+'\n');
+          NODE
+      - name: Prepare identical trusted dependencies and pinned OpenCode
+        run: |
+          npm ci --ignore-scripts
+          docker pull "$REVIEW_PROBE_IMAGE"
+          npm install --prefix "$RUNNER_TEMP/review-tools" opencode-ai@1.19.5
+      - name: Check the selected alias with the same capability gate
+        env:
+          COMPARISON_ARM: ${{ matrix.arm }}
+          REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
+          REVIEW_BASE_URL: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
+        run: |
+          if [ "$COMPARISON_ARM" = baseline ]; then export REVIEW_MODEL=kr/claude-sonnet-4.5; else export REVIEW_MODEL=kr/glm-5; fi
+          node .github/review/control.mjs probe
+      - name: Bounded discovery and independent verifier, shadow only
+        env:
+          REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
+          OPENCODE_EXECUTABLE: ${{ runner.temp }}/review-tools/node_modules/.bin/opencode
+        run: |
+          node .github/review/control.mjs configure discover
+          node .github/review/control.mjs opencode discover
+          node .github/review/control.mjs configure verify
+          node .github/review/control.mjs opencode verify
+          node .github/review/control.mjs finalize
+      - name: Emit complete or incomplete audit without re-running a model
+        if: always()
+        run: |
+          if [ -f "$REVIEW_DATA_ROOT/manifest.json" ]; then node .github/review/audit.mjs; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: calibration-${{ matrix.arm }}-${{ matrix.case_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.REVIEW_DATA_ROOT }}
+          include-hidden-files: true
+          retention-days: 14
