@@ -30,3 +30,5 @@
 - [ ] Remove temporary launch triggers, publish results and next decision; keep shadow. Confirm CI; no approve/merge.
 
 Implementation review: fresh reviewer found two P2 gaps (CLI synthesizes zero usage; reasoning output separate). Both reproduced with failing tests, then fixed; all-zero input/cache now stops as usage_missing, output guard counts visible+reasoning, metrics preserve reasoning separately. No other concrete blocker reported. Same-budget comparison awaits actual runs; no quality claim yet.
+
+Offline evaluator added with RED→GREEN tests for incomplete reviews, planned case coverage, duplicate/missing arms, controller/budget/SHA/run/model identity. Reviewer noted whole-case omission and identity/partial-usage assembly risks; explicit experiment manifest and cache/stage totals now address them.

@@ -35,7 +35,7 @@ Both model arms must use the same controller SHA, snapshot SHAs, engine and limi
 
 ## Result
 
-The paired sweep results and all failures will be recorded here after inspection. No model switch or auto-comment decision is made from a catalogue entry or a pipeline passing tests. Keep shadow.
+The fixed [paired sweep](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41168216887) uses controller `5782c68f85470961e7d9514e2894fcc5bf77a066`. Results and all failures are recorded after inspection. No model switch or auto-comment decision is made from a catalogue entry or a pipeline passing tests. Keep shadow.
 
 ## Reproduction and operation
 
@@ -45,3 +45,11 @@ The paired sweep results and all failures will be recorded here after inspection
 - Workflow **Paired review model comparison**: fixed aliases, one/all fixed cases, always shadow, no publisher.
 - Workflow **Inspect calibration artifacts**: after a run completes, read its complete/incomplete artifacts without another model call. Audit now includes model alias, experiment identity, budgets, source reads and actual probe scripts.
 - Original calibration and audit workflows use the same SHA-pinned Node 24 action versions as #79. That changes the Action runtime; application Node remains 22.
+
+### Implementation verification
+
+A fresh independent implementation reviewer found two usage-budget P2 issues before any paired model call: OpenCode synthesizes all-zero counters on absent upstream usage, and reports reasoning separately from visible output. Both were reproduced with failing tests then fixed. Input/cache missing or all-zero now stops incomplete; output guard counts visible+reasoning; audits retain the separate reasoning field. The review found no additional current-caller blocker in credentials, fixture isolation, shadow, fixed inputs or backwards-compatible unlimited callers.
+
+The offline `paired-results.mjs` evaluator rejects mixed controller/snapshot/budgets/run IDs/model aliases, omitted planned cases, duplicate or missing arms, and candidate labels that omit a candidate. Pipeline failures remain incomplete and count as missed in end-to-end recall; findings precision remains null when no finding is accepted.
+
+Before aggregate publication the input bundle is checked against the exact four-case experiment manifest. Both arms of a case cannot silently disappear from the recall denominator. Token totals include available cache/reasoning counters and list observed stages; they can still omit failed upstream attempts and are not invoice totals.

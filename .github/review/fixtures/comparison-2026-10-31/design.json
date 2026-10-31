@@ -7,5 +7,7 @@
     "pr54-paired",
     "pr75-paired"
   ],
-  "note": "One old regression and three newly evaluated PRs; not fully independent or guaranteed unseen in pretraining. Fixed aliases, same gateway, actual backend unverified."
+  "note": "One old regression and three newly evaluated PRs; not fully independent or guaranteed unseen in pretraining. Fixed aliases, same gateway, actual backend unverified.",
+  "run_id": 41168216887,
+  "controller": "5782c68f85470961e7d9514e2894fcc5bf77a066"
 }

@@ -1,9 +1,5 @@
 name: Paired review model comparison
 on:
-  # One authorized bounded sweep; remove this launch before handoff.
-  push:
-    branches: [codex/review-model-comparison]
-    paths: ['.github/workflows/review-model-comparison.yml']
   workflow_dispatch:
     inputs:
       case_set:

@@ -1,9 +1,5 @@
 name: Inspect review model catalogue
 on:
-  # One read-only discovery for this authorized comparison; remove before handoff.
-  push:
-    branches: [codex/review-model-comparison]
-    paths: ['.github/workflows/review-model-catalogue.yml']
   workflow_dispatch:
 permissions:
   contents: read
