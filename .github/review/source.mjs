@@ -62,10 +62,18 @@ export class SourceTools {
     if (lines.at(-1) === '') lines.pop();
     return lines;
   }
+  /** Số candidate của discovery khi đang ở lượt verify; undefined nếu chưa có (giữ nguyên yêu cầu đọc source). */
+  candidateCount() {
+    if (this.stage !== 'verify') return undefined;
+    const file = join(this.root, 'candidates.json');
+    if (!existsSync(file)) return undefined;
+    const findings = JSON.parse(readFileSync(file, 'utf8')).findings;
+    return Array.isArray(findings) ? findings.length : undefined;
+  }
   async call(name, args = {}) {
     if (name === 'submit_review') {
       need(this.events.filter(e => e.type === 'submission').length < 3, 'Submission budget exhausted');
-      assertStageCoverage(this.manifest, this.stage, this.events);
+      assertStageCoverage(this.manifest, this.stage, this.events, { candidateCount: this.candidateCount() });
       const result = saveSubmission(this.root, this.stage, args, process.env.REVIEW_API_KEY);
       this.record({ type: 'submission' }); return result;
     }

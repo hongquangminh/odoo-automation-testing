@@ -69,6 +69,19 @@ test('rejected discovery claims cannot survive as a public summary', () => {
   assert.doesNotMatch(formatComment(report), /invented destructive bug/);
   assert.equal(report.discovery_summary, d.summary);
 });
+test('a verifier with no candidates needs the full diff but no source read; candidates still require reading', () => {
+  const m = { ...meta, files: [{ path: finding.path }], trees: { head: [finding.path], base: [] } };
+  const empty = { ...discovery, findings: [] }, noDecisions = { ...verification, decisions: [] };
+  const discoverRead = [{ type: 'changes', stage: 'discover', paths: [finding.path] }, { type: 'read', stage: 'discover', ref: 'head', path: finding.path, start: 1, end: 3 }];
+  const ledger = [...discoverRead, { type: 'changes', stage: 'verify', paths: [finding.path] }];
+  const report = buildReview(m, empty, noDecisions, source, ledger);
+  assert.equal(report.findings.length, 0);
+  assert.deepEqual(report.coverage.verify.unread_changed, [finding.path]);
+  assert.ok(report.omissions.some(o => o.startsWith('verify: chưa đọc source')));
+  assert.throws(() => buildReview(m, empty, noDecisions, source, discoverRead), /verify diff coverage/);
+  assert.throws(() => buildReview(m, discovery, verification, source, ledger), /verify source coverage/);
+  assert.throws(() => buildReview(m, empty, noDecisions, source, [{ type: 'changes', stage: 'discover', paths: [finding.path] }, ...ledger.slice(2)]), /discover source coverage/);
+});
 test('coverage reports actual read paths and calls rather than implying full review', () => {
   const m = { ...meta, files: [{ path: finding.path }, { path: 'web/unread.mjs' }], trees: { head: [finding.path, 'web/unread.mjs'], base: [] } };
   const ledger = ['discover', 'verify'].flatMap(stage => [{ type: 'changes', stage, paths: [finding.path, 'web/unread.mjs'] }, { type: 'read', stage, ref: 'head', path: finding.path, start: 1, end: 3, chars: 45 }]);
@@ -465,6 +478,24 @@ test('MCP submission returns missing coverage feedback before accepting a final 
     await tools.call('read_file', { ref: 'head', path: 'web/a.mjs' });
     assert.equal((await tools.call('submit_review', verification)).accepted, true);
     assert.deepEqual(loadSubmission(f.root, 'verify'), verification);
+  } finally { f.cleanup(); }
+});
+test('MCP verify submission skips the source-read requirement only when discovery produced no candidates', async () => {
+  const f = fixture();
+  try {
+    const empty = { head: SHA, base: BASE, decisions: [], limitations: [] };
+    writeFileSync(join(f.root, 'candidates.json'), JSON.stringify({ ...discovery, findings: [] }));
+    const tools = new SourceTools({ root: f.root, stage: 'verify' });
+    await assert.rejects(tools.call('submit_review', empty), /diff coverage/);
+    await tools.call('changes');
+    assert.equal((await tools.call('submit_review', empty)).accepted, true);
+    writeFileSync(join(f.root, 'candidates.json'), JSON.stringify(discovery));
+    const withCandidates = new SourceTools({ root: f.root, stage: 'verify' });
+    await withCandidates.call('changes');
+    await assert.rejects(withCandidates.call('submit_review', verification), /source coverage/);
+    const discover = new SourceTools({ root: f.root, stage: 'discover' });
+    await discover.call('changes');
+    await assert.rejects(discover.call('submit_review', { ...discovery, findings: [] }), /source coverage/);
   } finally { f.cleanup(); }
 });
 test('a structured submission survives a prose final answer but never a truncated CLI', () => {
