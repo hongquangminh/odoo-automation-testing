@@ -1,0 +1,21 @@
+{
+  "run_id": 41146156642,
+  "controller_sha": "0fdff0d4e6b15f06020e981e092212870b71b366",
+  "core_controller_same_as": "bfa183c3efa8cdcc64038885c845a095207c06e0",
+  "case": "pr78-control",
+  "head": "d7a17a7c02d033d34e6b9464d4f7fe6876e12dba",
+  "pipeline_completed": true,
+  "candidate_count": 1,
+  "candidate_true": 0,
+  "candidate_false": 1,
+  "verifier_confirmed_count": 0,
+  "verifier_rejected_count": 1,
+  "published_findings": 0,
+  "precision": null,
+  "known_bug_recall": null,
+  "agent_wall_ms": 358430,
+  "cli_input_tokens": 1237353,
+  "cli_output_tokens": 9470,
+  "billed_cost_usd": null,
+  "note": "Discovery repeats known hypothetical-helper candidate; verifier rejects correctly. A tuning control, not held-out evidence of broad precision."
+}

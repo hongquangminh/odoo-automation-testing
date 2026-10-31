@@ -1,0 +1,28 @@
+{
+  "head": "617643a41a379f444ad852750e80ffb163cdf985",
+  "reviewer": "Codex independent source review and historical Chromium/API-mock replay; not a human adjudication or model confidence score",
+  "findings": [],
+  "candidate_labels": [
+    {
+      "id": "F1",
+      "valid": false,
+      "case_id": "synchronous-event-loop-race",
+      "severity_correct": false,
+      "reason": "The real /api/stop check and stopRun call are synchronous; child close cannot interleave there. The probe sets proc=null manually and never invokes the real endpoint."
+    },
+    {
+      "id": "F2",
+      "valid": false,
+      "case_id": "preexisting-conversion-cost-unmeasured",
+      "severity_correct": false,
+      "reason": "Both base and head save() already call check() and asGherkin(); the claim of an introduced double conversion and measured 4s/2s impact is unsupported. Probe mocks conversion using node --version."
+    }
+  ],
+  "known_expected": [
+    "stop-button-empty-dataset",
+    "editor-name-snapshot-race",
+    "editor-check-http500-overwrite"
+  ],
+  "known_detected": [],
+  "pipeline_completed": true
+}

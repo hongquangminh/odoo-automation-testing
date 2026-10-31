@@ -14,9 +14,9 @@ const need = (ok, message) => { if (!ok) throw new Error(message); };
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const writeJson = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 export function usageMetrics(engine, events) {
-  const rows = engine === 'claude' ? events.filter(e => e.type === 'result').slice(-1).map(e => ({ input: e.usage?.input_tokens, output: e.usage?.output_tokens, cost: e.total_cost_usd })) : events.filter(e => e.type === 'step_finish').map(e => ({ input: e.part?.tokens?.input, output: e.part?.tokens?.output, cost: e.part?.cost }));
+  const rows = engine === 'claude' ? events.filter(e => e.type === 'result').slice(-1).map(e => ({ input: e.usage?.input_tokens, output: e.usage?.output_tokens, cache_read: e.usage?.cache_read_input_tokens, cache_write: e.usage?.cache_creation_input_tokens, cost: e.total_cost_usd })) : events.filter(e => e.type === 'step_finish').map(e => ({ input: e.part?.tokens?.input, output: e.part?.tokens?.output, cache_read: e.part?.tokens?.cache?.read, cache_write: e.part?.tokens?.cache?.write, cost: e.part?.cost }));
   const sum = field => { const values = rows.map(x => x[field]).filter(n => typeof n === 'number' && Number.isFinite(n) && n >= 0); return values.length ? values.reduce((a, b) => a + b, 0) : null; };
-  return { engine, input_tokens: sum('input'), output_tokens: sum('output'), cli_cost_estimate_usd: sum('cost') };
+  return { engine, input_tokens: sum('input'), output_tokens: sum('output'), cache_read_tokens: sum('cache_read'), cache_write_tokens: sum('cache_write'), cli_cost_estimate_usd: sum('cost'), billed_cost_usd: null, usage_scope: 'agent_cli_only; capability gate and retries may be omitted' };
 }
 function saveMetrics(root, runtime, stage, engine, events) {
   const metrics = usageMetrics(engine, events), start = Number(readFileSync(join(runtime, 'started.txt'), 'utf8'));

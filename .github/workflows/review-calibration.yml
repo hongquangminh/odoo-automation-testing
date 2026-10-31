@@ -1,0 +1,101 @@
+name: Review quality calibration
+on:
+  workflow_dispatch:
+    inputs:
+      case_id:
+        description: Fixed historical case, always shadow
+        type: choice
+        options: [all, pr63-original, pr63-fixes, pr47-original, pr49-original, pr77-final, pr78-control]
+        default: all
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+concurrency:
+  group: review-calibration-${{ github.ref }}-${{ inputs.case_id || 'all' }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.cases.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - id: cases
+        env:
+          CASE_ID: ${{ inputs.case_id || 'all' }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const cases=JSON.parse(fs.readFileSync('.github/review/fixtures/eval-cases.json','utf8'));
+          const selected=cases.filter(c=>process.env.CASE_ID==='all'||c.id===process.env.CASE_ID);
+          if(!selected.length) throw new Error('Unknown calibration case');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'matrix='+JSON.stringify({include:selected.map(c=>({case_id:c.id,pr:c.pr}))})+'\n');
+          NODE
+  calibrate:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.case_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      REVIEW_DATA_ROOT: ${{ github.workspace }}/.calibration-data
+      REVIEW_DEPENDENCIES: ${{ github.workspace }}/node_modules
+      REVIEW_PROBE_IMAGE: node@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+      REVIEW_MAX_TURNS: ${{ vars.REVIEW_MAX_TURNS || '48' }}
+      REVIEW_OUTPUT_TOKENS: ${{ vars.REVIEW_OUTPUT_TOKENS || '16000' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Prepare pinned historical source without gold answers
+        run: node .github/review/control.mjs prepare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ matrix.pr }}
+          EVALUATION_CASE: ${{ matrix.case_id }}
+          REVIEW_MODE: shadow
+      - name: Require an approved snapshot before provider calls
+        run: test -f "$REVIEW_DATA_ROOT/manifest.json"
+      - name: Prepare trusted dependencies and pinned OpenCode
+        run: |
+          npm ci --ignore-scripts
+          docker pull "$REVIEW_PROBE_IMAGE"
+          npm install --prefix "$RUNNER_TEMP/review-tools" opencode-ai@1.19.5
+      - name: Check current Chat Completions capability
+        run: node .github/review/control.mjs probe
+        env:
+          REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
+          REVIEW_BASE_URL: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL || secrets.REVIEW_MODEL || 'kr/claude-sonnet-4.5' }}
+          REVIEW_ENGINE: opencode
+      - name: Independent discovery and verification, always shadow
+        env:
+          REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
+          OPENCODE_EXECUTABLE: ${{ runner.temp }}/review-tools/node_modules/.bin/opencode
+        run: |
+          node .github/review/control.mjs configure discover
+          node .github/review/control.mjs opencode discover
+          node .github/review/control.mjs configure verify
+          node .github/review/control.mjs opencode verify
+          node .github/review/control.mjs finalize
+      - name: Emit report for independent audit
+        if: always()
+        run: node .github/review/audit.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: calibration-${{ matrix.case_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.REVIEW_DATA_ROOT }}
+          include-hidden-files: true
+          retention-days: 14

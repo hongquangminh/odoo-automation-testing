@@ -1,0 +1,55 @@
+name: Inspect calibration artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Calibration workflow run ID in this repository
+        required: true
+        type: number
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Require the selected calibration run to be complete
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          node --input-type=module <<'NODE'
+          if(!/^\d+$/.test(process.env.RUN_ID)) throw new Error('Invalid run ID');
+          const r=await fetch('https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+process.env.RUN_ID,{headers:{Authorization:'Bearer '+process.env.GITHUB_TOKEN,Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(15000)});
+          if(!r.ok) throw new Error('GitHub run status HTTP '+r.status);
+          const run=await r.json();
+          if(run.status!=='completed') throw new Error('Selected run is still active; inspect after it completes');
+          NODE
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: calibration-*
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          path: ${{ runner.temp }}/calibration-audit
+      - name: Emit completed and incomplete evidence without calling a model
+        env:
+          AUDIT_ROOT: ${{ runner.temp }}/calibration-audit
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import {auditReview,auditChunks} from './.github/review/audit.mjs';
+          for(const artifact of fs.readdirSync(process.env.AUDIT_ROOT)) {
+            const root=path.join(process.env.AUDIT_ROOT,artifact);
+            if(!fs.statSync(root).isDirectory()) continue;
+            for(const chunk of auditChunks(auditReview(root))) console.log('CALIB_AUDIT '+JSON.stringify({artifact,...chunk}));
+          }
+          NODE

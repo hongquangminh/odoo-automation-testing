@@ -1,0 +1,78 @@
+{
+  "case": "pr78-control",
+  "head": "d7a17a7c02d033d34e6b9464d4f7fe6876e12dba",
+  "sample_size": 0,
+  "true_findings": 0,
+  "false_findings": 0,
+  "candidate_count": 1,
+  "uncertain_count": 0,
+  "rejected_count": 1,
+  "coverage": {
+    "discover": {
+      "changed_files": 12,
+      "read_changed_files": 6,
+      "unread_changed": [
+        ".github/review/mcp.mjs",
+        ".github/review/review.test.mjs",
+        ".github/review/smoke.mjs",
+        ".github/workflows/review-provider-diagnostic.yml",
+        "docs/PR-AUTO-REVIEW.md",
+        "docs/superpowers/plans/2026-10-30-review-submission.md"
+      ],
+      "read_calls": 20,
+      "source_chars": 54686,
+      "probes": 8
+    },
+    "verify": {
+      "changed_files": 12,
+      "read_changed_files": 1,
+      "unread_changed": [
+        ".github/review/control.mjs",
+        ".github/review/mcp.mjs",
+        ".github/review/prompts.mjs",
+        ".github/review/provider.mjs",
+        ".github/review/review.test.mjs",
+        ".github/review/smoke.mjs",
+        ".github/review/source.mjs",
+        ".github/workflows/pr-review.yml",
+        ".github/workflows/review-provider-diagnostic.yml",
+        "docs/PR-AUTO-REVIEW.md",
+        "docs/superpowers/plans/2026-10-30-review-submission.md"
+      ],
+      "read_calls": 3,
+      "source_chars": 7794,
+      "probes": 3
+    }
+  },
+  "agent_metrics": {
+    "discover": {
+      "engine": "opencode",
+      "input_tokens": 1065028,
+      "output_tokens": 7466,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cli_cost_estimate_usd": 0,
+      "billed_cost_usd": null,
+      "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+      "wall_ms": 268489
+    },
+    "verify": {
+      "engine": "opencode",
+      "input_tokens": 172325,
+      "output_tokens": 2004,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cli_cost_estimate_usd": 0,
+      "billed_cost_usd": null,
+      "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+      "wall_ms": 89941
+    }
+  },
+  "precision": null,
+  "known_bug_recall": null,
+  "missed": [],
+  "severity_errors": 0,
+  "repeated_known_false_alarms": [],
+  "wrongly_reported_fixed": [],
+  "note": "Independent reviewer labels establish correctness; this script only computes metrics, not model confidence. Calibration cases do not establish general model quality."
+}
