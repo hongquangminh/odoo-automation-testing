@@ -112,6 +112,18 @@ test('an incomplete audit exposes partial evidence and never masquerades as a cl
     assert.equal(audit.verification, null);
   } finally { f.cleanup(); }
 });
+test('audit preserves a validated submission after CLI stop without claiming a completed stage', () => {
+  const f = fixture();
+  try {
+    saveSubmission(f.root, 'discover', discovery);
+    const a = auditReview(f.root);
+    assert.equal(a.completed, false);
+    assert.equal(a.findings, null);
+    assert.equal(a.discovery, null);
+    assert.equal(a.partial_submissions.discover.findings[0].id, 'F1');
+  } finally { f.cleanup(); }
+});
+
 test('bad or rejected quotes cannot discard other independently confirmed findings', () => {
   const d = clone(discovery), v = clone(verification);
   d.findings.push({ ...finding, id: 'F2', quote: 'invented();' });

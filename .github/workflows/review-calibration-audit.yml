@@ -1,5 +1,9 @@
 name: Inspect calibration artifacts
 on:
+  # One artifact-only collection after the completed paired sweep; remove after collection.
+  push:
+    branches: [codex/review-model-comparison]
+    paths: ['.github/workflows/review-calibration-audit.yml']
   workflow_dispatch:
     inputs:
       run_id:
@@ -24,7 +28,7 @@ jobs:
       - name: Require the selected calibration run to be complete
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ inputs.run_id || '41168216887' }}
         run: |
           node --input-type=module <<'NODE'
           if(!/^\d+$/.test(process.env.RUN_ID)) throw new Error('Invalid run ID');
@@ -37,7 +41,7 @@ jobs:
         with:
           pattern: calibration-*
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ inputs.run_id || '41168216887' }}
           path: ${{ runner.temp }}/calibration-audit
       - name: Emit completed and incomplete evidence without calling a model
         env:

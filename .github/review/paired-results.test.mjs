@@ -21,3 +21,10 @@ test('omitting both arms of a planned case or mixing runs/models cannot inflate 
  assert.throws(()=>pairedResults(entries,[fixture],{...experiment,cases:['case','missing']}),/case set/);
  for(const change of [a=>a.meta.comparison.run_id='2',a=>a.meta.model='wrong/alias']){const a=audit('challenger');change(a);assert.throws(()=>pairedResults([entries[0],{case_id:'case',audit:a,labels}],[fixture],experiment),/identity mismatch/);}
 });
+
+test('submitted candidates on a stopped CLI are audited and labeled without becoming accepted findings',()=>{
+ const a=audit('baseline',false);a.discovery=null;a.partial_submissions={discover:{findings:[{id:'C1'}]}};
+ const cl={...labels,candidate_labels:[{id:'C1',valid:true,case_id:'real-bug'}]};
+ const r=pairedResults([{case_id:'case',audit:a,labels:cl},{case_id:'case',audit:audit('challenger'),labels}],[fixture],experiment);
+ assert.equal(r.arms.baseline.candidate_count,1);assert.equal(r.arms.baseline.candidate_true,1);assert.equal(r.arms.baseline.known_detected,0);assert.equal(r.arms.baseline.precision,null);assert.equal(r.rows[0].candidates_from_completed_stage,false);
+});
