@@ -1,0 +1,6 @@
+{
+  "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+  "findings": [],
+  "candidate_labels": [],
+  "note": "No structured candidates or completed findings to adjudicate. Gold defects independently reproduced using full historical HTML with browser/API mocks; no finding validity inferred from model confidence."
+}

@@ -1,0 +1,317 @@
+{
+  "config_sha256": "13988d0fa5ae5dc76f9c0c520575cc3367bc80f173c265c27a199ae05a1722eb",
+  "operational_comparison_available": true,
+  "quality_comparison_available": false,
+  "operational_paired_cases": [
+    "pr49-original",
+    "pr54-paired"
+  ],
+  "quality_paired_cases": [],
+  "run_id": "41190407376",
+  "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+  "attempt": 1,
+  "model": "cmc/MiniMaxAI/MiniMax-M3",
+  "budgets": {
+    "max_turns": 16,
+    "output_tokens": 4000,
+    "input_limit": 250000,
+    "output_limit": 20000
+  },
+  "arms": {
+    "legacy": {
+      "cases": 2,
+      "completed": 0,
+      "incomplete": 2,
+      "known_expected": 4,
+      "known_detected": 0,
+      "known_bug_recall_end_to_end": 0,
+      "true_findings": 0,
+      "false_findings": 0,
+      "precision": null,
+      "candidate_count": 0,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 443379,
+      "cli_output_tokens": 14944,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 14944,
+      "agent_wall_ms": 125507,
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "billed_cost_usd": null,
+      "review_cases_started": 2
+    },
+    "focused-v1": {
+      "cases": 2,
+      "completed": 0,
+      "incomplete": 2,
+      "known_expected": 4,
+      "known_detected": 0,
+      "known_bug_recall_end_to_end": 0,
+      "true_findings": 0,
+      "false_findings": 0,
+      "precision": null,
+      "candidate_count": 0,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 121980,
+      "cli_output_tokens": 9092,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 9092,
+      "agent_wall_ms": 86739,
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "billed_cost_usd": null,
+      "review_cases_started": 2
+    }
+  },
+  "rows": [
+    {
+      "arm": "legacy",
+      "case_id": "pr49-original",
+      "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+      "completed": false,
+      "known_expected": [
+        "ai-save-response-dirty-race",
+        "ai-file-check-server-error"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 265972,
+      "cli_output_tokens": 10197,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 10197,
+      "agent_wall_ms": 76204,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [
+        "input_limit"
+      ],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 7,
+          "source_chars": 43781,
+          "delivered_lines": 627,
+          "unique_lines": 607,
+          "repeated_lines": 20,
+          "required_regions": 2,
+          "covered_regions": 2
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 2,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 1,
+        "job_id": 124505911111,
+        "run_id": 41190407376,
+        "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+        "job_conclusion": "failure",
+        "failed_stage": "discover",
+        "error": "OpenCode usage budget stopped: input_limit; incomplete review",
+        "log_url": "https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41190407376/job/124505911111"
+      }
+    },
+    {
+      "arm": "focused-v1",
+      "case_id": "pr49-original",
+      "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+      "completed": false,
+      "known_expected": [
+        "ai-save-response-dirty-race",
+        "ai-file-check-server-error"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 67711,
+      "cli_output_tokens": 4554,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 4554,
+      "agent_wall_ms": 48791,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 6,
+          "source_chars": 31945,
+          "delivered_lines": 482,
+          "unique_lines": 414,
+          "repeated_lines": 68,
+          "required_regions": 2,
+          "covered_regions": 2
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 2,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 1,
+        "job_id": 124505911075,
+        "run_id": 41190407376,
+        "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+        "job_conclusion": "failure",
+        "failed_stage": "discover",
+        "error": "Missing structured submission: agent must call submit_review",
+        "log_url": "https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41190407376/job/124505911075"
+      }
+    },
+    {
+      "arm": "legacy",
+      "case_id": "pr54-paired",
+      "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+      "completed": false,
+      "known_expected": [
+        "saved-filter-delete-storage-error-success",
+        "saved-filter-hidden-button-visible"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 177407,
+      "cli_output_tokens": 4747,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 4747,
+      "agent_wall_ms": 49303,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 8,
+          "source_chars": 51316,
+          "delivered_lines": 712,
+          "unique_lines": 711,
+          "repeated_lines": 1,
+          "required_regions": 5,
+          "covered_regions": 5
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 5,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 1,
+        "job_id": 124505911048,
+        "run_id": 41190407376,
+        "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+        "job_conclusion": "failure",
+        "failed_stage": "discover",
+        "error": "Missing structured submission: agent must call submit_review",
+        "log_url": "https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41190407376/job/124505911048"
+      }
+    },
+    {
+      "arm": "focused-v1",
+      "case_id": "pr54-paired",
+      "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+      "completed": false,
+      "known_expected": [
+        "saved-filter-delete-storage-error-success",
+        "saved-filter-hidden-button-visible"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": 54269,
+      "cli_output_tokens": 4538,
+      "cli_reasoning_tokens": 0,
+      "cli_output_with_reasoning_tokens": 4538,
+      "agent_wall_ms": 37948,
+      "metrics_stages": [
+        "discover"
+      ],
+      "cli_cache_read_tokens": 0,
+      "cli_cache_write_tokens": 0,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 5,
+          "source_chars": 21253,
+          "delivered_lines": 301,
+          "unique_lines": 296,
+          "repeated_lines": 5,
+          "required_regions": 5,
+          "covered_regions": 5
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 5,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 1,
+        "job_id": 124505911055,
+        "run_id": 41190407376,
+        "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+        "job_conclusion": "failure",
+        "failed_stage": "discover",
+        "error": "Missing structured submission: agent must call submit_review",
+        "log_url": "https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41190407376/job/124505911055"
+      }
+    }
+  ],
+  "note": "Same alias and generation limits; profiles intentionally differ in source/probe allocation, context and title/compaction policy. This is a bundle comparison on tuning/regression cases, not general model quality. Source delivery and intermediate stop events are not semantic coverage or exact compaction proof. Billing remains unknown."
+}

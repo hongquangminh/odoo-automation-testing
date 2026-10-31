@@ -1,9 +1,5 @@
 name: Review context comparison
 on:
-  # Temporary experiment launch; remove before handoff.
-  push:
-    branches: [codex/review-context-budget]
-    paths: [.github/workflows/review-context-comparison.yml]
   workflow_dispatch:
     inputs:
       model:

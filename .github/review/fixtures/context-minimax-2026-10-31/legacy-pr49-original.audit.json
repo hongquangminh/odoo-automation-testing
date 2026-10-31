@@ -1,0 +1,126 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 49,
+    "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+    "base": "1ef505e566cb6bd9df2d7b85a104041be8c39ec5",
+    "engine": "opencode",
+    "model": "cmc/MiniMaxAI/MiniMax-M3",
+    "context_profile": "legacy",
+    "context_study": {
+      "arm": "legacy",
+      "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+      "run_id": "41190407376",
+      "case_id": "pr49-original",
+      "requested_model": "cmc/MiniMaxAI/MiniMax-M3",
+      "config_sha256": "13988d0fa5ae5dc76f9c0c520575cc3367bc80f173c265c27a199ae05a1722eb",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "source_plan": {
+      "profile": "focused-v1",
+      "regions": [
+        {
+          "ref": "head",
+          "path": "web/generate.html",
+          "start": 1,
+          "end": 80,
+          "reason": "changed_hunk"
+        },
+        {
+          "ref": "head",
+          "path": "web/generate.html",
+          "start": 81,
+          "end": 147,
+          "reason": "changed_hunk"
+        }
+      ],
+      "optional": [
+        "web/e2e.test.mjs"
+      ],
+      "blocked": [],
+      "scope": "Preamble and advertised hunk context delivered as source; not whole-file or semantic coverage. Missing patches require full readable source."
+    },
+    "comparison": null,
+    "metrics": {
+      "discover": {
+        "engine": "opencode",
+        "intermediate_stop_events": 0,
+        "input_tokens": 265972,
+        "output_tokens": 10197,
+        "reasoning_tokens": 0,
+        "output_with_reasoning_tokens": 10197,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cli_cost_estimate_usd": 0,
+        "billed_cost_usd": null,
+        "usage_scope": "agent_cli_only; capability gate and retries may be omitted",
+        "wall_ms": 76204,
+        "budget": {
+          "input_limit": 250000,
+          "output_limit": 20000,
+          "observed_input_with_cache": 265972,
+          "observed_output": 10197,
+          "stopped": "input_limit",
+          "scope": "completed CLI turns; one turn/in-flight request may overshoot; not a monetary cap"
+        }
+      }
+    }
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "partial_submissions": {},
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "source_stats": {
+        "read_calls": 7,
+        "source_chars": 43781,
+        "delivered_lines": 627,
+        "unique_lines": 607,
+        "repeated_lines": 20
+      },
+      "required_regions": 2,
+      "covered_regions": 2,
+      "blocked_regions": [],
+      "counts": {
+        "changes": 2,
+        "read": 7
+      },
+      "read_paths": [
+        "web/generate.html",
+        "web/e2e.test.mjs",
+        "web/ai-generate.mjs",
+        "web/server.mjs"
+      ],
+      "probes": []
+    },
+    "verify": {
+      "source_stats": {
+        "read_calls": 0,
+        "source_chars": null,
+        "delivered_lines": 0,
+        "unique_lines": 0,
+        "repeated_lines": 0
+      },
+      "required_regions": 2,
+      "covered_regions": 0,
+      "blocked_regions": [],
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "workflow_attempt": 1,
+  "job_id": 124505911048,
+  "run_id": 41190407376,
+  "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+  "job_conclusion": "failure",
+  "failed_stage": "discover",
+  "error": "Missing structured submission: agent must call submit_review",
+  "log_url": "https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41190407376/job/124505911048"
+}

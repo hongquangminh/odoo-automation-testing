@@ -1,0 +1,65 @@
+{
+  "mode": "Full historical HTML/assets, Chromium; every request mocked, external hosts blocked; no live AI/Odoo. Existing harnesses, no answer supplied to review agents.",
+  "results": {
+    "comparison": [
+      {
+        "id": "saved-filter-hidden-button-visible",
+        "status": "reproduced"
+      },
+      {
+        "id": "saved-filter-delete-storage-error-success",
+        "status": "reproduced"
+      },
+      {
+        "id": "compare-response-overwrites-newer-selection",
+        "status": "reproduced"
+      }
+    ],
+    "browser": [
+      {
+        "id": "stop-button-empty-dataset",
+        "status": "reproduced"
+      },
+      {
+        "id": "account-network-lock",
+        "status": "reproduced"
+      },
+      {
+        "id": "account-owner-delete-data-warning",
+        "status": "reproduced"
+      },
+      {
+        "id": "settings-switch-record-dirty",
+        "status": "reproduced"
+      },
+      {
+        "id": "editor-name-snapshot-race-old63",
+        "status": "reproduced"
+      },
+      {
+        "id": "editor-name-snapshot-race-fix63",
+        "status": "reproduced"
+      },
+      {
+        "id": "editor-check-http500-overwrite-old63",
+        "status": "reproduced"
+      },
+      {
+        "id": "editor-check-http500-overwrite-fix63",
+        "status": "reproduced"
+      },
+      {
+        "id": "editor-save-then-leave-dirty",
+        "status": "reproduced"
+      },
+      {
+        "id": "ai-save-response-dirty-race",
+        "status": "reproduced"
+      },
+      {
+        "id": "ai-file-check-server-error",
+        "status": "reproduced"
+      }
+    ]
+  }
+}

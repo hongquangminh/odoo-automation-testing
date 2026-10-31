@@ -1,0 +1,12 @@
+{
+  "cases": [
+    "pr49-original",
+    "pr54-paired"
+  ],
+  "model": "cmc/MiniMaxAI/MiniMax-M3",
+  "run_id": 41190407376,
+  "controller": "0f719bc9efa30bf001b099e5ecd476c5d7a320df",
+  "attempt": 1,
+  "config_sha256": "13988d0fa5ae5dc76f9c0c520575cc3367bc80f173c265c27a199ae05a1722eb",
+  "note": "Single whole matrix on configured MiniMax, unchanged snapshots/generation limits. All four passed capability gate, none completed discovery. No quality/selective reruns, no production/model variable change. Old Kiro attempts preserved separately."
+}
