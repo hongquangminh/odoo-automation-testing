@@ -25,3 +25,12 @@ test('attempt provenance cannot be omitted or mixed',()=>{
  assert.throws(()=>contextResults(entries,[f],{...experiment,attempt:3}),/attempt mismatch/);
  entries[1].provenance=null;assert.throws(()=>contextResults(entries,[f],{...experiment,attempt:2}),/attempt mismatch/);
 });
+test('new experiments require the frozen provider identity in every arm',()=>{
+ const config_sha256='e'.repeat(64),ex={...experiment,config_sha256};
+ const entries=['legacy','focused-v1'].map(profile=>{const a=audit(profile,true);Object.assign(a.meta.context_study,{requested_model:experiment.model,config_sha256});return{case_id:'case',audit:a,labels};});
+ assert.equal(contextResults(entries,[f],ex).config_sha256,config_sha256);
+ for(const field of ['config_sha256','requested_model']){
+  const bad=structuredClone(entries);bad[1].audit.meta.context_study[field]='other';
+  assert.throws(()=>contextResults(bad,[f],ex),/provider mismatch/);
+ }
+});

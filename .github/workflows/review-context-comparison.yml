@@ -1,7 +1,15 @@
 name: Review context comparison
 on:
+  # Temporary experiment launch; remove before handoff.
+  push:
+    branches: [codex/review-context-budget]
+    paths: [.github/workflows/review-context-comparison.yml]
   workflow_dispatch:
     inputs:
+      model:
+        description: Optional alias override; otherwise freeze configured REVIEW_MODEL
+        type: string
+        default: ''
       case_set:
         description: Fixed regression pairs, same model, always shadow
         type: choice
@@ -19,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      config_artifact_id: ${{ steps.config.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,6 +36,26 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - name: Freeze configured provider once for all profiles and retries
+        if: github.run_attempt == 1
+        env:
+          REVIEW_MODEL: ${{ inputs.model || vars.REVIEW_MODEL || secrets.REVIEW_MODEL }}
+          REVIEW_BASE_URL: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
+        run: node .github/review/context-config.mjs freeze "$RUNNER_TEMP/context-config.json"
+      - name: Reuse original provider even when all jobs are re-run
+        if: github.run_attempt != 1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: context-provider-${{ github.run_id }}-1
+          path: ${{ runner.temp }}
+      - name: Validate frozen provider before matrix fan-out
+        run: node .github/review/context-config.mjs apply "$RUNNER_TEMP/context-config.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: config
+        with:
+          name: context-provider-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/context-config.json
+          retention-days: 14
       - id: plan
         env:
           CASE_SET: ${{ inputs.case_set || 'all' }}
@@ -69,6 +98,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.config_artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/context-config
+      - name: Apply frozen provider after checking run/controller/fingerprint
+        run: node .github/review/context-config.mjs apply "$RUNNER_TEMP/context-config/context-config.json"
       - name: Freeze the same historical source for both arms
         run: node .github/review/control.mjs prepare
         env:
@@ -85,7 +121,7 @@ jobs:
           import fs from 'node:fs';
           const file=process.env.REVIEW_DATA_ROOT+'/manifest.json',meta=JSON.parse(fs.readFileSync(file,'utf8'));
           if(!['legacy','focused-v1'].includes(process.env.CONTEXT_PROFILE))throw new Error('Invalid context profile');
-          meta.context_study={arm:process.env.CONTEXT_PROFILE,controller:process.env.GITHUB_WORKFLOW_SHA,run_id:process.env.GITHUB_RUN_ID,case_id:process.env.CONTEXT_CASE,engine:'opencode',max_turns:16,output_tokens:4000,input_limit:250000,output_limit:20000};
+          meta.context_study={arm:process.env.CONTEXT_PROFILE,controller:process.env.GITHUB_WORKFLOW_SHA,run_id:process.env.GITHUB_RUN_ID,case_id:process.env.CONTEXT_CASE,requested_model:process.env.REVIEW_MODEL,config_sha256:process.env.CONTEXT_CONFIG_SHA256,engine:'opencode',max_turns:16,output_tokens:4000,input_limit:250000,output_limit:20000};
           fs.writeFileSync(file,JSON.stringify(meta,null,2)+'\n');
           NODE
       - name: Prepare identical trusted dependencies and pinned OpenCode
@@ -97,10 +133,7 @@ jobs:
         env:
           CONTEXT_PROFILE: ${{ matrix.profile }}
           REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}
-          REVIEW_BASE_URL: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
-        run: |
-          export REVIEW_MODEL=kr/claude-sonnet-4.5
-          node .github/review/control.mjs probe
+        run: node .github/review/control.mjs probe
       - name: Bounded discovery and independent verifier, shadow only
         env:
           REVIEW_API_KEY: ${{ secrets.REVIEW_API_KEY }}

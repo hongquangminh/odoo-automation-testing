@@ -7,6 +7,7 @@ export function contextResults(entries,fixtures,experiment){
   const a=e.audit,c=a.meta?.context_study,profile=c?.arm;
   need(c&&['legacy','focused-v1'].includes(profile)&&a.meta.context_profile===profile,'Context profile mismatch');
   need(c.controller===experiment.controller,'Context controller mismatch');
+  if(experiment.config_sha256!==undefined)need(/^[a-f0-9]{64}$/.test(experiment.config_sha256)&&c.config_sha256===experiment.config_sha256&&c.requested_model===experiment.model,'Context provider mismatch');
   if(experiment.attempt!==undefined)need(e.provenance?.workflow_attempt===experiment.attempt,'Context attempt mismatch');
   return {...e,audit:{...a,meta:{...a.meta,comparison:{...c,arm:toArm(profile)}}}};
  });
@@ -28,5 +29,5 @@ export function contextResults(entries,fixtures,experiment){
   const profile=r.arm==='baseline'?'legacy':'focused-v1',e=entries.find(e=>e.case_id===r.case_id&&e.audit.meta.context_profile===profile),a=e.audit;
   return {...r,arm:profile,source:Object.fromEntries(Object.entries(a.stages||{}).map(([stage,s])=>[stage,{...s.source_stats,required_regions:s.required_regions,covered_regions:s.covered_regions}])),provenance:e.provenance??null};
  });
- return {operational_comparison_available,quality_comparison_available,operational_paired_cases,quality_paired_cases,run_id:paired.run_id,controller:paired.controller,attempt:experiment.attempt??null,model:experiment.model,budgets:paired.budgets,arms,rows,note:'Same alias and generation limits; profiles intentionally differ in source/probe allocation, context and title/compaction policy. This is a bundle comparison on tuning/regression cases, not general model quality. Source delivery and intermediate stop events are not semantic coverage or exact compaction proof. Billing remains unknown.'};
+ return {config_sha256:experiment.config_sha256??null,operational_comparison_available,quality_comparison_available,operational_paired_cases,quality_paired_cases,run_id:paired.run_id,controller:paired.controller,attempt:experiment.attempt??null,model:experiment.model,budgets:paired.budgets,arms,rows,note:'Same alias and generation limits; profiles intentionally differ in source/probe allocation, context and title/compaction policy. This is a bundle comparison on tuning/regression cases, not general model quality. Source delivery and intermediate stop events are not semantic coverage or exact compaction proof. Billing remains unknown.'};
 }

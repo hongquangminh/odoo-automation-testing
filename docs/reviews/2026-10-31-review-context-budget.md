@@ -8,7 +8,7 @@ PR này dựa trên PR #81; khi #81 chưa merge thì base của PR là nhánh #8
 
 | Thành phần | legacy | focused-v1 |
 |---|---|---|
-| Model/engine | kr/claude-sonnet-4.5 / OpenCode 1.19.5 | Giống legacy |
+| Model/engine | Alias được đóng băng cho mỗi run / OpenCode 1.19.5 | Giống legacy |
 | Context khai báo cho model | 128.000 | 32.768, input 32.768 |
 | Compaction | Mặc định của CLI | auto/prune, reserved 8.192, giữ recent 6.000 |
 | Tạo title phụ | Mặc định của CLI | Tắt |
@@ -70,3 +70,11 @@ Code mới đã được kiểm chứng offline, nhưng chưa có bằng chứng
 Core profile đã qua review độc lập; CSS và trường hợp file giữ path nhưng xoá hết nội dung được sửa bằng regression test. Evaluator mới cũng được review độc lập, yêu cầu cặp cùng ca và đúng attempt; lượt bị gate chặn có recall/usage bằng null, không phải số 0 chất lượng. Edge bảo thủ: session bị hard-cancel trước khi flush metrics có thể bị đếm là chưa bắt đầu dù đã có source receipts; các lượt trong báo cáo đều có ledger rỗng nên không bị edge này.
 
 Tất cả push trigger tạm của thí nghiệm đã gỡ; workflow đối chiếu chỉ chạy manual. Default vẫn legacy và cấu hình model production không đổi. Không approve/merge. Các audit/provenance của từng attempt và summary máy tính nằm trong `.github/review/fixtures/context-2026-10-31/`, ngoài dữ liệu gửi cho model.
+
+## Chuyển nguồn model sau khi Kiro hết hạn mức
+
+Người dùng xác nhận `REVIEW_MODEL` đã đổi sang `cmc/MiniMaxAI/MiniMax-M3`. Workflow context trước đây ghim Kiro, vì vậy không tự nhận thay đổi biến này. Workflow mới lấy input `model` nếu có, nếu không dùng `vars.REVIEW_MODEL` rồi `secrets.REVIEW_MODEL`; thiếu alias thì dừng, không ngầm quay lại Kiro. Không thay đổi workflow/model production.
+
+Plan đóng băng alias và URL HTTPS không chứa credential, kèm run ID, controller và fingerprint SHA-256 trong artifact; API key không nằm trong artifact này. Cả bốn job tải đúng artifact ID và xác minh trước khi gọi provider. Rerun cả workflow tải cấu hình từ attempt 1, kể cả khi biến repository đã đổi. Nếu artifact gốc chưa được tạo hoặc hết hạn, rerun dừng: cần tạo run mới. Muốn đổi model phải tạo run mới; không rerun run Kiro cũ. Fingerprint xác minh tính nhất quán nội bộ, không phải chữ ký hay bằng chứng backend gateway.
+
+Số liệu MiniMax sẽ được lưu riêng với ba attempt Kiro bị chặn, trên cùng hai snapshot và ngân sách generation cũ. Chưa có kết luận chất lượng MiniMax trước khi đủ audit.
