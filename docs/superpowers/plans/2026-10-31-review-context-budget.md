@@ -23,10 +23,14 @@ Experiment: one attempt of legacy vs focused on two regression snapshots (#49 or
 - [x] TDD shadow-only publication guard, opt-in agent configuration and source receipt validation; legacy behavior remains covered by existing tests.
 - [x] Verify exact pinned CLI compaction with a scripted fake API, including tools/typed submission and truncation; no live services.
 - [x] Review implementation independently, fix proven blockers with RED→GREEN tests. Run unit/smoke/actionlint.
-- [ ] Add bounded context comparison workflow, preserve same-model pairing and all incomplete reports/partial submissions. Publish stacked PR; run one authorized sweep.
-- [ ] Independently label candidates/findings and compute completion, input/output/cache/reasoning, source coverage/overlap, runtime and billing limits. No favorable selective reruns.
-- [ ] Remove temporary push triggers/run IDs; publish results and recommendation, CI status, keep shadow and production unchanged.
+- [x] Add bounded context comparison workflow, preserve same-model pairing and all incomplete reports/partial submissions. Publish stacked PR; run one authorized sweep.
+- [x] Independently label candidates/findings and compute completion, input/output/cache/reasoning, source coverage/overlap, runtime and billing limits. No favorable selective reruns.
+- [x] Remove temporary push triggers/run IDs; publish results and recommendation, CI status, keep shadow and production unchanged.
 
 Preflight: 79 unit tests pass; pinned compaction fake-API smoke passes with compactor tokens counted/enforced and title disabled. Legacy Claude/OpenCode and focused truncation smoke pass. Runtime CSS classification was added after a failing test. Independent implementation review is running before paid sweep.
 
 Independent review found no blocker for #49/#54, noted emptied-but-retained runtime files lost base deletion context. Added RED→GREEN test and base fallback. CSS runtime classification also fixed with a failing test. Independent focused/read-plan tests passed; reviewer full-suite subprocess checks were limited by sandbox EPERM, while root full suite passed with required permissions.
+
+Live verification blocked: all four capability gates returned HTTP503 on attempts1/2; after user resumed ~4h later, same four-job attempt3 returned HTTP404. No review CLI session started. Keep all attempts separately; metrics/recall null and no claimed efficiency improvement. A read-only catalogue refresh was queued to distinguish alias availability from endpoint failure. New offline context evaluator independently reviewed, five tests pass; conservative hard-cancel/missing-metrics limitation documented.
+
+Implementation/handoff complete: 85 unit tests, pinned CLI compaction/output-cap and truncated smoke, legacy CLI smoke, actionlint pass. All temporary push triggers removed. Empirical effect on the real endpoint remains BLOCKED, not verified: attempts1/2 HTTP503 and attempt3 HTTP404 before all review sessions. Dataset summaries retain null CLI usage/recall rather than scores; source profile remains opt-in/shadow and production stays legacy.

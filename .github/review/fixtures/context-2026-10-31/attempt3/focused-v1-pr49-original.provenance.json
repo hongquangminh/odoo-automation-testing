@@ -1,0 +1,6 @@
+{
+  "workflow_attempt": 3,
+  "job_id": 124498194547,
+  "run_id": 41171467032,
+  "gate_error": "Chat Completions tool challenge: Provider HTTP 404; response omitted"
+}

@@ -1,0 +1,114 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 54,
+    "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+    "base": "af5102d5aad3758b0114b0ca632ba1ac57e71d45",
+    "engine": null,
+    "model": null,
+    "context_profile": "focused-v1",
+    "context_study": {
+      "arm": "focused-v1",
+      "controller": "f9f05a2dd607d2685f35c2de1ff28c2586d13097",
+      "run_id": "41171467032",
+      "case_id": "pr54-paired",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "source_plan": {
+      "profile": "focused-v1",
+      "regions": [
+        {
+          "ref": "head",
+          "path": "web/index.html",
+          "start": 1,
+          "end": 40,
+          "reason": "changed_hunk"
+        },
+        {
+          "ref": "head",
+          "path": "web/index.html",
+          "start": 48,
+          "end": 127,
+          "reason": "changed_hunk"
+        },
+        {
+          "ref": "head",
+          "path": "web/index.html",
+          "start": 128,
+          "end": 131,
+          "reason": "changed_hunk"
+        },
+        {
+          "ref": "head",
+          "path": "web/index.html",
+          "start": 178,
+          "end": 257,
+          "reason": "changed_hunk"
+        },
+        {
+          "ref": "head",
+          "path": "web/index.html",
+          "start": 258,
+          "end": 269,
+          "reason": "changed_hunk"
+        }
+      ],
+      "optional": [
+        "web/e2e.test.mjs"
+      ],
+      "blocked": [],
+      "scope": "Preamble and advertised hunk context delivered as source; not whole-file or semantic coverage. Missing patches require full readable source."
+    },
+    "comparison": null,
+    "metrics": null
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "partial_submissions": {},
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "source_stats": {
+        "read_calls": 0,
+        "source_chars": null,
+        "delivered_lines": 0,
+        "unique_lines": 0,
+        "repeated_lines": 0
+      },
+      "required_regions": 5,
+      "covered_regions": 0,
+      "blocked_regions": [],
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    },
+    "verify": {
+      "source_stats": {
+        "read_calls": 0,
+        "source_chars": null,
+        "delivered_lines": 0,
+        "unique_lines": 0,
+        "repeated_lines": 0
+      },
+      "required_regions": 5,
+      "covered_regions": 0,
+      "blocked_regions": [],
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}

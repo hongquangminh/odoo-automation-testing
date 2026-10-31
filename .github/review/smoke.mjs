@@ -41,6 +41,7 @@ try {
       if (req.method !== 'POST') { res.end('{}'); return; }
       let body; try { body = JSON.parse(raw); } catch { res.end('{}'); return; }
       requests++; toolsSeen = body.tools?.map(t => t.name || t.function?.name) || [];
+      if(forceCompaction)assert.ok((body.max_tokens??body.max_completion_tokens)>0&&(body.max_tokens??body.max_completion_tokens)<=4000,'Compactor and reviewer must both send the configured output cap');
       const readTool = toolsSeen.find(x => x.endsWith(focused?'read_next':'read_file'));
 
       const submitTool = toolsSeen.find(x => x.endsWith('submit_review'));

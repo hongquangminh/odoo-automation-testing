@@ -1,0 +1,11 @@
+{
+  "cases": [
+    "pr49-original",
+    "pr54-paired"
+  ],
+  "model": "kr/claude-sonnet-4.5",
+  "run_id": 41171467032,
+  "controller": "f9f05a2dd607d2685f35c2de1ff28c2586d13097",
+  "attempt": 3,
+  "note": "Attempts1/2 all four capability gates HTTP503 before review. User resumed after ~4h; one whole-matrix attempt3 on identical controller/SHAs/model/budgets, all gates HTTP404. No quality/selective reruns or budget expansion. Preserve every attempt separately."
+}

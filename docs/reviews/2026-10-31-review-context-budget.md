@@ -51,4 +51,22 @@ Gold/submissions/labels nằm ngoài dữ liệu của agent; body PR lịch s�
 
 ## Kết quả
 
-Sẽ ghi đủ bốn lượt và tất cả failures sau một lượt chạy. Chưa có cơ sở thay cấu hình production từ unit test/smoke. Giữ shadow.
+[Run 41171467032](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41171467032), controller `f9f05a2dd607d2685f35c2de1ff28c2586d13097`:
+
+| Lượt | legacy #49/#54 | focused #49/#54 | Phiên review bắt đầu |
+|---|---|---|---:|
+| Attempt 1 | Cả hai bị HTTP 503 ở capability gate | Cả hai bị HTTP 503 ở capability gate | 0 |
+| Attempt 2, thử lại cả bốn job sau lỗi hạ tầng | Cả hai vẫn HTTP 503 | Cả hai vẫn HTTP 503 | 0 |
+| Attempt 3, sau khi người dùng yêu cầu tiếp tục khoảng bốn giờ sau | Cả hai HTTP 404 ở gate | Cả hai HTTP 404 ở gate | 0 |
+
+Lượt thử lại dùng nguyên controller, dataset, alias và ngân sách. Đây là một lần thử lại sau lỗi hạ tầng trước review, không phải chạy lại chọn finding hoặc tăng ngân sách. Sau attempt 2 đã dừng gọi. Khi người dùng yêu cầu tiếp tục khoảng bốn giờ sau, thử lại cả matrix một lần trên nguyên controller ở attempt 3; không có review chất lượng nào được chạy lại. Không gọi thêm completions sau attempt 3.
+
+Log attempt 1/2 ghi `Chat Completions tool challenge: Provider HTTP 503; response omitted`; attempt 3 ghi `Provider HTTP 404`. Engine/model chưa qua gate, không có CLI metrics, tool đọc source hoặc report hoàn tất. Vì vậy **hiệu quả giảm input, completion, precision và recall trên model thật chưa đo được**, không được ghi 0/4 như điểm chất lượng model hoặc coi hai chế độ tương đương. Billing của các request gate chưa có; không suy miễn phí từ việc CLI chưa chạy. Các status này chưa đủ phân biệt endpoint/router, model route, gateway/upstream hay quota; không kết luận model suy luận lỗi.
+
+Code mới đã được kiểm chứng offline, nhưng chưa có bằng chứng giảm chi phí hay tăng khả năng tìm lỗi trên gateway thật. Giữ default legacy/model production và shadow. Khi endpoint LLM hoạt động trở lại, chạy manual **Review context comparison** với `case_set=all` trên commit cần kiểm tra; giữ kết quả mới tách khỏi ba attempt bị chặn. Cần kiểm tra `REVIEW_BASE_URL` và hỗ trợ `/v1/chat/completions` với tools/stream; không tự đổi key/model chỉ dựa vào 503/404.
+
+## Kiểm chứng và bàn giao
+
+Core profile đã qua review độc lập; CSS và trường hợp file giữ path nhưng xoá hết nội dung được sửa bằng regression test. Evaluator mới cũng được review độc lập, yêu cầu cặp cùng ca và đúng attempt; lượt bị gate chặn có recall/usage bằng null, không phải số 0 chất lượng. Edge bảo thủ: session bị hard-cancel trước khi flush metrics có thể bị đếm là chưa bắt đầu dù đã có source receipts; các lượt trong báo cáo đều có ledger rỗng nên không bị edge này.
+
+Tất cả push trigger tạm của thí nghiệm đã gỡ; workflow đối chiếu chỉ chạy manual. Default vẫn legacy và cấu hình model production không đổi. Không approve/merge. Các audit/provenance của từng attempt và summary máy tính nằm trong `.github/review/fixtures/context-2026-10-31/`, ngoài dữ liệu gửi cho model.

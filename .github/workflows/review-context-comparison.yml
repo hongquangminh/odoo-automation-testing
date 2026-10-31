@@ -1,9 +1,5 @@
 name: Review context comparison
 on:
-  # One authorized context experiment; remove before handoff.
-  push:
-    branches: [codex/review-context-budget]
-    paths: ['.github/workflows/review-context-comparison.yml']
   workflow_dispatch:
     inputs:
       case_set:

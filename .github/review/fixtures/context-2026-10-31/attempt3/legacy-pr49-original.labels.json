@@ -1,0 +1,8 @@
+{
+  "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+  "reviewer": "Codex verified provider gate failure and absence of review sessions; not a model-quality adjudication",
+  "findings": [],
+  "candidate_labels": [],
+  "pipeline_completed": false,
+  "note": "HTTP404 at capability gate, no discovery or typed submission."
+}

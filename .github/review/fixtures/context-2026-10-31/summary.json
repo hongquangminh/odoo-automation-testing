@@ -1,0 +1,287 @@
+{
+  "operational_comparison_available": false,
+  "quality_comparison_available": false,
+  "operational_paired_cases": [],
+  "quality_paired_cases": [],
+  "run_id": "41171467032",
+  "controller": "f9f05a2dd607d2685f35c2de1ff28c2586d13097",
+  "attempt": 3,
+  "model": "kr/claude-sonnet-4.5",
+  "budgets": {
+    "max_turns": 16,
+    "output_tokens": 4000,
+    "input_limit": 250000,
+    "output_limit": 20000
+  },
+  "arms": {
+    "legacy": {
+      "cases": 2,
+      "completed": 0,
+      "incomplete": 2,
+      "known_expected": 4,
+      "known_detected": 0,
+      "known_bug_recall_end_to_end": null,
+      "true_findings": 0,
+      "false_findings": 0,
+      "precision": null,
+      "candidate_count": 0,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": null,
+      "cli_output_tokens": null,
+      "cli_reasoning_tokens": null,
+      "cli_output_with_reasoning_tokens": null,
+      "agent_wall_ms": null,
+      "cli_cache_read_tokens": null,
+      "cli_cache_write_tokens": null,
+      "billed_cost_usd": null,
+      "review_cases_started": 0
+    },
+    "focused-v1": {
+      "cases": 2,
+      "completed": 0,
+      "incomplete": 2,
+      "known_expected": 4,
+      "known_detected": 0,
+      "known_bug_recall_end_to_end": null,
+      "true_findings": 0,
+      "false_findings": 0,
+      "precision": null,
+      "candidate_count": 0,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": null,
+      "cli_output_tokens": null,
+      "cli_reasoning_tokens": null,
+      "cli_output_with_reasoning_tokens": null,
+      "agent_wall_ms": null,
+      "cli_cache_read_tokens": null,
+      "cli_cache_write_tokens": null,
+      "billed_cost_usd": null,
+      "review_cases_started": 0
+    }
+  },
+  "rows": [
+    {
+      "arm": "focused-v1",
+      "case_id": "pr49-original",
+      "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+      "completed": false,
+      "known_expected": [
+        "ai-save-response-dirty-race",
+        "ai-file-check-server-error"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": null,
+      "cli_output_tokens": null,
+      "cli_reasoning_tokens": null,
+      "cli_output_with_reasoning_tokens": null,
+      "agent_wall_ms": null,
+      "metrics_stages": [],
+      "cli_cache_read_tokens": null,
+      "cli_cache_write_tokens": null,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 2,
+          "covered_regions": 0
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 2,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 3,
+        "job_id": 124498194547,
+        "run_id": 41171467032,
+        "gate_error": "Chat Completions tool challenge: Provider HTTP 404; response omitted"
+      }
+    },
+    {
+      "arm": "focused-v1",
+      "case_id": "pr54-paired",
+      "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+      "completed": false,
+      "known_expected": [
+        "saved-filter-delete-storage-error-success",
+        "saved-filter-hidden-button-visible"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": null,
+      "cli_output_tokens": null,
+      "cli_reasoning_tokens": null,
+      "cli_output_with_reasoning_tokens": null,
+      "agent_wall_ms": null,
+      "metrics_stages": [],
+      "cli_cache_read_tokens": null,
+      "cli_cache_write_tokens": null,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 5,
+          "covered_regions": 0
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 5,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 3,
+        "job_id": 124498194281,
+        "run_id": 41171467032,
+        "gate_error": "Chat Completions tool challenge: Provider HTTP 404; response omitted"
+      }
+    },
+    {
+      "arm": "legacy",
+      "case_id": "pr49-original",
+      "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+      "completed": false,
+      "known_expected": [
+        "ai-save-response-dirty-race",
+        "ai-file-check-server-error"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": null,
+      "cli_output_tokens": null,
+      "cli_reasoning_tokens": null,
+      "cli_output_with_reasoning_tokens": null,
+      "agent_wall_ms": null,
+      "metrics_stages": [],
+      "cli_cache_read_tokens": null,
+      "cli_cache_write_tokens": null,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 2,
+          "covered_regions": 0
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 2,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 3,
+        "job_id": 124498194617,
+        "run_id": 41171467032,
+        "gate_error": "Chat Completions tool challenge: Provider HTTP 404; response omitted"
+      }
+    },
+    {
+      "arm": "legacy",
+      "case_id": "pr54-paired",
+      "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+      "completed": false,
+      "known_expected": [
+        "saved-filter-delete-storage-error-success",
+        "saved-filter-hidden-button-visible"
+      ],
+      "known_detected": [],
+      "true_findings": 0,
+      "false_findings": 0,
+      "accepted_findings": null,
+      "candidate_count": 0,
+      "candidates_from_completed_stage": false,
+      "candidate_true": 0,
+      "candidate_false": 0,
+      "cli_input_tokens": null,
+      "cli_output_tokens": null,
+      "cli_reasoning_tokens": null,
+      "cli_output_with_reasoning_tokens": null,
+      "agent_wall_ms": null,
+      "metrics_stages": [],
+      "cli_cache_read_tokens": null,
+      "cli_cache_write_tokens": null,
+      "coverage": null,
+      "budget_stops": [],
+      "billed_cost_usd": null,
+      "source": {
+        "discover": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 5,
+          "covered_regions": 0
+        },
+        "verify": {
+          "read_calls": 0,
+          "source_chars": null,
+          "delivered_lines": 0,
+          "unique_lines": 0,
+          "repeated_lines": 0,
+          "required_regions": 5,
+          "covered_regions": 0
+        }
+      },
+      "provenance": {
+        "workflow_attempt": 3,
+        "job_id": 124498194505,
+        "run_id": 41171467032,
+        "gate_error": "Chat Completions tool challenge: Provider HTTP 404; response omitted"
+      }
+    }
+  ],
+  "note": "Same alias and generation limits; profiles intentionally differ in source/probe allocation, context and title/compaction policy. This is a bundle comparison on tuning/regression cases, not general model quality. Source delivery and intermediate stop events are not semantic coverage or exact compaction proof. Billing remains unknown."
+}

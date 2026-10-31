@@ -1,0 +1,28 @@
+{
+  "run_id": 41171467032,
+  "workflow_attempt": 1,
+  "controller": "f9f05a2dd607d2685f35c2de1ff28c2586d13097",
+  "review_sessions_started": 0,
+  "jobs": [
+    {
+      "job_id": 124450162777,
+      "name": "legacy-pr54-paired",
+      "error": "Chat Completions tool challenge: Provider HTTP 503; response omitted"
+    },
+    {
+      "job_id": 124450162783,
+      "name": "focused-v1-pr54-paired",
+      "error": "Chat Completions tool challenge: Provider HTTP 503; response omitted"
+    },
+    {
+      "job_id": 124450162800,
+      "name": "focused-v1-pr49-original",
+      "error": "Chat Completions tool challenge: Provider HTTP 503; response omitted"
+    },
+    {
+      "job_id": 124450162837,
+      "name": "legacy-pr49-original",
+      "error": "Chat Completions tool challenge: Provider HTTP 503; response omitted"
+    }
+  ]
+}

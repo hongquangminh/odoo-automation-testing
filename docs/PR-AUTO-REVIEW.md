@@ -128,6 +128,14 @@ Workflow **Paired review model comparison** dùng cố định `kr/claude-sonnet
 
 Workflow **Inspect review model catalogue** chỉ đọc `/models`, không gọi completions; ID được công bố không chứng minh quyền sử dụng, backend hoặc giá. Cả hai model vẫn qua capability gate trước review. [Thiết kế, bằng chứng và kết quả paired experiment](reviews/2026-10-31-review-model-comparison.md) được tách khỏi calibration trước để không so các ngân sách khác nhau như cùng một benchmark. Kết quả: Sonnet 0/4 hoàn tất, GLM 2/4, không tìm được lỗi đã biết nào được xác nhận; chưa đủ để đổi model hoặc bật comment.
 
+## Thử nghiệm context và phân bổ đọc source
+
+`focused-v1` là profile opt-in chỉ dành cho shadow trên OpenCode; workflow review production mặc định vẫn legacy. Nó thay patch dump lớn bằng overview và `read_next`, bắt buộc discovery nhận phần đầu file và vùng hunk runtime trước khi probe/submission, cùng trần source/patch/probe nhỏ hơn. Quote/caller/verifier guards không đổi, và publisher chặn profile focused kể cả khi yêu cầu comment.
+
+Profile dùng context 32.768, compaction auto/prune và tắt title phụ. Smoke đúng CLI đã kiểm tra usage compactor đi qua guard và request reviewer/compactor gửi output cap 4.000. Source receipts chỉ là bằng chứng đã nhận code, không chứng minh hiểu đúng. [Thiết kế, kiểm chứng và các lượt bị gateway chặn](reviews/2026-10-31-review-context-budget.md) ghi rõ hiệu quả trên model thật **chưa đo được**.
+
+Sau khi endpoint hỗ trợ Chat Completions/tools/stream hoạt động, chạy manual **Review context comparison**, `case_set=all`. Thí nghiệm luôn paired, cùng Sonnet, ngân sách16 lượt/4.000 output/250.000 input-cache/20.000 output+reasoning mỗi stage; không tự đổi model, bật comment hoặc rerun chọn kết quả. Hiện ba attempts đều chưa qua gate (503, sau đó 404), nên không coi chúng là điểm precision/recall.
+
 ## Kiểm thử và bảo trì
 
 ```bash

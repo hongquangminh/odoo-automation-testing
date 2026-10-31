@@ -1,0 +1,93 @@
+{
+  "completed": false,
+  "version": null,
+  "meta": {
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "number": 49,
+    "head": "f75c2bcc2b8c8c6b7c7df3d8885753190defc596",
+    "base": "1ef505e566cb6bd9df2d7b85a104041be8c39ec5",
+    "engine": null,
+    "model": null,
+    "context_profile": "legacy",
+    "context_study": {
+      "arm": "legacy",
+      "controller": "f9f05a2dd607d2685f35c2de1ff28c2586d13097",
+      "run_id": "41171467032",
+      "case_id": "pr49-original",
+      "engine": "opencode",
+      "max_turns": 16,
+      "output_tokens": 4000,
+      "input_limit": 250000,
+      "output_limit": 20000
+    },
+    "source_plan": {
+      "profile": "focused-v1",
+      "regions": [
+        {
+          "ref": "head",
+          "path": "web/generate.html",
+          "start": 1,
+          "end": 80,
+          "reason": "changed_hunk"
+        },
+        {
+          "ref": "head",
+          "path": "web/generate.html",
+          "start": 81,
+          "end": 147,
+          "reason": "changed_hunk"
+        }
+      ],
+      "optional": [
+        "web/e2e.test.mjs"
+      ],
+      "blocked": [],
+      "scope": "Preamble and advertised hunk context delivered as source; not whole-file or semantic coverage. Missing patches require full readable source."
+    },
+    "comparison": null,
+    "metrics": null
+  },
+  "summary": "Pipeline chưa tạo báo cáo hợp lệ.",
+  "partial_submissions": {},
+  "discovery": null,
+  "verification": null,
+  "findings": null,
+  "uncertain": null,
+  "candidate_count": null,
+  "rejected_count": null,
+  "coverage": null,
+  "omissions": [],
+  "limitations": [],
+  "stages": {
+    "discover": {
+      "source_stats": {
+        "read_calls": 0,
+        "source_chars": null,
+        "delivered_lines": 0,
+        "unique_lines": 0,
+        "repeated_lines": 0
+      },
+      "required_regions": 2,
+      "covered_regions": 0,
+      "blocked_regions": [],
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    },
+    "verify": {
+      "source_stats": {
+        "read_calls": 0,
+        "source_chars": null,
+        "delivered_lines": 0,
+        "unique_lines": 0,
+        "repeated_lines": 0
+      },
+      "required_regions": 2,
+      "covered_regions": 0,
+      "blocked_regions": [],
+      "counts": {},
+      "read_paths": [],
+      "probes": []
+    }
+  }
+}
