@@ -61,7 +61,7 @@ Metadata giữ CLI input/output/cache counters, estimate và `billed_cost_usd:nu
 
 ### Chạy calibration và đọc audit
 
-1. Actions → **Review quality calibration** → Run workflow, chọn nhánh controller và `case_id` (mặc định `all`). Workflow này luôn shadow và không có publisher, kể cả PR đã merge. Nó dùng OpenCode/Chat Completions đã kiểm tra capability, secret hiện có, tối đa hai jobs song song; mỗi job tối đa 25 phút. Chỉ chạy khi cần đo chất lượng vì có phát sinh chi phí provider.
+1. Actions → **Review quality calibration** → Run workflow, chọn nhánh controller, `case_id` (mặc định `all`) và `engine`. Workflow này luôn shadow và không có publisher, kể cả PR đã merge. `engine=opencode` (mặc định) dùng OpenCode/Chat Completions; `engine=claude` dùng Claude Code/Messages, cùng các bước như review thật trên PR, nên đo đúng đường mà PR đang dùng khi gate chọn engine `claude`. Cả hai đều kiểm tra capability trước, dùng secret hiện có, tối đa hai jobs song song; mỗi job tối đa 25 phút. Chỉ chạy khi cần đo chất lượng vì có phát sinh chi phí provider.
 2. Sau khi run hoàn tất, Actions → **Inspect calibration artifacts** → Run workflow → nhập run ID. Workflow chỉ có quyền đọc, không gọi provider; audit gồm cả report chưa hoàn tất (`completed:false`, `findings:null`) để không coi job lỗi là review sạch.
 3. Đọc logs `CALIB_AUDIT` hoặc artifact gốc, đối chiếu từng candidate/decision và finding, lưu labels riêng. Script `eval.mjs` chỉ tính điểm từ report đã hoàn tất; ca lỗi phải báo failure riêng. Labels do Codex kiểm tra vẫn cần con người xác nhận, không tự gọi là human approval.
 
