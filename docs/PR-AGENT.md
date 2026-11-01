@@ -81,6 +81,23 @@ Lưu ý: bộ benchmark không phải tập kiểm tra độc lập. Danh sách 
 
 Trên gateway, các biến thể `-thinking` và `-agentic` của `kr/claude-*` chèn thêm nội dung vào câu trả lời nên không hợp với PR-Agent. Các model `oc/*` và `mmf/*` lúc benchmark trả lỗi 400/429.
 
+### Ba case mới pr51, pr54, pr75 (2026-11-01, chạy trên GitHub Actions)
+
+Lần chạy đầu tiên của workflow `pr-agent-benchmark.yml`, với model mặc định `cmc/deepseek/deepseek-v4-pro` và cấu hình hiện tại của `pr-agent.yml`, mỗi case 2 lần ([lần 1](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41274825676), [lần 2](https://github.com/minhhq-a1/odoo-automation-testing/actions/runs/41274827408)).
+
+| Case | Lần 1 | Lần 2 |
+|---|---|---|
+| pr51 (1 lỗi chuẩn) | trúng `compare-response-overwrites-newer-selection` | không có kết quả: `/review` lỗi do gateway |
+| pr54 (2 lỗi chuẩn) | trúng `saved-filter-delete-storage-error-success`; 1 cảnh báo sai | bỏ sót cả 2 ("No major issues") |
+| pr75 (đối chứng) | sạch | sạch |
+
+- **pr51:** PR-Agent chỉ ra rằng `refresh()` 4 giây một lần gọi `syncPick()` và bật lại nút So sánh trong lúc request còn chờ, nên phản hồi cũ về muộn ghi đè kết quả mới. Đáp án tái hiện lỗi qua đường đổi lựa chọn, nhưng cùng nguyên nhân gốc (không kiểm tra phản hồi đã cũ) và cùng hậu quả, nên tính là trúng.
+- **pr54:** cảnh báo sai ở lần 1 là "race giữa hai tab": `readFilters()` và `writeFilters()` chạy đồng bộ liền nhau, không có `await` xen giữa. Lỗi nút `hidden` vẫn hiện do CSS inline bị bỏ sót cả 2 lần.
+- **pr75:** không có cảnh báo nào ở cả 2 lần.
+- **Gateway:** 3/12 lệnh không có kết quả. `/improve` của pr51 lần 1 lỗi sau 656 giây. Ở lần 2, `/review` của pr51 và `/improve` của pr54 cùng lỗi lúc 05:19 với `TransferEncodingError` rồi `BadGateway`, có vẻ là sự cố chung của gateway. pr51 chậm: mỗi lệnh `/review` mất 7–8 phút.
+
+Gộp với 6 case cũ (deepseek-v4-pro, cấu hình hiện tại, 2 lần): lần 1 tìm ra **3/12** lỗi chuẩn, lần 2 tìm ra **2/11** (thiếu dữ liệu pr51). Cả 3 case đối chứng (pr75, pr77, pr78) đều không có cảnh báo `/review` sai trong các lần có dữ liệu sau giai đoạn 1. Kết luận không đổi: model bắt được một phần lỗi thật và ít nhiễu, nhưng kết quả dao động mạnh giữa các lần chạy; mỗi cảnh báo vẫn cần người kiểm tra lại.
+
 ## Chạy lại benchmark
 
 Workflow `.github/workflows/pr-agent-benchmark.yml` (chạy thủ công) dùng đúng cấu hình của `pr-agent.yml`, chỉ thay model. Cách chạy và chấm điểm xem `benchmarks/pr-review/README.md` và `benchmarks/pr-review/rubric.md`. Nên chạy lại sau khi đổi model, sửa quy tắc review hoặc nâng PR-Agent.
