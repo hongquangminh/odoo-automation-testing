@@ -65,6 +65,20 @@ deepseek-v4-pro tìm thêm được `account-owner-delete-data-warning` và khô
 
 Lưu ý: bộ benchmark không phải tập kiểm tra độc lập. Danh sách vùng ưu tiên trong quy tắc có từ prompt của `/ai-review` từ trước, nhưng trùng loại lỗi trong đáp án, nên kết quả có thể tốt hơn so với PR thực tế. Mỗi model chỉ chạy 2 lần trên 9 lỗi chuẩn, nên chênh lệch 1 lỗi chưa có ý nghĩa thống kê.
 
+### Thêm model nhóm `ag/` (cùng cấu hình giai đoạn 1, mỗi model chạy 2 lần)
+
+| Model | Lỗi chuẩn tìm ra (/9) | Số cảnh báo `/review` mỗi lần | Cảnh báo sai | Thời gian `/review` | Ổn định |
+|---|---|---|---|---|---|
+| `cmc/deepseek/deepseek-v4-pro` (mặc định) | 1 / 2 | ~5 | 0 (đã xác minh) | 1–8 phút | 2 lần `/improve` lỗi do gateway |
+| `ag/gemini-3.8-flash-high` | 1 / 1 | 1–2 | ~1, cộng 1 ý phụ sai | 1–6 phút | sau benchmark bị khoá "reset after 166h" |
+| `ag/claude-sonnet-4-6` | 0 / 0 | ~11 | nhiều, gồm `schema.required` ở pr78 cả 2 lần | ~45 giây | tốt |
+| `kr/claude-sonnet-4.5` | 0 / 0 | ~11 | ≥4 | ~30 giây | tốt |
+
+- **gemini-3.8-flash-high** là model duy nhất tìm ra `stop-button-empty-dataset` (`data-stop` không có giá trị nên `dataset.stop === ""`). Model này rất ít cảnh báo: 9/12 lượt trả "No major issues". Nhưng ngay sau benchmark, gateway khoá model khoảng 7 ngày, nên không dùng làm mặc định được.
+- **sonnet-4.6** nhanh nhưng nhiễu như sonnet-4.5. Nhiều cảnh báo tự phủ định ngay trong đoạn văn, và nó bỏ qua quy tắc về đầu vào mà caller không tạo ra được.
+- **Không gọi được:** `ag/claude-sonnet-5-5` (cả `-high`, `-medium`, `-low`) và `ag/claude-opus-5-5` trả 503 với upstream 404 "Requested entity was not found", kể cả khi thử lại sau thời gian khoá.
+- deepseek và gemini bắt các lỗi khác nhau. Gộp lại, hai model phủ 3/9 lỗi chuẩn.
+
 Trên gateway, các biến thể `-thinking` và `-agentic` của `kr/claude-*` chèn thêm nội dung vào câu trả lời nên không hợp với PR-Agent. Các model `oc/*` và `mmf/*` lúc benchmark trả lỗi 400/429.
 
 ## Nâng cấp PR-Agent
