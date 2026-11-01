@@ -1,12 +1,14 @@
 # Kết quả calibration bot review sau PR #78
 
+> Ghi chú sau này: pipeline `/ai-review` đã được gỡ và thay bằng PR-Agent (`docs/PR-AGENT.md`). Bộ case và kết quả calibration được chuyển sang `benchmarks/pr-review/`.
+
 **Quyết định: giữ shadow; chưa bật auto-comment hoặc required merge check.** Hàng rào bằng chứng và khả năng hoàn tất pipeline đã cải thiện, nhưng bot chưa tìm được lỗi nào trong chín lỗi lịch sử được kiểm tra độc lập. Một báo cáo rỗng không phải chứng nhận PR an toàn.
 
 ## Phạm vi và dữ liệu
 
 PR #80 thêm bằng chứng caller/entrypoint cho finding được xác nhận, feedback coverage ngay khi nộp MCP, số liệu coverage/token/cache và workflow calibration luôn shadow. Không sửa code sản phẩm, approve hoặc merge. Probe không có network, không gọi Odoo/AI thật. Các lượt review LLM chạy bằng secret sẵn có trong GitHub Actions.
 
-Sáu ca được ghim base/head đầy đủ trong [eval-cases.json](../../.github/review/fixtures/eval-cases.json):
+Sáu ca được ghim base/head đầy đủ trong [eval-cases.json](../../benchmarks/pr-review/eval-cases.json):
 
 | Ca | Head | Lỗi đã biết cần phát hiện |
 |---|---|---:|
@@ -65,7 +67,7 @@ Sau recovery có report hoàn tất cho cả sáu ca (2 baseline + 4 recovery), 
 
 ## Kiểm chứng đáp án và độ phủ
 
-[browser-gold.mjs](../../.github/review/fixtures/browser-gold.mjs) chạy **11 tình huống đạt assertion** trên HTML/assets nguyên bản của các SHA lịch sử bằng Chromium. Tất cả request API bị mock, mọi host ngoài `calibration.invalid` bị chặn:
+[browser-gold.mjs](../../benchmarks/pr-review/browser-gold.mjs) chạy **11 tình huống đạt assertion** trên HTML/assets nguyên bản của các SHA lịch sử bằng Chromium. Tất cả request API bị mock, mọi host ngoài `calibration.invalid` bị chặn:
 
 - Chín lỗi: nút Dừng không gọi API; đổi tên trong lúc lưu bị đánh dấu sạch sai; HTTP 500 kiểm tra file vẫn lưu; Lưu rồi tiếp tục rời trang dù còn sửa mới; xóa owner thiếu cảnh báo dữ liệu dự án; chuyển record môi trường mất sửa; lỗi mạng khóa nút tài khoản; hai lỗi lưu tương ứng của trang sinh AI.
 - Hai kiểm tra âm: bản sửa #63 giữ dirty khi đổi tên giữa request và chặn save khi GET kiểm tra file trả 500.
@@ -91,7 +93,7 @@ Counters là số CLI báo, có thể tính lại context mỗi turn; không ph�
 
 - Giữ PR #80 draft và `REVIEW_MODE=shadow`; chưa đủ chất lượng để bật auto-comment hay coi là điều kiện merge. Các thay đổi guard/metrics có thể review độc lập với quyết định chọn model.
 - Workflow calibration và đọc audit chuyển về manual-only, bỏ toàn bộ push trigger tạm và run ID hardcode. Workflow audit kiểm tra run đã xong, không gọi model hoặc chờ nhiều phút. Một lần thu audit recovery trước khi run xong đã timeout; không phải lỗi model/sản phẩm, dữ liệu được đọc từ job logs sau đó, không gọi lại LLM để lấy audit.
-- Đã lưu raw candidates, decisions, probe scripts, coverage, labels và totals ở [thư mục calibration](../../.github/review/fixtures/calibration-2026-10-30). Không xóa ca thất bại hoặc gộp rerun để cải thiện điểm.
+- Đã lưu raw candidates, decisions, probe scripts, coverage, labels và totals ở [thư mục calibration](../../benchmarks/pr-review/calibration-2026-10-30). Không xóa ca thất bại hoặc gộp rerun để cải thiện điểm.
 - Hướng nên thử tiếp là bảo đảm quét đủ nhóm thay đổi và tạo kiểm thử từ entrypoint thật; sau đó so sánh một model/provider độc lập trên ca giữ kín mới với cùng ngân sách. Cần đo recall lẫn precision và đối chiếu billing. Chưa triển khai thêm kiến trúc hoặc tiếp tục chạy trả phí chỉ để tìm kết quả đẹp.
 
 Kiểm thử controller: 52 unit tests, smoke giao thức bằng API giả qua Claude/OpenCode, OpenCode truncated bị chặn, actionlint. Các kiểm tra này xác minh orchestration/guard; kết quả quality ở trên mới phản ánh lượt review gateway thật. Gold Chromium 11 tình huống không gọi dịch vụ thật. CI xanh không thay cho đánh giá con người.
