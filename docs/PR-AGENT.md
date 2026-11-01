@@ -44,6 +44,27 @@ Chạy PR-Agent 0.49.0 (`/review` + `/improve`, ngưỡng 100k token) trên 6 ca
 
 Mặc định chọn deepseek-v4-pro vì `/review` của nó ít nhiễu nhất, đổi lại chậm hơn. Cần nhanh thì đặt `PR_AGENT_MODEL=kr/claude-sonnet-4.5`. Mọi model đều bỏ sót phần lớn lỗi race condition và trạng thái giao diện, và đều lặp lại một cảnh báo sai đã biết ở pr78. `/improve` nhiễu ở mọi model. Vì vậy coi kết quả PR-Agent là gợi ý cần kiểm tra lại, không phải phán quyết.
 
+### Giai đoạn 1: ghép phần giảm nhiễu từ `/ai-review` (2026-11-01)
+
+Workflow thêm ba thứ lấy từ `/ai-review`:
+- **Quy tắc review** đặt vào `pr_reviewer.extra_instructions` và `pr_code_suggestions.extra_instructions`, rút gọn từ `.github/review/prompts.mjs`. Ví dụ: đầu vào sai định dạng chỉ là bug khi caller tạo ra được; race cần một thứ tự xen kẽ khả thi; phải tìm guard/validation trước khi kết luận; cùng danh sách vùng nghiệp vụ cần ưu tiên. Các quy tắc đặt ở env của workflow nên PR không sửa được.
+- **`pr_code_suggestions.suggestions_score_threshold=7`**: bỏ các gợi ý `/improve` mà PR-Agent tự chấm dưới 7 điểm.
+- **Bỏ qua lệnh lặp và báo lỗi:** gõ lại `/review` hoặc `/improve` trần trên commit đã có kết quả thì bỏ qua, không tốn token (lệnh có tham số vẫn chạy). Run lỗi thì bot comment link tới run.
+
+Benchmark trên cùng 6 case, mỗi model chạy 2 lần, so với lần chạy trước khi thêm quy tắc (cùng ngưỡng 100k):
+
+| | deepseek-v4-pro trước | deepseek-v4-pro sau (lần 1 / lần 2) | sonnet-4.5 trước | sonnet-4.5 sau (lần 1 / lần 2) |
+|---|---|---|---|---|
+| Lỗi chuẩn tìm ra (/9) | 1 | 1 / **2** | 0,5 | 0 / 0 |
+| Cảnh báo `/review` sai (đã xác minh) | 0 | 0 / 0 | ≥7 | ≥4 / ≥4 (phần lớn còn lại không kiểm chứng được) |
+| Lỗi thật ngoài đáp án | 0 | 1 / 1 (nút AI không đánh dấu chưa lưu) | 0 | 0 / 1 (trigger tạm còn sót ở pr78) |
+| pr77: báo version action "không tồn tại" | 3 gợi ý sai | sạch / sạch | sạch | sạch / sạch |
+| pr78: cảnh báo sai `schema.required` | có | thiếu dữ liệu / **không** | có | **không** / **không** |
+
+deepseek-v4-pro tìm thêm được `account-owner-delete-data-warning` và không còn mắc hai lỗi nhiễu ở các case đối chứng. sonnet-4.5 hết cảnh báo sai ở pr78 nhưng vẫn đưa nhiều cảnh báo race/thiếu xử lý lỗi không đúng, nên không khuyến nghị kể cả khi cần nhanh. Hai lệnh `/improve` của deepseek lỗi cùng một giây do gateway, không tính vào chất lượng.
+
+Lưu ý: bộ benchmark không phải tập kiểm tra độc lập. Danh sách vùng ưu tiên trong quy tắc có từ prompt của `/ai-review` từ trước, nhưng trùng loại lỗi trong đáp án, nên kết quả có thể tốt hơn so với PR thực tế. Mỗi model chỉ chạy 2 lần trên 9 lỗi chuẩn, nên chênh lệch 1 lỗi chưa có ý nghĩa thống kê.
+
 Trên gateway, các biến thể `-thinking` và `-agentic` của `kr/claude-*` chèn thêm nội dung vào câu trả lời nên không hợp với PR-Agent. Các model `oc/*` và `mmf/*` lúc benchmark trả lỗi 400/429.
 
 ## Nâng cấp PR-Agent
