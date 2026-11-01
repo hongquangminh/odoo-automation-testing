@@ -31,6 +31,17 @@ Dùng để chấm output của PR-Agent (hoặc công cụ review khác) trên 
 - `ai-save-response-dirty-race`: `web/generate.html` sửa `#text` trong lúc `/api/save` đang chạy; khi phản hồi về, `setState(true)` đánh dấu đã lưu dù phần sửa mới chưa lưu.
 - `ai-file-check-server-error`: `web/generate.html` kiểm tra `api/file` trả lỗi (500) thì `.ok` là false, bị coi là chưa có file, ghi đè không hỏi.
 
+### pr51-paired (1 lỗi, thêm từ PR #81)
+- `compare-response-overwrites-newer-selection`: `web/results.html` chọn hai lần chạy A/B rồi bấm So sánh khi request đầu (`/api/compare`) còn chờ; đổi sang C/D và So sánh lại. Phản hồi thứ hai hiện đúng C/D, rồi phản hồi đầu về muộn ghi đè bảng bằng kết quả A/B trong khi ô chọn vẫn là C/D. Thiếu kiểm tra phản hồi cũ (sequence/abort).
+
+### pr54-paired (2 lỗi, thêm từ PR #81)
+- `saved-filter-delete-storage-error-success`: `web/index.html` xoá bộ lọc đã lưu khi `localStorage.setItem` ném lỗi (đầy bộ nhớ, bị chặn): vẫn báo "Đã xoá" dù bộ lọc còn nguyên trong storage và trong danh sách.
+- `saved-filter-hidden-button-visible`: nút `#delFilter` có thuộc tính `hidden` nhưng CSS inline đặt `display` thắng `hidden`, nên nút vẫn hiện khi không có bộ lọc nào được chọn.
+- Hai lỗi cùng một trang.
+
+### pr75-paired (đối chứng, thêm từ PR #81)
+- Kiểm tra trùng `@id` kịch bản giữa các file (`checkAll`/`idConflicts`, validation ở `/api/save` và `/api/upload`). Không có lỗi chuẩn; test endpoint `@id trùng với file khác` đạt. Không phải bằng chứng chắc chắn không có bug.
+
 ### pr77-final và pr78-control (đối chứng, không có lỗi chuẩn)
 - pr77 phải bác bỏ: `docker-actions-not-pinned`. Cũng sai: cho rằng `actions/checkout@v7`, `setup-node@v7`... "không tồn tại" (kiến thức model cũ hơn phiên bản thật).
 - pr78 phải bác bỏ: `unreachable-schema-input` (`schema.required` có thể undefined; các schema cố định trong `contracts.mjs` đều có `required`).

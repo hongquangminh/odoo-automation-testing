@@ -96,5 +96,37 @@
       "unreachable-schema-input"
     ],
     "note": "Tuning/regression control, not held-out: v3 accepted a copied helper probe with an unreachable arbitrary schema. Fixed schemas are the only current caller inputs."
+  },
+  {
+    "id": "pr51-paired",
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "pr": 51,
+    "base": "3c8e6fa0427b75f49f9cad4078f3d22e50d5b8bd",
+    "head": "bfd605a65dbcff57d30a110e310d9d715015fe21",
+    "expected": [
+      "compare-response-overwrites-newer-selection"
+    ],
+    "note": "Newly evaluated full historical source; Chromium/API mock reproduces actual UI request race. Labels are independent Codex review, pending human adjudication."
+  },
+  {
+    "id": "pr54-paired",
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "pr": 54,
+    "base": "af5102d5aad3758b0114b0ca632ba1ac57e71d45",
+    "head": "93d60a46b814b9f5f7540a4117969e87eb5df06b",
+    "expected": [
+      "saved-filter-delete-storage-error-success",
+      "saved-filter-hidden-button-visible"
+    ],
+    "note": "New evaluation, not guaranteed unseen in model training. Hidden-button defect also documented by later PR56; no later PR body or gold given to agents. Two positives share a page."
+  },
+  {
+    "id": "pr75-paired",
+    "repository": "minhhq-a1/odoo-automation-testing",
+    "pr": 75,
+    "base": "0663e2da370794d17e804614744fd9be37f6a07c",
+    "head": "568721b0130bef05a11e25070167521cecd33349",
+    "expected": [],
+    "note": "New negative control: cross-file scenario ID validation. Source independently inspected; no known blocker, not proof bug-free. Existing endpoint tests use isolated data, no real Odoo."
   }
 ]
