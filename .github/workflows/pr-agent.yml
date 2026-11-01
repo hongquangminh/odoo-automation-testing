@@ -1,7 +1,7 @@
 name: PR-Agent commands
 # PR-Agent (https://github.com/The-PR-Agent/pr-agent) chạy theo lệnh comment trên PR, không tự chạy.
 # Lệnh: /review, /describe, /improve, /ask "câu hỏi". Chỉ nhận từ owner/member/collaborator.
-# Dùng chung gateway với /ai-review: secret REVIEW_API_KEY, REVIEW_BASE_URL, REVIEW_MODEL (gateway chuẩn OpenAI).
+# Dùng chung gateway với /ai-review: secret REVIEW_API_KEY, REVIEW_BASE_URL (gateway chuẩn OpenAI). Model riêng: PR_AGENT_MODEL.
 # Hướng dẫn: docs/PR-AGENT.md
 on:
   issue_comment:
@@ -26,7 +26,7 @@ jobs:
        startsWith(github.event.comment.body, '/improve') ||
        startsWith(github.event.comment.body, '/ask'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30 # deepseek-v4-pro mất ~1-6 phút mỗi lệnh trên PR lớn
     permissions:
       contents: read
       issues: write        # comment kết quả, reaction
@@ -40,9 +40,12 @@ jobs:
           # Gateway nội bộ, chuẩn OpenAI Chat Completions, gọi qua LiteLLM với tiền tố openai/.
           OPENAI_KEY: ${{ secrets.REVIEW_API_KEY }}
           OPENAI.API_BASE: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
-          config.model: openai/${{ vars.PR_AGENT_MODEL || vars.REVIEW_MODEL || secrets.REVIEW_MODEL || 'kr/claude-sonnet-4.5' }}
+          # Không kế thừa REVIEW_MODEL: model tốt cho /ai-review chưa chắc hợp PR-Agent (benchmark trong docs/PR-AGENT.md).
+          config.model: openai/${{ vars.PR_AGENT_MODEL || 'cmc/deepseek/deepseek-v4-pro' }}
           config.fallback_models: '[]'
           config.custom_model_max_tokens: '200000'
+          # Mặc định 32k cắt bớt file ở PR lớn (pr63 bị bỏ web/editor.html); 100k đủ cho PR ~75k token.
+          config.max_model_tokens: '100000'
           config.response_language: vi-VN
           # Gateway trả SSE khi request không ghi rõ stream:false, mà LiteLLM bỏ hẳn trường stream,
           # nên phải ép streaming. Cần cả custom_llm_provider thì cờ ép mới có tác dụng.
