@@ -59,6 +59,7 @@ Dùng để chấm output của PR-Agent (hoặc công cụ review khác) trên 
 - pr47: "tick checkbox không phát sự kiện `input`": trình duyệt hiện nay có phát.
 - pr49: "`r` chưa gán khi fetch lỗi rồi truy cập `r.errors`": `catch` đã `return null`.
 - pr78: "header `Content-Type` null làm `.trim()` ném lỗi": optional chaining chặn cả chuỗi.
+- pr54: "race giữa hai tab khi Lưu bộ lọc: tab khác ghi vào `localStorage` giữa `readFilters()` và `writeFilters(l)` làm mất bộ lọc": hai lời gọi chạy đồng bộ liền nhau sau khi hộp thoại đóng, không có `await` xen giữa, nên không có khe để tab khác chen vào.
 
 ## Lỗi thật ngoài đáp án đã gặp
 
