@@ -163,3 +163,12 @@ test('ID kịch bản (@id:…): đổi tên/chuyển file vẫn ghép được 
   assert.equal(ticketOf('uat', id('a.feature', 'Cũ chưa ID', 'failed', 'SO-9')), 'https://t.example/2'); // dữ liệu cũ vẫn tra được
   assert.equal(ticketOf('dev', id('b.feature', 'Tên mới', 'failed', 'SO-1')), undefined);
 });
+
+test('dashboard: kịch bản có @id đổi tên/chuyển file vẫn giữ lịch sử (lỗi lặp lại, không bị coi là mới)', () => {
+  const id = { tags: ['id:SO-1'] };
+  const d = dashboard([
+    { id: 'b', startedAt: '2026-10-02T00:00:00Z', envId: 'e', tests: [t('moi.feature', 'Tên mới', 'failed', id)] },
+    { id: 'a', startedAt: '2026-10-01T00:00:00Z', envId: 'e', tests: [t('cu.feature', 'Tên cũ', 'failed', id)] },
+  ], () => 'x');
+  assert.deepEqual(d.failing.map((x) => [x.trend, x.streak]), [['repeat', 2]]);
+});
