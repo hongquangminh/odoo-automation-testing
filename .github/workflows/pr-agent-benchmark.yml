@@ -1,0 +1,120 @@
+name: PR-Agent benchmark
+# Chạy PR-Agent /review và /improve trên các case có đáp án trong benchmarks/pr-review/eval-cases.json.
+# Shadow: chế độ local của PR-Agent ghi ra file, không comment lên PR nào. Chấm điểm thủ công theo benchmarks/pr-review/rubric.md.
+# Cấu hình (quy tắc review, ngưỡng token, streaming...) đọc thẳng từ pr-agent.yml để đo đúng cấu hình đang dùng.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model trên gateway (không có tiền tố openai/)
+        type: string
+        default: cmc/deepseek/deepseek-v4-pro
+      cases:
+        description: Các case cách nhau bởi dấu phẩy, hoặc all
+        type: string
+        default: all
+permissions:
+  contents: read
+concurrency:
+  group: pr-agent-benchmark
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.cases.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cases
+        env:
+          CASES: ${{ inputs.cases }}
+        run: |
+          # Chỉ lấy id/base/head; đáp án (expected/reject) không bao giờ vào môi trường chạy agent.
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          want = [c.strip() for c in os.environ['CASES'].split(',') if c.strip()]
+          cases = json.load(open('benchmarks/pr-review/eval-cases.json'))
+          pick = [{'case_id': c['id'], 'base': c['base'], 'head': c['head']} for c in cases if want == ['all'] or c['id'] in want]
+          if not pick: raise SystemExit('No matching case: ' + os.environ['CASES'])
+          print('matrix=' + json.dumps({'include': pick}))
+          PY
+  run:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.case_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install PR-Agent 0.49.0 (same version as the image in pr-agent.yml)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "pr-agent==0.49.0"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Copy settings from pr-agent.yml
+        # Lấy mọi khoá config.*, litellm.*, pr_reviewer.*, pr_code_suggestions.* của bước PR-Agent; model lấy từ input.
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY' > "$RUNNER_TEMP/settings.env"
+          import yaml
+          steps = yaml.safe_load(open('.github/workflows/pr-agent.yml'))['jobs']['pr_agent']['steps']
+          env = next(s for s in steps if s.get('name') == 'PR-Agent')['env']
+          for k, v in env.items():
+              if k.split('.')[0] in ('config', 'litellm', 'pr_reviewer', 'pr_code_suggestions') and k != 'config.model':
+                  print(f"{k}={str(v).replace(chr(10), ' ').strip()}")
+          PY
+          cut -c1-120 "$RUNNER_TEMP/settings.env"
+      - name: Check out historical head with base branch
+        env:
+          BASE: ${{ matrix.base }}
+          HEAD_SHA: ${{ matrix.head }}
+          FETCH_TOKEN: ${{ github.token }}
+        run: |
+          # Commit lịch sử có thể chỉ còn ở refs/pull/*: fetch thẳng theo SHA. Token chỉ có ở bước này, không lưu vào git config.
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)" fetch --quiet origin "$BASE" "$HEAD_SHA"
+          git checkout --quiet --detach "$HEAD_SHA"
+          git branch -f bench-base "$BASE"
+          git merge-base --is-ancestor bench-base HEAD
+          git diff --stat bench-base...HEAD | tail -1
+      - name: Run /review and /improve
+        env:
+          OPENAI.KEY: ${{ secrets.REVIEW_API_KEY }}
+          OPENAI.API_BASE: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
+          MODEL: ${{ inputs.model }}
+          OUT: ${{ runner.temp }}/out
+        run: |
+          mkdir -p "$OUT"
+          mapfile -t SETTINGS < "$RUNNER_TEMP/settings.env"
+          # Đáp án nằm ở benchmarks/pr-review (nay) hoặc .github/review/fixtures (commit cũ): loại khỏi diff.
+          common=("${SETTINGS[@]}" "config.model=openai/$MODEL" 'config.git_provider=local' \
+            "ignore.glob=['benchmarks/pr-review/**', '.github/review/fixtures/**']")
+          for tool in review improve; do
+            start=$(date +%s)
+            # Mỗi lệnh ghi comment vào file riêng: ở chế độ local, lỗi của /improve sẽ đè lên review.md nếu dùng chung.
+            env "${common[@]}" "local.review_path=$OUT/$tool.md" "local.improve_path=$OUT/$tool-suggestions.md" \
+              pr-agent --pr_url bench-base "$tool" > "$OUT/$tool.log" 2>&1 || echo "::warning::$tool exited non-zero"
+            echo "$tool wall_s=$(( $(date +%s) - start ))" | tee -a "$OUT/metrics.txt"
+            grep -E "Tokens:|ERROR|Failed" "$OUT/$tool.log" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-300 || true
+          done
+      - name: Print results
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/out
+          CASE_ID: ${{ matrix.case_id }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          { echo "# $CASE_ID ($MODEL)"; for f in metrics.txt review.md improve-suggestions.md improve.md; do
+              [ -f "$OUT/$f" ] && { echo "## $f"; cat "$OUT/$f"; echo; }; done; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pr-agent-benchmark-${{ matrix.case_id }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14

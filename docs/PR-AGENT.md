@@ -1,6 +1,6 @@
 # PR-Agent: lệnh AI trên Pull Request
 
-Workflow `.github/workflows/pr-agent.yml` chạy [PR-Agent](https://github.com/The-PR-Agent/pr-agent) (image `pragent/pr-agent` 0.49.0, ghim theo digest) khi có comment lệnh trên PR. Nó không tự chạy khi mở PR. PR-Agent chạy song song với `/ai-review` (xem `PR-AUTO-REVIEW.md`), và hai bên không huỷ run của nhau.
+Workflow `.github/workflows/pr-agent.yml` chạy [PR-Agent](https://github.com/The-PR-Agent/pr-agent) (image `pragent/pr-agent` 0.49.0, ghim theo digest) khi có comment lệnh trên PR. Nó không tự chạy khi mở PR. PR-Agent thay cho pipeline `/ai-review` cũ (đã gỡ; lịch sử xem trong git).
 
 ## Lệnh
 
@@ -19,7 +19,7 @@ Workflow phải có trên `main` thì lệnh mới hoạt động.
 
 ## Gateway
 
-Dùng chung gateway với `/ai-review`, không cần secret mới:
+Dùng gateway chuẩn OpenAI qua các secret và variable sau:
 
 | Cấu hình | Nguồn | Mặc định |
 |---|---|---|
@@ -32,7 +32,7 @@ PR-Agent gọi gateway theo chuẩn OpenAI Chat Completions qua LiteLLM (model `
 
 ## Chọn model (benchmark 2026-11-01)
 
-Chạy PR-Agent 0.49.0 (`/review` + `/improve`, ngưỡng 100k token) trên 6 case calibration trong `.github/review/fixtures/eval-cases.json` (9 lỗi chuẩn, 2 case đối chứng). Mỗi model chạy 1 lần, phát hiện được chấm bằng cách đối chiếu code lịch sử.
+Chạy PR-Agent 0.49.0 (`/review` + `/improve`, ngưỡng 100k token) trên 6 case calibration trong `benchmarks/pr-review/eval-cases.json` (9 lỗi chuẩn, 2 case đối chứng). Mỗi model chạy 1 lần, phát hiện được chấm bằng cách đối chiếu code lịch sử.
 
 | Model | Lỗi chuẩn tìm ra (/9) | Cảnh báo `/review` sai | Trả sai định dạng | `/review` mỗi case |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ Mặc định chọn deepseek-v4-pro vì `/review` của nó ít nhiễu nhất,
 ### Giai đoạn 1: ghép phần giảm nhiễu từ `/ai-review` (2026-11-01)
 
 Workflow thêm ba thứ lấy từ `/ai-review`:
-- **Quy tắc review** đặt vào `pr_reviewer.extra_instructions` và `pr_code_suggestions.extra_instructions`, rút gọn từ `.github/review/prompts.mjs`. Ví dụ: đầu vào sai định dạng chỉ là bug khi caller tạo ra được; race cần một thứ tự xen kẽ khả thi; phải tìm guard/validation trước khi kết luận; cùng danh sách vùng nghiệp vụ cần ưu tiên. Các quy tắc đặt ở env của workflow nên PR không sửa được.
+- **Quy tắc review** đặt vào `pr_reviewer.extra_instructions` và `pr_code_suggestions.extra_instructions`, rút gọn từ prompt của `/ai-review` cũ (`.github/review/prompts.mjs`, đã gỡ). Ví dụ: đầu vào sai định dạng chỉ là bug khi caller tạo ra được; race cần một thứ tự xen kẽ khả thi; phải tìm guard/validation trước khi kết luận; cùng danh sách vùng nghiệp vụ cần ưu tiên. Các quy tắc đặt ở env của workflow nên PR không sửa được.
 - **`pr_code_suggestions.suggestions_score_threshold=7`**: bỏ các gợi ý `/improve` mà PR-Agent tự chấm dưới 7 điểm.
 - **Bỏ qua lệnh lặp và báo lỗi:** gõ lại `/review` hoặc `/improve` trần trên commit đã có kết quả thì bỏ qua, không tốn token (lệnh có tham số vẫn chạy). Run lỗi thì bot comment link tới run.
 
@@ -81,9 +81,13 @@ Lưu ý: bộ benchmark không phải tập kiểm tra độc lập. Danh sách 
 
 Trên gateway, các biến thể `-thinking` và `-agentic` của `kr/claude-*` chèn thêm nội dung vào câu trả lời nên không hợp với PR-Agent. Các model `oc/*` và `mmf/*` lúc benchmark trả lỗi 400/429.
 
+## Chạy lại benchmark
+
+Workflow `.github/workflows/pr-agent-benchmark.yml` (chạy thủ công) dùng đúng cấu hình của `pr-agent.yml`, chỉ thay model. Cách chạy và chấm điểm xem `benchmarks/pr-review/README.md` và `benchmarks/pr-review/rubric.md`. Nên chạy lại sau khi đổi model, sửa quy tắc review hoặc nâng PR-Agent.
+
 ## Nâng cấp PR-Agent
 
-Lấy digest của bản mới rồi thay vào dòng `uses: docker://pragent/pr-agent@sha256:...`:
+Lấy digest của bản mới rồi thay vào dòng `uses: docker://pragent/pr-agent@sha256:...`, đồng thời sửa `pr-agent==0.49.0` trong `pr-agent-benchmark.yml` cho cùng phiên bản:
 
 ```sh
 docker buildx imagetools inspect pragent/pr-agent:<version>-github_action --format '{{.Manifest.Digest}}'

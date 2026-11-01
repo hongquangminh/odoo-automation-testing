@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-const cwd=resolve(import.meta.dirname,'../../..'), cache=new Map();
+const cwd=resolve(import.meta.dirname,'../..'), cache=new Map();
 function source(sha,path){const k=sha+':web/'+path;if(!cache.has(k))cache.set(k,execFileSync('git',['show',k],{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}));return cache.get(k);}
 const shas={old63:'617643a41a379f444ad852750e80ffb163cdf985',fix63:'dc75a3c31ca6390dc904d5e2b6a007723893cb01',old47:'487113763f786f609a6c74682635c1cae325e245',old49:'f75c2bcc2b8c8c6b7c7df3d8885753190defc596'};
 const envs=[{id:'e1',name:'UAT',url:'http://odoo.invalid',db:'test',user:'qc',roles:[],data:{}},{id:'e2',name:'Dev',url:'http://odoo.invalid',db:'test',user:'qc',roles:[],data:{}}];
