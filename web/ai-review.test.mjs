@@ -40,3 +40,12 @@ test('bỏ bản đề xuất dùng menu Odoo không có, giữ bản dùng nhã
   const down = await aiReview(FEATURE, 'a.feature', ai, { warnings: [], verify: async () => ['Không kiểm tra được nhãn với Odoo: x'] });
   assert.match(down.suggestion, /Nope/);
 });
+
+test('gọi AI bằng stream và ghép các đoạn SSE thành một trả lời', async () => {
+  const reqs = [];
+  const chunk = (c) => `data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}\n\n`;
+  globalThis.fetch = async (_, opts) => { reqs.push(JSON.parse(opts.body)); return { ok: true, text: async () => chunk('{"summary":"tốt",') + chunk('"issues":[],"suggestion":""}') + 'data: [DONE]\n\n' }; };
+  const r = await aiReview(FEATURE, 'a.feature', ai);
+  assert.equal(r.summary, 'tốt');
+  assert.equal(reqs[0].stream, true);
+});

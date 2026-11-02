@@ -78,9 +78,10 @@ const baseOf = ({ provider, baseUrl }) => (PROVIDERS[provider]?.baseUrl || baseU
 
 async function openaiFetch(ai, path, body) {
   const r = await fetch(baseOf(ai) + path, {
-    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(180_000),
+    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(300_000),
     headers: { 'content-type': 'application/json', ...(ai.apiKey && { authorization: `Bearer ${ai.apiKey}` }) },
-    body: body && JSON.stringify({ ...body, stream: false }), // một số gateway mặc định trả SSE nếu không nói rõ
+    // stream:true để dữ liệu chảy liên tục: gateway sau Cloudflare mà im lặng quá 100 giây sẽ bị 524; sseToJson ghép lại thành 1 trả lời
+    body: body && JSON.stringify({ ...body, stream: true }),
   });
   const text = await r.text();
   let d;
@@ -89,7 +90,7 @@ async function openaiFetch(ai, path, body) {
   return d;
 }
 
-/** Gateway vẫn trả SSE ("data: {...}") dù đã yêu cầu stream:false: ghép các đoạn delta lại thành 1 trả lời */
+/** Trả lời dạng SSE ("data: {...}"): ghép các đoạn delta lại thành 1 trả lời */
 function sseToJson(text) {
   const parts = [...text.matchAll(/^data: (\{.*\})\s*$/gm)].map((m) => { try { return JSON.parse(m[1]); } catch { return null; } }).filter(Boolean);
   if (!parts.length) return {};
