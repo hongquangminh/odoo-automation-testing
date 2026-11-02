@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Chạy kịch bản smoke trên nhiều bản Odoo (Docker): bash scripts/odoo-matrix.sh [17 18 19 20]
+# Mỗi bản: dựng Odoo + Postgres (Community, không demo), tạo 1 khách + 1 sản phẩm, chạy "tạo báo giá → xác nhận" và test code tests/sales.
+# Dùng để kiểm tra trước khi nâng cấp Odoo hoặc sửa engine. Cần Docker, `npm ci` và Chromium của Playwright.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+VERSIONS=("$@"); [ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(17 18 19)
+IMG=${ODOO_IMAGE_PREFIX:-mirror.gcr.io/library}
+docker network create qn >/dev/null 2>&1 || true
+# mật khẩu Postgres ngẫu nhiên cho mỗi lần dựng; chạy lại thì đọc từ container pg đang có
+DBU=odoo
+if docker inspect pg >/dev/null 2>&1; then DBP=$(docker inspect pg -f '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^POSTGRES_PASSWORD=//p')
+else DBP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); docker run -d --name pg --network qn -e POSTGRES_USER=$DBU -e POSTGRES_PASSWORD=$DBP -e POSTGRES_DB=postgres "$IMG/postgres:16" >/dev/null; fi
+# Odoo tạo sẵn tài khoản quản trị có tên đăng nhập trùng mật khẩu (giá trị mặc định của Odoo, DB tạm thời trên máy chạy test)
+ADM=admin
+rc=0
+call() { curl -s -b "$JAR" -X POST "$URL/web/dataset/call_kw" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"model\":\"$1\",\"method\":\"create\",\"args\":[$2],\"kwargs\":{}}}" >/dev/null; }
+for v in "${VERSIONS[@]}"; do
+  URL=http://localhost:80$v JAR=$(mktemp)
+  if ! docker inspect "o$v" >/dev/null 2>&1; then
+    docker run -d --name "o$v" --network qn -p "80$v:8069" -e HOST=pg -e USER=$DBU -e PASSWORD=$DBP "$IMG/odoo:$v.0" \
+      odoo -d "q$v" -i sale_management --db_host=pg --db_user=$DBU --db_password=$DBP >/dev/null 2>&1 || { echo "== Odoo $v: không có image $IMG/odoo:$v.0, bỏ qua"; continue; }
+  fi
+  echo "== Odoo $v"
+  for _ in $(seq 120); do curl -sf -o /dev/null -X POST "$URL/web/webclient/version_info" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","method":"call","params":{}}' && break; sleep 5; done
+  curl -s -c "$JAR" -X POST "$URL/web/session/authenticate" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"db\":\"q$v\",\"login\":\"$ADM\",\"password\":\"$ADM\"}}" >/dev/null
+  CUST="Smoke Customer $v" PROD="Smoke Product $v"
+  call res.partner "{\"name\":\"$CUST\",\"is_company\":true}"
+  call product.template "{\"name\":\"$PROD\",\"list_price\":10,\"type\":\"consu\",\"sale_ok\":true}"
+  mkdir -p features/_matrix
+  sed "s/Smoke Customer/$CUST/; s/Smoke Product/$PROD/" scripts/matrix/smoke.feature.tpl > features/_matrix/smoke.feature
+  export ODOO_URL=$URL ODOO_DB="q$v" ODOO_USER=$ADM ODOO_PASSWORD=$ADM CI=1
+  npx bddgen >/dev/null 2>&1
+  npx playwright test --project=qc --project=chromium _matrix tests/sales --reporter=line --retries=0 || rc=1
+  rm -rf features/_matrix
+done
+exit $rc

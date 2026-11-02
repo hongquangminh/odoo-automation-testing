@@ -66,6 +66,9 @@ const adminView = (p, listUsers) => ({
   users: listUsers && !p.owner ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
 });
 
+/** Bản Odoo hỗ trợ chính thức (20: chưa phát hành bản ổn định, đang giả định giống 18/19; xem src/odoo-version.ts) */
+const SUPPORTED_ODOO = [17, 18, 19, 20];
+
 async function testOdoo(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
   try {
@@ -74,7 +77,11 @@ async function testOdoo(s) {
       body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: s.odooDb, login: s.odooUser, password: s.odooPassword } }),
     });
     const d = await r.json().catch(() => null);
-    if (d?.result?.uid) return { ok: true, message: `Kết nối được, đăng nhập là "${d.result.name || s.odooUser}"${d.result.db ? `, database ${d.result.db}` : ''}` };
+    if (d?.result?.uid) {
+      const major = d.result.server_version_info?.[0]; // authenticate trả cả phiên bản máy chủ
+      const ver = !major ? '' : SUPPORTED_ODOO.includes(major) ? `, Odoo ${major}` : `, Odoo ${major} (CHƯA được hỗ trợ chính thức, hỗ trợ ${SUPPORTED_ODOO[0]}–${SUPPORTED_ODOO.at(-1)})`;
+      return { ok: true, message: `Kết nối được, đăng nhập là "${d.result.name || s.odooUser}"${d.result.db ? `, database ${d.result.db}` : ''}${ver}` };
+    }
     const err = d ? d.error?.data?.message || d.error?.message || `HTTP ${r.status}` : notJson(r.status).message;
     return { ok: false, message: /access denied|wrong login/i.test(err) ? 'Sai tài khoản hoặc mật khẩu' : /database/i.test(err) ? `Database không đúng: ${err}` : err };
   } catch (e) {

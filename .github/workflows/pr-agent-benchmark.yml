@@ -68,6 +68,8 @@ jobs:
           env = next(s for s in steps if s.get('name') == 'PR-Agent')['env']
           for k, v in env.items():
               if k.split('.')[0] in ('config', 'litellm', 'pr_reviewer', 'pr_code_suggestions') and k != 'config.model':
+                  # benchmark đo đúng model được chọn: không để model dự phòng của pr-agent.yml che lỗi
+                  if k == 'config.fallback_models': v = '[]'
                   print(f"{k}={str(v).replace(chr(10), ' ').strip()}")
           PY
           cut -c1-120 "$RUNNER_TEMP/settings.env"

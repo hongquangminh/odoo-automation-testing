@@ -25,7 +25,7 @@ export class ListView {
   }
 
   async clickNew() {
-    await this.page.locator('.o_control_panel .o_list_button_add, .o_control_panel .o-kanban-button-new').first().click();
+    await this.page.locator('.o_control_panel .o_list_button_add, .o_control_panel .o-kanban-button-new').filter({ visible: true }).first().click();
     await expect(this.page.locator('.o_form_view')).toBeVisible();
   }
 

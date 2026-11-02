@@ -112,12 +112,15 @@ export class FormView {
     await expect(this.root.locator('.o_statusbar_status .o_arrow_button_current')).toHaveText(text);
   }
 
-  /** ID bản ghi lấy từ URL, vd /odoo/action-sale.action_quotations/42 → 42. */
+  /** ID bản ghi lấy từ URL: 18+ là /odoo/action-sale.action_quotations/42, 17 là /web#id=42&... → 42. */
   async recordId(): Promise<number> {
-    await expect(this.page).toHaveURL(/\/\d+(\?|$)/);
-    return Number(this.page.url().match(/\/(\d+)(?:\?|$)/)![1]);
+    await expect(this.page).toHaveURL(RECORD_URL);
+    const m = this.page.url().match(RECORD_URL)!;
+    return Number(m[1] ?? m[2]);
   }
 }
+
+const RECORD_URL = /\/(\d+)(?:[?#]|$)|[#&?]id=(\d+)/;
 
 export function escapeRegex(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
