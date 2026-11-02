@@ -1,5 +1,5 @@
 # Chạy: docker compose up -d --build   →  mở http://<máy chủ>:8080
-# CI/CD (docs/CI-CD.md) chỉ pull image từ GHCR, không build trên VPS.
+# CI/CD (docs/admin/CI-CD.md) chỉ pull image từ GHCR, không build trên VPS.
 services:
   qc-web:
     image: ghcr.io/minhhq-a1/odoo-automation-testing:latest

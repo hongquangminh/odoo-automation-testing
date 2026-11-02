@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const DIR = join(resolve(import.meta.dirname, '..'), 'docs', 'huong-dan');
+const DIR = join(resolve(import.meta.dirname, '..'), 'docs', 'qc', 'huong-dan');
 const html = readFileSync(join(DIR, 'index.html'), 'utf8');
 
 test('trang hướng dẫn: mọi ảnh được dẫn tới đều có file và mọi file ảnh đều được dùng', () => {

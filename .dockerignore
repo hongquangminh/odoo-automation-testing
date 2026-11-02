@@ -7,3 +7,6 @@ test-results
 playwright-report
 features/_excel
 .features-gen
+tools
+docs/dev
+docs/admin

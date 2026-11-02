@@ -365,14 +365,14 @@ const server = createServer(async (req, res) => {
     const conn = store.conn(env);
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
-    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/settings': 'settings.html', '/accounts': 'accounts.html', '/huong-dan': '../docs/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
+    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/settings': 'settings.html', '/accounts': 'accounts.html', '/huong-dan': '../docs/qc/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) {
       // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
       const text = withUi(readFileSync(join(ROOT, 'web', pages[p]), 'utf8')).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
       return res.writeHead(200, { 'content-type': MIME[extname(pages[p])], 'cache-control': 'no-store' }).end(text);
     }
     if (req.method === 'GET' && /^\/huong-dan\/img\/[\w-]+\.png$/.test(p)) { // ảnh trong trang hướng dẫn
-      const f = join(ROOT, 'docs', p);
+      const f = join(ROOT, 'docs', 'qc', p);
       return existsSync(f) ? sendFile(res, f) : send(res, 404, 'Không có ảnh');
     }
     if (req.method === 'GET' && p === '/api/state') {
