@@ -42,7 +42,9 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     // many2one (cả biến thể avatar như Customer trên đơn bán): chọn gợi ý khớp trong danh sách thả xuống, không chỉ gõ chữ
     if (await input.evaluate((el) => el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]'))) {
       const clears = await input.evaluate((el) => !!el.closest('[name="purchase_vendor_bill_id"]'));
-      return form.pickAutocomplete(input, value, !clears, clears);
+      // Odoo 17 không gắn id lên <input> nên fieldInput trả cả ô widget: lấy <input> bên trong
+      const box = (await input.evaluate((el) => el.matches('input'))) ? input : input.locator('input').first();
+      return form.pickAutocomplete(box, value, !clears, clears);
     }
     // field ngày (Bill Date...) là ô bao quanh một <input>
     const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();

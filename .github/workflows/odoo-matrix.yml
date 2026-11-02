@@ -1,0 +1,36 @@
+# Chạy kịch bản smoke trên Odoo 17, 18, 19 (Docker, Community, không demo) để bắt lỗi lệch phiên bản trước khi QC gặp.
+# Chạy tay, hằng tuần (Odoo cập nhật image mỗi đêm), và khi sửa engine. Cùng lệnh chạy được ở máy: npm run test:matrix
+# Odoo 20: thêm "20" vào matrix khi image odoo:20.0 có trên Docker Hub (script tự bỏ qua bản chưa có image).
+name: Odoo matrix
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 1'
+  pull_request:
+    paths: ['src/**', 'playwright.config.ts', 'scripts/odoo-matrix.sh', 'scripts/matrix/**', '.github/workflows/odoo-matrix.yml']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        odoo: ['17', '18', '19']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: bash scripts/odoo-matrix.sh ${{ matrix.odoo }}

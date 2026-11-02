@@ -1,7 +1,7 @@
 import { test as setup } from '@playwright/test';
-import { config } from '../src/config';
-import { LoginPage } from '../src/pages/LoginPage';
-import { STORAGE_STATE } from '../playwright.config';
+import { config } from '../config';
+import { LoginPage } from '../pages/LoginPage';
+import { STORAGE_STATE } from '../../playwright.config';
 
 // Đăng nhập 1 lần, lưu session để các test khác dùng lại.
 setup('đăng nhập Odoo', async ({ page }) => {

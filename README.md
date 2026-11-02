@@ -1,6 +1,6 @@
-# Odoo 19 Automation Testing
+# Odoo Automation Testing
 
-Bộ test E2E tự động cho Odoo 19 dùng **Playwright + TypeScript**. Mặc định chạy với `https://o19e.m4x.id.vn`.
+Bộ test E2E tự động cho Odoo dùng **Playwright + TypeScript**. Hỗ trợ chính thức **Odoo 17, 18, 19** (20 khi phát hành: chưa kiểm chứng, đang giả định giống 18/19). Phiên bản được tự nhận qua `/web/webclient/version_info`, engine tự chọn kiểu URL phù hợp (`src/odoo-version.ts`). Kiểm tra lệch phiên bản: `npm run test:matrix` hoặc workflow **Odoo matrix** (cần Docker). Môi trường dùng thử: `https://o19e.m4x.id.vn` (Odoo 19 Enterprise).
 
 ## 1. Cài đặt (1 lần)
 
@@ -74,8 +74,8 @@ Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụ
 │       ├── FormView.ts       # Thao tác form chung: nhập field, many2one, lưu, bấm nút
 │       ├── ListView.ts       # Thao tác list chung: tìm kiếm, mở dòng, tạo mới
 │       └── SaleOrderPage.ts  # Form Báo giá / Đơn bán hàng
+├── src/setup/auth.setup.ts  # Đăng nhập 1 lần, lưu session (cả web QC cũng dùng, đừng xóa)
 └── tests/
-    ├── auth.setup.ts     # Đăng nhập 1 lần, lưu session cho các test khác
     ├── login.spec.ts     # Test đăng nhập
     └── sales/quotation.spec.ts  # Test Báo giá → Xác nhận đơn
 ```
