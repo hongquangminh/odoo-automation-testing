@@ -7,3 +7,5 @@ blob-report/
 features/_excel/
 .features-gen/
 runs/
+data/
+backup-*/

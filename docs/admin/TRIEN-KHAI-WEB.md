@@ -33,15 +33,15 @@ Vào **Cấu hình dự án** bằng tài khoản admin (đang sửa dự án ch
 
 - **Xoá dự án** (cuối trang): xoá vĩnh viễn kịch bản (`testcases/<mã>/`, `features/<mã>/`), mọi lần chạy và báo cáo của dự án, môi trường, và gỡ dự án khỏi quyền các tài khoản QC. Có hộp thoại xác nhận; không xoá được dự án cuối cùng và khi đang có lần chạy. Cần giữ dữ liệu thì tải kết quả ra Excel trước.
 
-Cấu hình lưu ở `runs/projects.json` trong volume `runs` của server. Mật khẩu Odoo và API key được mã hoá AES-256-GCM, không bao giờ gửi về trình duyệt. Khoá mã hoá lấy từ `SECRET_KEY` trong `.env`; không đặt thì server tự sinh ở `runs/.secret-key` (nằm cùng volume, nên đặt `SECRET_KEY` nếu muốn khoá tách khỏi dữ liệu). Mất khoá thì phải nhập lại mật khẩu các môi trường.
+Cấu hình lưu ở `runs/projects.json` trong `data/runs` của server. Mật khẩu Odoo và API key được mã hoá AES-256-GCM, không bao giờ gửi về trình duyệt. Khoá mã hoá lấy từ `SECRET_KEY` trong `.env`; không đặt thì server tự sinh ở `runs/.secret-key` (nằm cùng `data/runs`, nên đặt `SECRET_KEY` nếu muốn khoá tách khỏi dữ liệu). Mất khoá thì phải nhập lại mật khẩu các môi trường.
 
 Kịch bản của mỗi dự án nằm ở `testcases/<mã-dự-án>/` và `features/<mã-dự-án>/`; lần đầu chạy bản này server tự chuyển dữ liệu cũ vào dự án **Dự án mặc định** (kịch bản, lịch sử, cấu hình kết nối cũ thành môi trường *Môi trường chính*) rồi xoá mật khẩu/API key dạng chữ thường trong `runs/settings.json` cũ.
 
-Dữ liệu nằm trong 3 volume Docker, giữ nguyên khi cập nhật: `testcases` (Excel), `features` (Gherkin), `runs` (lịch sử, báo cáo, dự án/môi trường/tài khoản).
+Dữ liệu nằm trong thư mục `data/` cạnh `docker-compose.yml` (`testcases` Excel, `features` Gherkin, `runs` lịch sử/báo cáo/dự án/môi trường/tài khoản), giữ nguyên khi cập nhật. Sao lưu, khôi phục và chuyển từ volume cũ: [SAO-LUU.md](SAO-LUU.md).
 
-Cập nhật phiên bản mới: tự động mỗi khi merge vào `main` (xem [CI-CD.md](CI-CD.md)), hoặc thủ công `git pull && docker compose up -d --build`.
+Cập nhật phiên bản mới: tự động mỗi khi merge vào `main` (xem [CI-CD.md](CI-CD.md)), hoặc thủ công `git pull && bash scripts/migrate-data.sh && docker compose up -d --build` (bước migrate chỉ làm việc ở lần đầu, xem SAO-LUU.md).
 
-> Kịch bản mẫu trong repo chỉ được chép vào volume ở lần chạy đầu. Sau đó QC quản lý kịch bản trên web.
+> Kịch bản mẫu trong repo chỉ được chép vào `data/` ở lần chạy đầu. Sau đó QC quản lý kịch bản trên web.
 
 ## 2. Mở ra ngoài bằng Cloudflare Tunnel
 
