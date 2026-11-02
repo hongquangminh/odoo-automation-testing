@@ -79,7 +79,7 @@ const qcNewProject = () => {
   };
   d.showModal();
 };
-/** Dòng tiến độ thật của lần chạy đang diễn ra (web/progress-reporter.mjs ghi): đã xong k/N, kịch bản và bước đang chạy; chưa có số liệu thì báo đang chuẩn bị */
+/** Dòng tiến độ thật của lần chạy đang diễn ra (web/lib/progress-reporter.mjs ghi): đã xong k/N, kịch bản và bước đang chạy; chưa có số liệu thì báo đang chuẩn bị */
 window.qcProgress = (m) => {
   const p = m.progress;
   if (!p?.total) return 'Đang chuẩn bị chạy…';

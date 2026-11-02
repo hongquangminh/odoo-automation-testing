@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkFeature } from '../scripts/check-feature.mjs';
+import { checkFeature } from '../../scripts/check-feature.mjs';
 
 test('kịch bản mẫu hợp lệ', () => {
   assert.deepEqual(checkFeature(readFileSync('features/ban-hang/tao-don-ban-hang.feature', 'utf8')), []);

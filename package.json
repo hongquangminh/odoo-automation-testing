@@ -14,7 +14,7 @@
     "test:qc": "npm run pretest && playwright test --project=qc",
     "excel:template": "node scripts/make-excel-template.mjs",
     "web": "node web/server.mjs",
-    "test:web": "node --test web/*.test.mjs",
+    "test:web": "node --test web/test/*.test.mjs",
     "test:matrix": "bash scripts/odoo-matrix.sh"
   },
   "devDependencies": {

@@ -1,7 +1,7 @@
 // npm run test:web — Odoo giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { labelHint, labelWarnings, suggest } from './odoo-labels.mjs';
+import { labelHint, labelWarnings, suggest } from '../lib/odoo-labels.mjs';
 
 const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
 <field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>

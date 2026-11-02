@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { chromium } from '@playwright/test';
 
-const SRC = resolve(import.meta.dirname, '..');
+const SRC = resolve(import.meta.dirname, '..', '..');
 const PORT = 18000 + (process.pid % 1000);
 const BASE = `http://localhost:${PORT}`;
 const FEATURE = (name) => `# language: vi\nTính năng: ${name}\n\n  Kịch bản: ${name}\n    * mở menu "Sales > Orders"\n`;

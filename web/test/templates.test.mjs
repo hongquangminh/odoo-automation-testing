@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { checkFeature } from '../scripts/check-feature.mjs';
-import { loadTemplates, pickTemplate } from './templates.mjs';
+import { checkFeature } from '../../scripts/check-feature.mjs';
+import { loadTemplates, pickTemplate } from '../lib/templates.mjs';
 
-const ROOT = resolve(import.meta.dirname, '..');
+const ROOT = resolve(import.meta.dirname, '..', '..');
 
 test('mọi bộ mẫu trong manifest có file, đúng cú pháp, và mọi file .feature đều nằm trong manifest', () => {
   const mods = loadTemplates(ROOT);

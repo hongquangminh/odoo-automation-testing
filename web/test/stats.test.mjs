@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { exportRuns } from './export.mjs';
-import { compareRuns, dashboard, failedSchedules, forEnv, histories, isFlaky, retryFiles, ticketIndex } from './stats.mjs';
+import { exportRuns } from '../lib/export.mjs';
+import { compareRuns, dashboard, failedSchedules, forEnv, histories, isFlaky, retryFiles, ticketIndex } from '../lib/stats.mjs';
 
 const t = (file, title, status, extra = {}) => ({ file, title, status, tags: [], ...extra });
 /** newest first */

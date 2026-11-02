@@ -1,7 +1,7 @@
 // npm run test:web — AI giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiReview } from './ai-review.mjs';
+import { aiReview } from '../lib/ai-review.mjs';
 
 const FEATURE = 'Tính năng: A\n\n  Kịch bản: B\n    Biết mở menu "Sales > Orders > Quotations"\n    Khi bấm nút "New"\n    Và lưu\n';
 const ai = { provider: 'custom', baseUrl: 'http://ai.test/v1', model: 'm', apiKey: 'k' };

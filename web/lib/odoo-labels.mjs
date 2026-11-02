@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 
 export const withScheme = (url) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/$/, '');
-const keywords = JSON.parse(readFileSync(new URL('../src/bdd/keywords.json', import.meta.url), 'utf8'));
+const keywords = JSON.parse(readFileSync(new URL('../../src/bdd/keywords.json', import.meta.url), 'utf8'));
 // Loại nhãn của từng ô "" theo hành động; hành động không có ở đây thì không gợi ý / không kiểm tra
 const SLOTS = { 'Mở menu': ['menu'], 'Bấm nút': ['button'], 'Nhập': ['field', 'value'], 'Kiểm tra trường': ['field', 'value'], 'Kiểm tra trạng thái': ['state'], 'Thêm dòng sản phẩm': ['product'] };
 // shortcut: nút của thanh điều khiển web client không nằm trong form view, ghi cứng nhãn tiếng Anh; tài khoản QC đổi sang tiếng Việt thì thêm nhãn Việt ở đây

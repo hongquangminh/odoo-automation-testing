@@ -1,7 +1,7 @@
 // "AI sinh kịch bản": đọc file test case của QC (Excel, CSV, văn bản) rồi viết bản nháp Gherkin dùng đúng bộ từ khóa và menu có thật trên Odoo của môi trường.
 // Chỉ ra bản nháp để QC duyệt; bước nào bộ máy không làm được thì không bịa mà để thành ghi chú + @fixme.
 import ExcelJS from 'exceljs';
-import { checkFeature } from '../scripts/check-feature.mjs';
+import { checkFeature } from '../../scripts/check-feature.mjs';
 import { complete, ENGINE } from './ai-review.mjs';
 
 const MAX_SOURCE = 80_000;
