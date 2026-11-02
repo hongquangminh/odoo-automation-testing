@@ -84,6 +84,7 @@
   <div class="selection row">
     <span id="selInfo" class="muted"></span>
     <span class="row"><span id="bytag" hidden>Chạy bộ <select id="tag" aria-label="Chọn tag"></select> <button id="runtag" class="alt">▶ Chạy theo tag</button></span>
+    <button id="aiSel" class="alt" hidden>🤖 AI kiểm tra các file đã chọn</button>
     <button id="run" class="primary">▶ Chạy các file đã chọn</button></span>
   </div>
 </div>
@@ -133,6 +134,21 @@ function renderFilters(selected = '') {
   const l = readFilters();
   $('#saved').innerHTML = `<option value="">Bộ lọc đã lưu${l.length ? ` (${l.length})` : ''}…</option>` + l.map((f) => `<option value="${esc(f.name)}" ${f.name === selected ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
   $('#delFilter').hidden = !selected;
+}
+let aiBusy = false;
+/** AI kiểm tra lần lượt từng file đã chọn (mỗi file một yêu cầu riêng, nên một file chậm không làm hỏng cả loạt) */
+async function aiCheckSelected() {
+  const files = [...checked].filter((n) => known.has(n));
+  if (aiBusy || !files.length) return;
+  aiBusy = true; render();
+  const box = $('#ai'); box.innerHTML = '';
+  for (const [i, f] of files.entries()) {
+    const d = document.createElement('div'); box.append(d);
+    d.innerHTML = `<div class="ai">🤖 AI đang đọc file ${i + 1}/${files.length}: ${esc(f)}…</div>`;
+    await askAi(d, `api/ai?path=${encodeURIComponent(f)}`, '');
+    if (i === 0) d.scrollIntoView({ block: 'nearest' });
+  }
+  aiBusy = false; render();
 }
 const aiCheck = (path) => askAi($('#ai'), `api/ai?path=${encodeURIComponent(path)}`, '');
 
@@ -202,6 +218,9 @@ function render() {
   $('#selInfo').textContent = `Đã chọn ${sel}/${all.length} file${envLabel ? ` · sẽ chạy trên ${envLabel}` : ''}${hidden ? ` · ${hidden} file đang bị bộ lọc ẩn vẫn sẽ chạy` : ''}`;
   $('#selInfo').classList.toggle('warn', hidden > 0);
   $('#run').disabled = !!st.running || !sel;
+  $('#aiSel').hidden = !st.aiEnabled;
+  $('#aiSel').disabled = aiBusy || !sel;
+  $('#aiSel').textContent = `🤖 AI kiểm tra ${sel ? sel + ' ' : ''}file đã chọn`;
 }
 
 /** Dự án mới đi 3 bước: thêm môi trường → thêm kịch bản → chạy thử; hết khi đã đủ cả ba */
@@ -375,6 +394,7 @@ $('#up').addEventListener('change', async (e) => {
   else msg(warnings.length ? 'Đã nhập, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Đã nhập file vào dự án.', warnings.length ? 'warn' : 'info');
   refresh();
 });
+$('#aiSel').addEventListener('click', aiCheckSelected);
 $('#run').addEventListener('click', async () => {
   const files = [...checked].filter((n) => known.has(n));
   try { await api('api/run?' + new URLSearchParams(files.map((n) => ['file', n]))); msg(`Đã bắt đầu chạy trên ${envName}. Xem tiến trình ở trang Kết quả chạy.`, 'info'); }

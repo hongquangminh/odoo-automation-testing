@@ -1085,3 +1085,30 @@ test('Sinh AI: sinh lại khi bản nháp chưa lưu thì hỏi; lỗi khi sinh 
   assert.equal(await page.isHidden('#out'), false); // thấy lại bản nháp để lưu
   assert.match(await page.inputValue('#text'), /Bản đã sửa tay/);
 });
+
+test('AI kiểm tra các file đã chọn: gọi lần lượt từng file đã chọn, một file lỗi không chặn file sau', async () => {
+  const page = await newPage();
+  const asked = [];
+  await page.route('**/api/ai?**', (r) => {
+    const path = new URL(r.request().url()).searchParams.get('path');
+    asked.push(path);
+    return asked.length === 1 ? r.fulfill({ status: 504, contentType: 'text/html', body: '<html>Gateway Time-out</html>' })
+      : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ file: path.split('/').pop(), summary: 'Ổn', issues: [] }) });
+  });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases [data-name]');
+  await page.waitForFunction(() => /\d+ file/.test(document.querySelector('#aiSel').textContent));
+  const n = Number((await page.innerText('#aiSel')).match(/(\d+) file/)[1]); // các test trước có thể đã thêm file
+  assert.ok(n >= 2);
+  await page.click('#aiSel');
+  await page.waitForFunction((n) => document.querySelectorAll('#ai .ai').length === n && !document.querySelector('#aiSel').disabled, n);
+  assert.equal(asked.length, n);
+  assert.match(await page.innerText('#ai'), /HTTP 504/);
+  assert.match(await page.innerText('#ai'), /AI nhận xét \(a\.feature\)/);
+  // bỏ chọn 1 file thì chỉ gửi file còn lại
+  asked.length = 0;
+  await page.uncheck('#cases [data-name]:first-of-type >> nth=0');
+  await page.click('#aiSel');
+  await page.waitForFunction((n) => document.querySelectorAll('#ai .ai').length === n - 1 && !document.querySelector('#aiSel').disabled, n);
+  assert.equal(asked.length, n - 1);
+});
