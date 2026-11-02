@@ -1,0 +1,33 @@
+import { Locator, Page } from '@playwright/test';
+
+/** Nút có nhãn khác nhau giữa các bản Odoo: nhãn trong kịch bản (bản 19) → nhãn cũ cần thử thêm. */
+const BUTTON_ALIASES: Record<string, string[]> = {
+  Receive: ['Receive Products'], // đơn mua (17)
+  'Create Draft': ['Create Draft Invoice'], // hộp thoại tạo hóa đơn từ đơn bán (17, 18)
+  Confirm: ['Ok'], // hộp thoại xác nhận hủy lệnh sản xuất (17)
+};
+
+/** Chữ hiển thị khác nhau giữa các bản Odoo, dùng khi "kiểm tra thấy chữ" và tìm nhãn field: nhãn trong kịch bản (bản 19) → nhãn cũ. */
+export const TEXT_ALIASES: Record<string, string[]> = {
+  'Open Register': ['New Session'], // nút mở quầy trên bảng điều khiển POS (17)
+  Contact: ['Customer'], // field liên hệ của cơ hội CRM (17)
+};
+
+/** Nút theo nhãn hiển thị (và nhãn cũ nếu có). Thanh giai đoạn (CRM) là nút dạng radio; nút chuyển kiểu xem (List View...) từ 17/18 chỉ có icon + tooltip. */
+export function buttonLocator(page: Page, text: string): Locator {
+  const names = [text, ...(BUTTON_ALIASES[text] ?? [])];
+  let loc = names
+    .map((n) => page.getByRole('button', { name: n, exact: true }).or(page.getByRole('radio', { name: n, exact: true })))
+    .reduce((a, b) => a.or(b));
+  const view = /^(\w+) View$/.exec(text);
+  if (view) loc = loc.or(page.locator(`.o_switch_view[data-tooltip="${view[1]}"]`));
+  return loc.filter({ visible: true }).first();
+}
+
+/** Hộp thoại xác nhận "Ok" (hủy đơn...) chỉ có từ Odoo 19; bản 17 và 18 hủy luôn. Trả true nếu đã xử lý (kể cả bỏ qua). */
+export async function dismissConfirm(page: Page, text: string, major: number): Promise<boolean> {
+  if (text !== 'Ok' || major >= 19) return false;
+  const ok = buttonLocator(page, text);
+  if (await ok.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await ok.click();
+  return true;
+}

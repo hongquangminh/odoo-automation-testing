@@ -7,10 +7,12 @@ export class PosTerminal {
   /** Từ bảng điều khiển POS: mở quầy của cửa hàng (hoặc vào tiếp nếu phiên đang mở dở) rồi đợi màn hình bán hàng. */
   async open(shop: string) {
     const card = this.page.locator('.o_kanban_record').filter({ hasText: shop }).first();
-    await card.getByRole('button', { name: /^(Open Register|Continue Selling)$/ }).click();
+    await card.getByRole('button', { name: /^(Open Register|New Session|Continue Selling)$/ }).click();
     const opening = this.page.getByRole('button', { name: 'Open Register', exact: true });
-    await expect(opening.or(this.products().first())).toBeVisible({ timeout: 30_000 });
-    if (await opening.isVisible()) await opening.click(); // hộp thoại "Opening Control"
+    await expect(opening.or(this.products().first()).first()).toBeVisible({ timeout: 30_000 });
+    // hộp thoại "Opening Control": từ 18 lưới sản phẩm hiện trước hộp thoại (máy chậm như CI hiện sau cả màn hình loading), phiên đang mở dở thì không có hộp thoại
+    await expect(this.page.locator('.pos-loader')).toHaveCount(0, { timeout: 30_000 });
+    if (await opening.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false)) await opening.click();
     await expect(this.products().first()).toBeVisible();
   }
 
@@ -20,30 +22,37 @@ export class PosTerminal {
     // đợi dòng hàng được chọn rồi mới gõ số, nếu không số gõ sớm bị mất
     const line = this.page.locator('.orderline.selected').filter({ hasText: name });
     await expect(line).toBeVisible();
-    if (qty !== 1) for (const digit of String(qty)) await this.page.locator(`.numpad-button[value="${digit}"]`).click();
-    await expect(line.locator('.qty')).toHaveText(String(qty));
+    // bàn phím số: 18+ là .numpad-button[value], 17 là nút thường; số lượng hiển thị "1" (19) hoặc "1.00" (17)
+    if (qty !== 1) for (const digit of String(qty)) await this.page.locator(`.numpad-button[value="${digit}"], .numpad button`).filter({ hasText: new RegExp(`^${digit}$`) }).first().click();
+    await expect(line.locator('.qty')).toHaveText(new RegExp(`^${qty}(\\.0+)?$`));
   }
 
   /** Payment → chọn phương thức → Validate, đợi màn hình "Payment Successful" rồi sang đơn mới. */
   async pay(method: string) {
-    await this.page.getByRole('button', { name: 'Payment', exact: true }).click();
+    // nút có thêm biểu tượng nên tên đầy đủ không chỉ là "Payment" (17)
+    await this.page.getByRole('button', { name: /\bPayment\b/ }).first().click();
     await this.page.locator('.paymentmethod').filter({ hasText: method }).first().click();
-    await this.page.getByRole('button', { name: 'Validate', exact: true }).click();
+    // 17: nút Validate là <div> chứ không phải <button>
+    await this.page.getByRole('button', { name: /\bValidate\b/ }).or(this.page.locator('.button.next.validation')).first().click();
     await expect(this.page.getByText('Payment Successful')).toBeVisible();
-    await this.page.getByRole('button', { name: 'New Order', exact: true }).click();
+    await this.page.getByRole('button', { name: /\bNew Order\b/ }).click();
     await expect(this.products().first()).toBeVisible();
   }
 
   /** Menu ≡ → Close Register. Số tiền đếm để trống nên POS hỏi "Proceed Anyway" khi lệch, bấm tiếp để ghi sổ. */
   async close() {
-    await this.page.locator('.pos-rightheader .fa-bars').click();
-    await this.page.getByText('Close Register', { exact: true }).click();
-    await this.page.locator('.close-pos-popup').getByRole('button', { name: 'Close Register', exact: true }).click();
+    await this.page.locator('.pos-rightheader .fa-bars').or(this.page.locator('.fa-bars, .oi-bars')).first().click(); // 17: không có .pos-rightheader
+    // 17 gọi là "Close Session" và hộp thoại đóng quầy không có class .close-pos-popup
+    const close = /^\s*Close (Register|Session)\s*$/;
+    await this.page.getByText(close).first().click();
+    await this.page.locator('.close-pos-popup, .modal').getByRole('button', { name: close }).click();
     const proceed = this.page.getByRole('button', { name: 'Proceed Anyway' });
     // đóng xong POS tải lại và quay về màn hình đăng nhập quầy (/pos/ui/<id>/login), máy chủ chậm có thể mất cả phút
     await expect(async () => {
       if (await proceed.isVisible()) await proceed.click();
-      expect(this.page.url()).toMatch(/\/login$/);
+      // 17 đóng xong về giao diện quản lý; 18 về màn hình có nút "Open Register" ngay tại /pos/ui
+      if (/\/login$|\/web|\/odoo/.test(this.page.url())) return;
+      await expect(this.page.getByText('Open Register', { exact: true })).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 90_000 });
   }
 

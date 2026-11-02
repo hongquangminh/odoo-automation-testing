@@ -153,3 +153,26 @@ test('tạo báo giá cho khách mới', async ({ odoo, list, saleOrder, rpc }) 
 
 - Test **tạo dữ liệu thật** (khách hàng, sản phẩm, báo giá có tiền tố `QC ...`) trên database đang trỏ tới. Chỉ chạy trên **database test/staging**, không chạy trên production.
 - Mặc định chạy tuần tự (1 worker) cho ổn định. Muốn chạy song song: `npx playwright test --workers=3`.
+
+## 6. Khác biệt giữa Odoo 17 / 18 / 19
+
+Bộ `templates/` (39 kịch bản) chạy xanh trên Odoo 17, 18 và 19 Community (`TEMPLATES=1 npm run test:matrix`, workflow **Odoo matrix**). Kịch bản viết theo nhãn của bản 19; engine bù các khác biệt sau (`src/bdd/compat.ts`, `src/pages/`):
+
+| Chỗ khác | Odoo 17 | Odoo 18 | Cách xử lý |
+|---|---|---|---|
+| Nút chuyển kiểu xem `List View` | chỉ có icon + tooltip | như 17 | `bấm nút "List View"` tìm thêm theo `.o_switch_view[data-tooltip="List"]` |
+| Hủy đơn bán: hộp thoại xác nhận `Ok` | không có | không có | bước `bấm nút "Ok"` ở bản < 19 chờ 3 giây, thấy hộp thoại thì bấm, không thấy thì bỏ qua |
+| Hủy lệnh sản xuất: nút xác nhận trong hộp thoại | `Ok` | `Confirm` hoặc `Ok` (chạy xanh, chưa phân biệt) | `Confirm` thử thêm `Ok` |
+| Nút nhận hàng trên đơn mua | `Receive Products` | `Receive` | alias `Receive` |
+| Hộp thoại tạo hóa đơn từ đơn bán | `Create Draft Invoice` | `Create Draft` hoặc `Create Draft Invoice` (chạy xanh, chưa phân biệt) | alias `Create Draft` |
+| Field liên hệ của cơ hội CRM | `Customer` | `Contact` | alias `Contact` → `Customer` |
+| Ô many2one ở chế độ sửa | chữ nằm trong `<input>` | như 19 | `kiểm tra trường` đọc cả giá trị `<input>` |
+| App kế toán | Community: **Invoicing** | **Invoicing** | `mở menu "Accounting > ..."` thử thêm `Invoicing` |
+| POS: nút mở quầy trên bảng điều khiển | `New Session` | `Open Register` | thử cả 2 tên (cả bước `kiểm tra thấy chữ "Open Register"`) |
+| POS: bàn phím số, số lượng, nút Payment/Validate/New Order, đóng quầy | nút thường, hiện `1.00`, menu `Close Session`, đóng xong về `/web`; nút Validate là `<div>` | hộp thoại Opening Control hiện sau lưới sản phẩm; đóng xong ở `/pos/ui` | `src/pages/PosTerminal.ts` |
+
+Lưu ý khi chạy trên Odoo mới dựng:
+- **Tắt gợi ý "tour" của người dùng test** (Odoo 18+, Preferences > Onboarding hints): con trỏ tour đè lên menu và chặn click, kịch bản treo ở bước mở app. `scripts/matrix/seed.mjs` tắt sẵn cho tài khoản matrix.
+- **Hàng hóa dùng cho phiếu giao phải là loại không theo dõi tồn** (Goods, tắt Track Inventory; Odoo 17: Consumable). Hàng theo dõi tồn mà kho trống thì `Validate` phiếu giao báo "Invalid Operation".
+- **Phương thức thanh toán POS**: Odoo 17 chỉ có sẵn `Cash` và `Bank`; mẫu dùng `Card` nên cần tạo thêm, và mỗi `Cash` chỉ gắn được vào 1 cửa hàng. Seed làm sẵn.
+- **Odoo Enterprise**: matrix chỉ chạy Community (Docker, không có license Enterprise); Enterprise 19 chạy xanh riêng trên `o19e` (lần gần nhất 2026-11-01). Enterprise 17/18 chưa thử: app là **Accounting** (không phải Invoicing), có thêm `partner_autocomplete` ("Searching Autocomplete...") và Studio, nên chưa chắc các nhãn giống Community.

@@ -5,6 +5,8 @@ import { escapeRegex } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
 import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
+import { buttonLocator, dismissConfirm, TEXT_ALIASES } from './compat';
+import { odooMajor } from '../odoo-version';
 
 /**
  * Bộ từ khóa dùng chung cho Gherkin (features/*.feature) và Excel (testcases/*.xlsx).
@@ -33,8 +35,9 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   },
 
   'Bấm nút': async ({ page }, text) => {
-    // thanh giai đoạn (CRM: Qualified, Proposition...) là nút dạng radio nên tìm thêm theo role này; nút thường đứng trước nên được ưu tiên
-    await page.getByRole('button', { name: text, exact: true }).or(page.getByRole('radio', { name: text, exact: true })).filter({ visible: true }).first().click();
+    const major = await odooMajor(page.request);
+    // hộp thoại xác nhận "Ok" chỉ có từ Odoo 19; bản cũ hủy luôn nên bỏ qua nếu không thấy hộp thoại
+    if (!(await dismissConfirm(page, text, major))) await buttonLocator(page, text).click();
   },
 
   'Nhập': async ({ page, form }, label, value) => {
@@ -75,8 +78,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
   'Kiểm tra trường': async ({ page }, label, value) => {
     const input = await fieldInput(page, label);
-    if (await input.evaluate((el) => el.matches('input, textarea, select'))) await expect(input).toHaveValue(new RegExp(escapeRegex(value)));
-    else await expect(input).toContainText(value);
+    if (await input.evaluate((el) => el.matches('input, textarea, select'))) return expect(input).toHaveValue(new RegExp(escapeRegex(value)));
+    // ô many2one ở chế độ sửa (Odoo 17) để chữ trong <input> bên trong chứ không phải chữ trên trang
+    await expect(async () => {
+      const inner = input.locator('input').first();
+      const shown = (await input.innerText()) + '\n' + ((await inner.count()) ? await inner.inputValue() : '');
+      expect(shown).toContain(value);
+    }).toPass({ timeout: 10_000 });
   },
 
   'Kiểm tra dòng': async ({ form }, target, value) => {
@@ -97,7 +105,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Đóng quầy': async ({ page }) => new PosTerminal(page).close(),
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
-    await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+    await expect(anyText(page, text).filter({ visible: true }).first()).toBeVisible();
   },
 
   // test phân quyền: vai trò này không được thấy menu/nút/ô đó
@@ -108,10 +116,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Đăng nhập với vai trò': async ({ page }, role) => new LoginPage(page).loginAs(role),
 };
 
+/** Chữ trên màn hình, kèm chữ cũ của bản Odoo khác nếu có. */
+const anyText = (page: Page, text: string) => [text, ...(TEXT_ALIASES[text] ?? [])].map((t) => page.getByText(t)).reduce((a, b) => a.or(b));
+
 /** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */
 async function fieldInput(page: Page, label: string): Promise<Locator> {
   const labelEl = page.locator('.o_form_view label.o_form_label')
-    .filter({ hasText: new RegExp(`^\\s*${escapeRegex(label)}\\s*\\??\\s*$`, 'i') }).first();
+    .filter({ hasText: new RegExp(`^\\s*(${[label, ...(TEXT_ALIASES[label] ?? [])].map(escapeRegex).join('|')})\\s*\\??\\s*$`, 'i') }).first();
   await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });
   const id = await labelEl.getAttribute('for');
   // field chỉ đọc không có input: lấy cả ô widget

@@ -18,7 +18,9 @@ export class OdooApp {
     const homeMenu = this.page.locator('.o_home_menu');
     await expect(homeMenu.or(this.page.locator('.o_navbar_apps_menu button')).first()).toBeVisible();
     if (!(await homeMenu.isVisible())) await this.page.locator('.o_navbar_apps_menu button').click();
-    await this.page.locator('.o_app, .o_navbar_apps_menu .dropdown-item').filter({ hasText: name }).first().click();
+    // Community không có app "Accounting" (của Enterprise) mà có "Invoicing" với cùng menu hóa đơn
+    const label = name === 'Accounting' ? /Accounting|Invoicing/ : name;
+    await this.page.locator('.o_app, .o_navbar_apps_menu .dropdown-item').filter({ hasText: label }).first().click();
     await this.waitReady();
   }
 
