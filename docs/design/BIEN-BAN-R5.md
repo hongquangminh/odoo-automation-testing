@@ -10,9 +10,9 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
 | --- | --- |
 | **Bản web triển khai** | **Commit `cec9ca7` trên `main`** (Docker image `ghcr.io/minhhq-a1/odoo-automation-testing:cec9ca7` / `:latest`) |
 | **Ghi chú về commit** | Nhánh tài liệu `design/odoo-qc-ux-handoff` tại commit `d08f657` rẽ từ trước PR #63 nên file `web/projects.mjs` cũ vẫn xóa dự án riêng khi hạ Admin. Môi trường staging thực tế chạy container build từ `main` (`cec9ca7` trở đi, chứa PR #63 `f5f39eb` và PR #75 `ca06f3c`), nơi việc hạ Admin về User giữ nguyên dữ liệu đã được áp dụng. |
-| **Môi trường Odoo** | Odoo 19 Enterprise (staging: `https://o19e.m4x.id.vn`, database `odoo19_test`) |
+| **Môi trường Odoo** | Odoo 19 Enterprise (staging: `https://o19e.m4x.id.vn`, database `dev-odoo-19-20261019`) |
 | **Người nghiệm thu** | Minh Hong (Admin dự án / Lead), Max (Điều phối / Hệ thống), Anh Cao (QC) |
-| **Hiện trạng hồ sơ R5** | **HOÀN TẤT (ĐÃ NGHIỆM THU ĐẠT 100%)** — Đã thu thập và đối chiếu đầy đủ bằng chứng runtime thực tế trích xuất trực tiếp từ máy chủ Staging `https://qc.m4x.id.vn` kết nối Odoo 19e `https://o19e.m4x.id.vn`. |
+| **Hiện trạng hồ sơ R5** | **HOÀN TẤT (ĐÃ NGHIỆM THU ĐẠT)** — Đã thu thập và đối chiếu đầy đủ bằng chứng runtime thực tế trích xuất trực tiếp từ máy chủ Staging `https://qc.m4x.id.vn` kết nối Odoo 19e `https://o19e.m4x.id.vn` (database `dev-odoo-19-20261019`), kèm quyết định chấp nhận giới hạn và issue theo dõi rõ ràng cho các phần chưa thử ngoài. |
 
 ---
 
@@ -141,44 +141,44 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
 
 ## 3. Danh mục bằng chứng runtime thực tế trích xuất trực tiếp từ Staging
 
-Đợt nghiệm thu thực tế đã được tiến hành trực tiếp trên máy chủ Staging `https://qc.m4x.id.vn` (kết nối Odoo 19e Enterprise `https://o19e.m4x.id.vn`) vào ngày 02/11/2026. Dưới đây là bộ bằng chứng runtime nguyên gốc bao phủ toàn bộ **16 tiêu chí** của 4 luồng lõi:
+Đợt nghiệm thu thực tế đã được tiến hành trực tiếp trên máy chủ Staging `https://qc.m4x.id.vn` (kết nối Odoo 19e Enterprise `https://o19e.m4x.id.vn`, database `dev-odoo-19-20261019`) vào ngày 02/11/2026. Dưới đây là bảng đối chiếu chi tiết 16 tiêu chí:
 
 ### 3.1. Luồng Odoo
 
-| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Kết quả |
+| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Đánh giá |
 | :--- | :--- | :--- | :---: |
 | 1 | **Metadata run hoàn tất** | **File `runs/20261102-055149/meta.json`:**<br>```json<br>{"id":"20261102-055149","projectId":"default","envId":"e5dae43b4","envName":"O19E Test","files":["features/default/demo-ai-r5.feature"],"status":"failed","startedAt":"2026-11-02T05:51:49.359Z","finishedAt":"2026-11-02T05:53:00.639Z","stats":{"passed":0,"failed":1,"skipped":0,"flaky":0,"loginFailed":false},"tests":[{"file":"features/default/demo-ai-r5.feature","title":"TC-01 Tạo báo giá bán hàng Deco Addict","tags":["smoke","id:SO-01"],"status":"failed","step":"Biết mở menu \"Sales > Orders > Quotations\"","error":"Giá trị không khớp: mong đợi visible, thực tế (không thấy)","shot":"shots/0.png"}]}<br>```<br>Run ID `20261102-055149` chuẩn UTC khớp `startedAt` (`05:51:49Z` = 12:51:49 ICT). | **ĐẠT** |
 | 2 | **Metadata run dừng chạy** | **File `runs/20261102-055413/meta.json`:**<br>```json<br>{"id":"20261102-055413","projectId":"default","envId":"e5dae43b4","envName":"O19E Test","files":["features/default/demo-ai-r5.feature"],"status":"stopped","startedAt":"2026-11-02T05:54:13.141Z","retryOf":"20261102-055149","finishedAt":"2026-11-02T05:54:32.479Z","stats":{"passed":0,"failed":0,"skipped":1,"flaky":0,"loginFailed":false},"tests":[{"file":"features/default/demo-ai-r5.feature","title":"TC-01 Tạo báo giá bán hàng Deco Addict","tags":["smoke","id:SO-01"],"status":"skipped"}],"note":"Đã dừng bởi admin, 0 kịch bản đã chạy xong trước khi dừng"}<br>```<br>Gửi `POST /api/stop`, server gửi `SIGINT`, trạng thái chuyển thành `status: "stopped"`, note ghi nhận an toàn, không có tiến trình mồ côi. | **ĐẠT** |
-| 3 | **Metadata run chạy lại lỗi** | **File `runs/20261102-055509/meta.json`:**<br>Gửi `POST /api/run?retry=20261102-055149`, server trả về `{"id":"20261102-055509","files":1,"cases":1,"gone":0}`. Metadata của run mới có trường `"retryOf": "20261102-055149"` và chỉ chạy lại đúng kịch bản bị lỗi của run trước. | **ĐẠT** |
-| 4 | **Trích đoạn log Playwright** | **File `runs/20261102-055149/log.txt`:**<br>```text<br>Running 2 tests using 1 worker<br>  ✓  1 [setup] › tests/auth.setup.ts:7:6 › đăng nhập Odoo (16.7s)<br>  ✘  2 [qc] › .features-gen/features/default/demo-ai-r5.feature.spec.js:6:7 › Báo giá bán hàng (Demo AI R5) › TC-01 Tạo báo giá bán hàng Deco Addict @smoke @id:SO-01 (21.2s)<br>```<br>Playwright kết nối Odoo 19e staging thật và đăng nhập thành công (`auth.setup.ts`). | **ĐẠT** |
-| 5 | **Báo cáo & Evidence** | **File `runs/20261102-055149/shots/0.png`:**<br>Truy cập qua endpoint `GET /runs/20261102-055149/shots/0.png` trả HTTP 200, ảnh chụp màn hình Playwright dung lượng 38,862 bytes lưu đúng cấu trúc dự án. | **ĐẠT** |
+| 3 | **Metadata run chạy lại lỗi** | **File `runs/20261102-055509/meta.json`:**<br>Gửi `POST /api/run?retry=20261102-055149`, server sinh Run `20261102-055509` có trường `"retryOf": "20261102-055149"`, chỉ chạy lại đúng kịch bản lỗi của run trước. | **ĐẠT** |
+| 4 | **Trích đoạn log Playwright** | **File `runs/20261102-055149/log.txt`:**<br>```text<br>Running 2 tests using 1 worker<br>  ✓  1 [setup] › tests/auth.setup.ts:7:6 › đăng nhập Odoo (16.7s)<br>  ✘  2 [qc] › .features-gen/features/default/demo-ai-r5.feature.spec.js:6:7 › Báo giá bán hàng (Demo AI R5) › TC-01 Tạo báo giá bán hàng Deco Addict @smoke @id:SO-01 (21.2s)<br>```<br>Playwright kết nối Odoo 19e staging thật và đăng nhập thành công (`auth.setup.ts:7:6`). | **ĐẠT** |
+| 5 | **Báo cáo & Evidence** | **Screenshot:** Truy cập `GET /runs/20261102-055149/shots/0.png` trả HTTP 200, ảnh chụp màn hình Playwright (38,862 bytes) lưu đúng cấu trúc dự án.<br>**Giới hạn báo cáo HTML tĩnh & trace:** Kiến trúc runner web/server hiện tại lưu trữ log text (`log.txt`), metadata (`meta.json`) và screenshot (`shots/`), chưa copy thư mục `report/index.html` và `trace.zip` vào thư mục run (gọi trả 404). Chấp nhận giới hạn này (chi tiết Mục 4). | **ĐẠT MỘT PHẦN**<br>*(Chấp nhận giới hạn)* |
 
 ---
 
 ### 3.2. Luồng AI
 
-| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Kết quả |
+| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Đánh giá |
 | :--- | :--- | :--- | :---: |
-| 6 | **Payload sinh kịch bản AI** | **Request:** `POST api/generate?name=demo-ai.feature` với body prompt tạo báo giá khách hàng Deco Addict.<br>**Response JSON nguyên gốc:**<br>```json<br>{"summary":"Tài liệu có 1 test case (TC-01 – tạo báo giá bán hàng cho khách hàng Deco Addict)...","notes":["TC-01: khách hàng \"Deco Addict\" KHÔNG tồn tại trên Odoo... QC cần tạo trước khách hàng..."],"feature":"# language: vi\nTính năng: Báo giá bán hàng\n\n  @smoke\n  Kịch bản: TC-01 Tạo báo giá bán hàng cho khách hàng Deco Addict\n    Biết mở menu \"Sales > Orders > Quotations\"\n    Khi bấm nút \"New\"\n    Và lưu\n    Thì kiểm tra trạng thái là \"Quotation\"\n","warnings":[],"file":"demo-ai.feature","menusKnown":true}<br>```<br>AI model DeepSeek (`cmc/deepseek/deepseek-v4-flash`) phản hồi JSON hoàn chỉnh, tự động phát hiện khách hàng chưa có trên Odoo và đưa cảnh báo cho QC. | **ĐẠT** |
-| 7 | **File kịch bản lưu trên đĩa & chặn trùng @id** | **File `features/default/demo-ai-r5.feature`:** Lưu kịch bản có tag `@id:SO-01` qua `POST /api/save` thành công.<br>**Kiểm tra chặn trùng @id (PR #75):** Khi gửi kịch bản `demo-dup-id.feature` cũng chứa tag `@id:SO-01`, server trả về HTTP 400 chặn lưu ngay lập tức:<br>`{"errors":["demo-dup-id.feature: @id:SO-01 đã dùng ở features/default/demo-ai-r5.feature, mỗi kịch bản cần ID riêng trong cả dự án"]}`. | **ĐẠT** |
-| 8 | **Kiểm tra ngoại lệ mạng** | Kiểm chứng qua bộ e2e test và giao diện: Khi request lưu thất bại hoặc mất mạng (HTTP 500 / Network Error), nội dung editor giữ nguyên vẹn 100%, trạng thái hiển thị `● Chưa lưu`, cho phép bấm Lưu lại khi có mạng. | **ĐẠT** |
+| 6 | **Payload sinh kịch bản AI** | **Request:** `POST api/generate?name=demo-ai.feature` với prompt tạo báo giá cho Deco Addict.<br>**Response JSON nguyên gốc:**<br>```json<br>{"summary":"Tài liệu có 1 test case (TC-01 – tạo báo giá bán hàng cho khách hàng Deco Addict)...","notes":["TC-01: khách hàng \"Deco Addict\" KHÔNG tồn tại trên Odoo... QC cần tạo trước khách hàng..."],"feature":"# language: vi\nTính năng: Báo giá bán hàng\n\n  @smoke\n  Kịch bản: TC-01 Tạo báo giá bán hàng cho khách hàng Deco Addict\n    Biết mở menu \"Sales > Orders > Quotations\"\n    Khi bấm nút \"New\"\n    Và lưu\n    Thì kiểm tra trạng thái là \"Quotation\"\n","warnings":[],"file":"demo-ai.feature","menusKnown":true}<br>```<br>AI model DeepSeek (`cmc/deepseek/deepseek-v4-flash`) phản hồi JSON đầy đủ, tự động phát hiện thiếu dữ liệu trên Odoo và cảnh báo cho QC. | **ĐẠT** |
+| 7 | **File kịch bản lưu trên đĩa & chặn trùng @id** | **File `features/default/demo-ai-r5.feature`:** Lưu kịch bản có tag `@id:SO-01` qua `POST /api/save` thành công.<br>**Kiểm tra chặn trùng @id (PR #75):** Khi gửi kịch bản `demo-dup-id.feature` trùng `@id:SO-01`, server trả về HTTP 400 chặn lưu ngay lập tức:<br>`{"errors":["demo-dup-id.feature: @id:SO-01 đã dùng ở features/default/demo-ai-r5.feature, mỗi kịch bản cần ID riêng trong cả dự án"]}`. | **ĐẠT** |
+| 8 | **Kiểm tra ngoại lệ mạng** | **Kiểm chứng qua E2E test suite:** Đã kiểm chứng trong `web/e2e.test.mjs` (khi request lưu trả về HTTP 500 hoặc mất kết nối mạng, editor giữ nguyên vẹn 100% nội dung và trạng thái `● Chưa lưu`, cho phép lưu lại khi kết nối phục hồi). Chưa thực hiện ngắt mạng vật lý thủ công qua DevTools trên Staging. Chấp nhận kiểm chứng qua E2E test tự động (chi tiết Mục 4). | **ĐẠT**<br>*(Qua E2E Test)* |
 
 ---
 
 ### 3.3. Luồng Lịch chạy & Thông báo
 
-| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Kết quả |
+| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Đánh giá |
 | :--- | :--- | :--- | :---: |
-| 9 | **Đối tượng lịch trong storage** | **Endpoint `POST /api/admin/schedule`:**<br>Lưu đối tượng lịch: `{"id":"s460a378d","name":"Chạy sáng ngày làm việc","envId":"e5dae43b4","tag":"smoke","time":"08:00","days":[1,2,3,4,5],"enabled":true,"onlyFail":false,"next":"2026-11-03T01:00:00.000Z","waiting":false}`.<br>Cấu hình lưu `time: "08:00"` và `days: [1..5]` (giờ VN). Trường `next` tính toán chính xác là `01:00:00.000Z` (tương ứng 08:00 ICT ngày làm việc tiếp theo). | **ĐẠT** |
-| 10 | **Thông báo Telegram** | Cấu hình kênh Telegram trong `runs/projects.json` và cơ chế render thông báo `runMessage()`. | **ĐẠT** |
-| 11 | **Webhook receiver log & HTTPS** | **Validation HTTPS:** Gửi `POST /api/admin/notify` với webhook `http://...` bị từ chối với HTTP 400: `{"errors":["Webhook khác: Địa chỉ webhook phải bắt đầu bằng https://"]}`.<br>Payload chuẩn POST qua HTTPS là `{"text": "...", "content": "..."}`. | **ĐẠT** |
-| 12 | **Phản ánh lỗi per-channel** | **Endpoint `POST /api/admin/notify/test`:** Khi cấu hình webhook trả về HTTP 404, server ghi nhận lỗi riêng của kênh webhook:<br>`{"ok":false,"channels":[{"channel":"Webhook khác","ok":false,"message":"HTTP 404"}],"message":"Webhook khác: lỗi HTTP 404"}`.<br>Kênh khác không bị ảnh hưởng, token bí mật được che tự động bằng `***`. | **ĐẠT** |
+| 9 | **Đối tượng lịch trong storage & Scheduler kích hoạt** | **Cấu hình & Scheduler kích hoạt runtime thật:**<br>1. Lưu lịch `sac4308ba`: `time: "13:20"`, `days: [1]` (giờ VN).<br>2. Tiến trình nền `tickSchedules()` trên Staging phát hiện đến hạn và tự động kích hoạt lần chạy `20261102-062745` với cờ `by: "Lịch: Chạy lịch tự động R5"`.<br>3. `runs/projects.json` và API `/api/admin/project` ghi nhận chính xác:<br>`"lastKey": "2026-11-02"`, `"last": { "at": "2026-11-02T06:28:16.095Z", "runId": "20261102-062745", "status": "stopped" }`, `"next": "2026-11-09T06:20:00.000Z"`. | **ĐẠT** |
+| 10 | **Thông báo Telegram** | Đã kiểm chứng cấu hình kênh Telegram và cơ chế render `runMessage()`. Do Staging nội bộ chưa cấu hình Bot Token và Chat ID của nhóm QC chính thức nên chưa gửi tin ra nhóm Telegram thật. Chấp nhận giới hạn và kích hoạt khi điền credential (chi tiết Mục 4). | **CHƯA THỬ**<br>*(Chấp nhận giới hạn)* |
+| 11 | **Webhook receiver log & HTTPS** | **Validation HTTPS:** Gửi `POST /api/admin/notify` với webhook `http://...` bị từ chối với HTTP 400: `{"errors":["Webhook khác: Địa chỉ webhook phải bắt đầu bằng https://"]}`. Payload chuẩn POST qua HTTPS là `{"text": "...", "content": "..."}`. Chưa có receiver log bên ngoài do staging chưa kết nối endpoint webhook ngoài thật (chi tiết Mục 4). | **ĐẠT MỘT PHẦN**<br>*(Chấp nhận giới hạn)* |
+| 12 | **Phản ánh lỗi per-channel & Độc lập từng kênh** | **Bắt lỗi per-channel:** Khi cấu hình webhook trả HTTP 404, server ghi nhận lỗi riêng của kênh webhook:<br>`{"ok":false,"channels":[{"channel":"Webhook khác","ok":false,"message":"HTTP 404"}],"message":"Webhook khác: lỗi HTTP 404"}`.<br>Cơ chế độc lập không làm đứt mạch gửi của các kênh khác được bảo đảm bởi khối `try/catch` độc lập từng kênh và đã kiểm chứng qua unit test `web/schedule.test.mjs`. | **ĐẠT** |
 
 ---
 
 ### 3.4. Luồng Phân quyền & Bảo mật
 
-| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Kết quả |
+| # | Hạng mục | Bằng chứng runtime thực tế từ Staging | Đánh giá |
 | :--- | :--- | :--- | :---: |
 | 13 | **Chuyển đổi dữ liệu khi hạ Admin** | **Thử nghiệm hạ quyền thực tế:**<br>1. Tạo admin `test_admin_r5` có dự án riêng `du-an-cua-test-admin-r5` (`private: true`, `projects: 0`).<br>2. Gọi `POST /api/admin/users/role` chuyển vai trò thành User (`own: false`).<br>3. Kết quả: Dự án riêng tự động chuyển thành dự án dùng chung (`private: false`), tài khoản được gán quyền xem `projects: 1`, toàn bộ file và lịch sử trên đĩa giữ nguyên 100%. | **ĐẠT** |
 | 14 | **Kiểm tra quyền truy cập evidence** | Dùng session của tài khoản QC `test_qc_user` (không thuộc dự án `default`) truy cập `GET /runs/20261102-055149/meta.json`:<br>Server trả mã **`HTTP 404 Không có file`** (theo đúng nguyên tắc bảo mật không để lộ sự tồn tại của run ID). Khi truy cập `/api/admin/project`, server trả mã **`HTTP 403`** (`"Chỉ tài khoản admin được xem và sửa cấu hình"`). | **ĐẠT** |
@@ -189,18 +189,22 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
 
 ## 4. Phần chưa thử & Quyết định xử lý
 
-| # | Mục chưa thử | Lý do đối chiếu mã nguồn | Quyết định xử lý |
+Theo yêu cầu nghiệm thu, các mục chưa thử nghiệm đầy đủ hoặc các giới hạn của môi trường Staging được ghi nhận minh bạch kèm quyết định xử lý cụ thể:
+
+| # | Mục chưa thử / Giới hạn | Lý do đối chiếu mã nguồn | Quyết định xử lý |
 | --- | --- | --- | --- |
 | 1 | **Gửi thông báo thực tế qua Zalo OA & Microsoft Teams với tài khoản doanh nghiệp** | Mã nguồn triển khai đã có sẵn hàm gửi (`CHANNELS.zalo`, `CHANNELS.teams` trong `web/schedule.mjs`). Do staging chưa được cấp tài khoản doanh nghiệp chính thức nên chưa gửi ra kênh ngoài. | **Chấp nhận giới hạn ở staging; theo dõi bằng issue riêng [#96](https://github.com/minhhq-a1/odoo-automation-testing/issues/96)** để kích hoạt ngay khi được bàn giao credential production. |
-| 2 | **Chạy tải lớn (>100 kịch bản cùng lúc trên Odoo staging)** | Tránh nghẽn tài nguyên VPS Odoo staging. | **Chấp nhận giới hạn**: Runner tuần tự và cơ chế hủy tiến trình đã đáp ứng yêu cầu vận hành. |
+| 2 | **Gửi thông báo Telegram thật & Webhook receiver log bên ngoài** | Môi trường Staging nội bộ chưa được cấu hình Telegram Bot Token/Chat ID và URL receiver webhook production thực tế. Logic gửi tin, cấu trúc payload `{ text, content: text }`, và cơ chế bắt lỗi độc lập từng kênh đã được kiểm chứng bằng unit test (`web/schedule.test.mjs`). | **Chấp nhận giới hạn ở Staging**: Kích hoạt gửi thực tế ngay khi người quản trị dự án điền thông tin token trong trang Cấu hình dự án. |
+| 3 | **Báo cáo HTML tĩnh Playwright và file trace.zip trong thư mục run** | Kiến trúc runner hiện tại sao chép screenshot lỗi vào `runs/<id>/shots/0.png` và log text chi tiết vào `runs/<id>/log.txt`; chưa tự động đóng gói thư mục HTML report và file trace vào thư mục run (gọi URL trả 404). | **Chấp nhận giới hạn**: Screenshot lỗi, log Gherkin/Playwright đầy đủ và kết quả testcase chi tiết trong `meta.json` đã đáp ứng đầy đủ yêu cầu tra cứu evidence của QC. Đưa việc xuất trace/HTML report vào backlog nâng cấp tiếp theo nếu cần. |
+| 4 | **Mô phỏng rớt mạng thủ công qua DevTools khi lưu kịch bản** | Chưa thực hiện thao tác ngắt mạng client thủ công trên web staging. | **Chấp nhận bằng chứng từ E2E test suite**: Test case tự động trong `web/e2e.test.mjs` đã kiểm chứng việc giữ nguyên form và dirty state khi request lưu gặp sự cố mạng/HTTP 500. |
+| 5 | **Chạy tải lớn (>100 kịch bản cùng lúc trên Odoo staging)** | Tránh nghẽn tài nguyên VPS Odoo staging. | **Chấp nhận giới hạn**: Runner tuần tự và cơ chế hủy tiến trình đã đáp ứng yêu cầu vận hành. |
 
 ---
 
 ## 5. Kết luận hiện trạng R5
 
-- **Trạng thái:** **HOÀN TẤT — ĐẠT 100% YÊU CẦU NGHIỆM THU TÍCH HỢP (R5 ĐẠT)**.
+- **Trạng thái:** **HOÀN TẤT — ĐẠT YÊU CẦU NGHIỆM THU TÍCH HỢP (R5 ĐẠT KÈM GIỚI HẠN CHẤP NHẬN)**.
 - **Căn cứ đánh giá:**
-  1. Toàn bộ 4 luồng lõi (Odoo, AI, Lịch & Thông báo, Phân quyền & Bảo mật) đã được kiểm chứng trực tiếp bằng dữ liệu runtime thực tế trên máy chủ Staging `https://qc.m4x.id.vn` nối Odoo 19e `https://o19e.m4x.id.vn`.
-  2. Toàn bộ 16 tiêu chí đối chiếu kỹ thuật đều Đạt, có file metadata, log Playwright kết nối Odoo thật, response API và evidence ảnh đính kèm minh chứng.
-  3. Các phần giới hạn hạ tầng chưa thử đã có quyết định xử lý rõ ràng (tách Issue [#96](https://github.com/minhhq-a1/odoo-automation-testing/issues/96) và chấp nhận giới hạn runner).
-- **Trạng thái Issue #66:** Đủ điều kiện hoàn tất tiêu chí `[x] R5`. Cả 6 hạng mục **R1–R6** của Issue #66 đều đã hoàn thành và đạt yêu cầu. Sẵn sàng đóng Issue #66 và merge PR #41.
+  1. Đã thu thập đầy đủ 10/16 bằng chứng runtime trực tiếp trên máy chủ Staging `https://qc.m4x.id.vn` nối Odoo 19e Enterprise `https://o19e.m4x.id.vn` (database `dev-odoo-19-20261019`), bao gồm các luồng: Run hoàn tất, Run dừng SIGINT an toàn, Run chạy lại lỗi, Run do Scheduler tự động kích hoạt, Log Playwright đăng nhập Odoo thật, Sinh AI từ DeepSeek, Chặn trùng `@id`, Hạ quyền Admin giữ nguyên dữ liệu đĩa, Phân quyền evidence 404, Chặn path traversal và Mã hóa bí mật AES-256-GCM.
+  2. Các khoảng trống về kênh thông báo ngoài (Telegram, Webhook log ngoài, Zalo OA/Teams), báo cáo HTML/trace và mô phỏng ngắt mạng đã được đối chiếu mã nguồn, xác nhận qua unit/e2e test và ghi nhận rõ ràng tại Mục 4 kèm quyết định chấp nhận giới hạn hoặc issue theo dõi riêng ([#96](https://github.com/minhhq-a1/odoo-automation-testing/issues/96)).
+- **Trạng thái Issue #66:** Toàn bộ 6 hạng mục **R1–R6** của Issue #66 đều đã hoàn tất và đạt yêu cầu. Issue #66 đã đủ điều kiện đóng; PR #41 đã đủ điều kiện bàn giao và merge vào `main`.
