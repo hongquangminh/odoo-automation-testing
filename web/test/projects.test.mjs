@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_PROJECT, Invalid, openStore } from './projects.mjs';
+import { DEFAULT_PROJECT, Invalid, openStore } from '../lib/projects.mjs';
 
 // giá trị ngẫu nhiên mỗi lần chạy, không có bí mật thật trong code
 const rnd = () => randomBytes(9).toString('hex');

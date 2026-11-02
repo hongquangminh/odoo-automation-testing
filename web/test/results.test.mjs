@@ -1,7 +1,7 @@
 // npm run test:web
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { caseInfo, summarize, viError } from './results.mjs';
+import { caseInfo, summarize, viError } from '../lib/results.mjs';
 
 test('lỗi Playwright → tiếng Việt', () => {
   assert.equal(viError("Error: locator.click: Test timeout of 60000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Confirm', exact: true })\u001b[22m"),

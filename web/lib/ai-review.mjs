@@ -2,10 +2,10 @@
 // Nhà cung cấp, API key và model lấy từ trang Cấu hình (mặc định ANTHROPIC_API_KEY / AI_MODEL trong .env); không có key thì tính năng tự tắt.
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
-import { checkFeature } from '../scripts/check-feature.mjs';
+import { checkFeature } from '../../scripts/check-feature.mjs';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
-const keywords = readFileSync(new URL('../src/bdd/keywords.json', import.meta.url), 'utf8');
+const keywords = readFileSync(new URL('../../src/bdd/keywords.json', import.meta.url), 'utf8');
 
 /** Phần mô tả cách bộ máy chạy, dùng chung cho AI kiểm tra và AI sinh kịch bản */
 export const ENGINE = `Bộ máy chỉ hiểu đúng các bước sau (tên hành động → mẫu câu, {string} là chữ trong dấu ""):

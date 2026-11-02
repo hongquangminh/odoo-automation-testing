@@ -5,8 +5,8 @@ import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Invalid, openStore } from './projects.mjs';
-import { CHANNELS, dueSlot, nextRun, runMessage, sendNotify } from './schedule.mjs';
+import { Invalid, openStore } from '../lib/projects.mjs';
+import { CHANNELS, dueSlot, nextRun, runMessage, sendNotify } from '../lib/schedule.mjs';
 
 const vn = (iso) => Date.parse(iso + '+07:00'); // 2026-10-27 là thứ Ba (getUTCDay = 2)
 const sch = (o = {}) => ({ enabled: true, time: '02:00', days: [0, 1, 2, 3, 4, 5, 6], ...o });

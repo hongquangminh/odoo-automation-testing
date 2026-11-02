@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { chromium } from '@playwright/test';
 
-const SRC = resolve(import.meta.dirname, '..');
+const SRC = resolve(import.meta.dirname, '..', '..');
 const PORT = 18000 + (process.pid % 1000);
 const BASE = `http://localhost:${PORT}`;
 const FEATURE = (name) => `# language: vi\nTính năng: ${name}\n\n  Kịch bản: ${name}\n    * mở menu "Sales > Orders"\n`;
@@ -22,7 +22,7 @@ const get = async (path) => { const r = await fetch(BASE + path, { headers: { co
 
 before(async () => {
   root = mkdtempSync(join(tmpdir(), 'qc-e2e-'));
-  for (const d of ['web', 'scripts', 'src/bdd', 'templates']) cpSync(join(SRC, d), join(root, d), { recursive: true });
+  for (const d of ['web', 'scripts', 'src/bdd', 'templates', 'docs/qc']) cpSync(join(SRC, d), join(root, d), { recursive: true });
   cpSync(join(SRC, 'package.json'), join(root, 'package.json'));
   symlinkSync(join(SRC, 'node_modules'), join(root, 'node_modules'));
   for (const [mod, name] of [['ban-hang', 'Bán hàng'], ['kho', 'Kho']]) {
@@ -41,6 +41,13 @@ before(async () => {
 });
 
 after(async () => { await browser?.close(); server?.kill(); rmSync(root, { recursive: true, force: true }); });
+
+test('/huong-dan và ảnh trong trang hướng dẫn mở được (nguồn nằm ngoài web/public)', async () => {
+  const page = await fetch(`${BASE}/huong-dan`, { headers: { cookie } });
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<title>/);
+  assert.equal((await fetch(`${BASE}/huong-dan/img/01-dang-nhap.png`, { headers: { cookie } })).status, 200);
+});
 
 test('/api/run-detail: lần chạy cũ hơn 50 lần vẫn xem được; id lạ hoặc dự án khác thì 404', async () => {
   const { body } = await get('/api/state');

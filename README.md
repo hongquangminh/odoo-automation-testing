@@ -69,7 +69,11 @@ Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụ
 ├── features/             # Kịch bản Gherkin tiếng Việt của QC
 ├── templates/            # Bộ test mẫu theo phân hệ (manifest.json + <phân hệ>/*.feature), QC chọn trên web để chép vào dự án
 ├── scripts/              # Chuyển Excel → .feature, kiểm tra Gherkin, tạo file Excel mẫu
-├── web/                  # Trang web cho QC (server.mjs, giao diện, AI kiểm tra)
+├── web/                  # Trang web cho QC
+│   ├── server.mjs        # Máy chủ HTTP: đăng nhập, API, chạy test, lịch
+│   ├── lib/              # Logic không dính HTTP: dự án/môi trường, kết quả, thống kê, lịch, AI, nhãn Odoo
+│   ├── public/           # Giao diện: *.html, ui.css, nav.js, ai.js
+│   └── test/             # Test của web (npm run test:web)
 ├── Dockerfile, docker-compose.yml  # Đóng gói trang web
 ├── docs/
 │   ├── qc/               # Cho QC: hướng dẫn có ảnh (hiện ở /huong-dan trên web), viết kịch bản Excel/Gherkin

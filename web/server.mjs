@@ -7,15 +7,15 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { checkFeature } from '../scripts/check-feature.mjs';
-import { aiGenerate, readSource } from './ai-generate.mjs';
-import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './ai-review.mjs';
-import { labelHint, labelWarnings, menuPaths, notJson, suggest, withScheme } from './odoo-labels.mjs';
-import { exportRuns } from './export.mjs';
-import { Invalid, openStore, slug } from './projects.mjs';
-import { loadData, loadTemplates, pickTemplate } from './templates.mjs';
-import { caseInfo, summarize } from './results.mjs';
-import { CHANNEL_INFO, dueSlot, nextRun, runMessage, sendNotify } from './schedule.mjs';
-import { compareRuns, dashboard, forEnv, failedSchedules, histories, retryFiles, ticketIndex } from './stats.mjs';
+import { aiGenerate, readSource } from './lib/ai-generate.mjs';
+import { aiReady, aiReview, DEFAULT_MODEL, listModels, PROVIDERS } from './lib/ai-review.mjs';
+import { labelHint, labelWarnings, menuPaths, notJson, suggest, withScheme } from './lib/odoo-labels.mjs';
+import { exportRuns } from './lib/export.mjs';
+import { Invalid, openStore, slug } from './lib/projects.mjs';
+import { loadData, loadTemplates, pickTemplate } from './lib/templates.mjs';
+import { caseInfo, summarize } from './lib/results.mjs';
+import { CHANNEL_INFO, dueSlot, nextRun, runMessage, sendNotify } from './lib/schedule.mjs';
+import { compareRuns, dashboard, forEnv, failedSchedules, histories, retryFiles, ticketIndex } from './lib/stats.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNS = join(ROOT, 'runs');
@@ -189,7 +189,7 @@ async function save(path, buf, conn) {
 }
 
 // Lệnh chạy test (nhận bộ lọc file qua "$@"); QC_RUN_CMD chỉ để test tự động thay bằng lệnh giả, không cần Odoo
-const RUN_CMD = process.env.QC_RUN_CMD || 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json,./web/progress-reporter.mjs "$@"';
+const RUN_CMD = process.env.QC_RUN_CMD || 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json,./web/lib/progress-reporter.mjs "$@"';
 let running = null; // id lần chạy hiện tại; chạy lần lượt vì dùng chung 1 tài khoản Odoo
 let proc = null; // tiến trình test của lần chạy đó: { child, stoppedBy }; nút Dừng ngắt nhóm tiến trình này
 
@@ -208,7 +208,7 @@ function listRuns(projectId, limit = 50) {
   }
   return out;
 }
-const readProgress = (id) => { try { return JSON.parse(readFileSync(join(RUNS, id, 'progress.json'), 'utf8')); } catch { return null; } }; // do web/progress-reporter.mjs ghi trong lúc chạy
+const readProgress = (id) => { try { return JSON.parse(readFileSync(join(RUNS, id, 'progress.json'), 'utf8')); } catch { return null; } }; // do web/lib/progress-reporter.mjs ghi trong lúc chạy
 const withTests = (m) => (m.status === 'running' ? { ...m, progress: readProgress(m.id) } : m.tests ? m : withResults(m));
 /** Lần chạy của dự án, lọc theo môi trường (null = tất cả) và khoảng thời gian [from, to) dạng ISO */
 const runsBetween = (projectId, envId, from, to) => listRuns(projectId, Infinity).filter((m) => (!envId || m.envId === envId) && (!from || m.startedAt >= from) && (!to || m.startedAt < to));
@@ -334,8 +334,8 @@ const server = createServer(async (req, res) => {
   const p = decodeURIComponent(url.pathname);
   const q = (k) => url.searchParams.get(k);
   try {
-    if (req.method === 'GET' && p === '/ui.css') return res.writeHead(200, { 'content-type': MIME['.css'], 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'web', 'ui.css')));
-    if (req.method === 'GET' && p === '/login') return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }).end(withUi(readFileSync(join(ROOT, 'web', 'login.html'), 'utf8')));
+    if (req.method === 'GET' && p === '/ui.css') return res.writeHead(200, { 'content-type': MIME['.css'], 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'web', 'public', 'ui.css')));
+    if (req.method === 'GET' && p === '/login') return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }).end(withUi(readFileSync(join(ROOT, 'web', 'public', 'login.html'), 'utf8')));
     if (req.method === 'POST' && p === '/api/login') {
       const { user = '', password = '' } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       const acc = checkLogin(String(user).trim(), String(password));
@@ -365,10 +365,10 @@ const server = createServer(async (req, res) => {
     const conn = store.conn(env);
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
-    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/settings': 'settings.html', '/accounts': 'accounts.html', '/huong-dan': '../docs/qc/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
+    const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/settings': 'settings.html', '/accounts': 'accounts.html', '/huong-dan': '../../docs/qc/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
     if (req.method === 'GET' && pages[p]) {
       // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
-      const text = withUi(readFileSync(join(ROOT, 'web', pages[p]), 'utf8')).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
+      const text = withUi(readFileSync(join(ROOT, 'web', 'public', pages[p]), 'utf8')).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
       return res.writeHead(200, { 'content-type': MIME[extname(pages[p])], 'cache-control': 'no-store' }).end(text);
     }
     if (req.method === 'GET' && /^\/huong-dan\/img\/[\w-]+\.png$/.test(p)) { // ảnh trong trang hướng dẫn

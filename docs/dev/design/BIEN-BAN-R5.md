@@ -31,7 +31,7 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
 - **Cơ chế theo dõi tiến độ (`web/index.html:390`, `web/results.html:296`, `web/server.mjs:339`):**
   - Frontend polling định kỳ mỗi 4 giây qua hàm `setInterval(refresh, 4000)`.
   - Endpoint gọi là **`GET /api/state`** (trả về danh sách `runs` trong dự án đang chọn).
-  - Đối với lần chạy đang diễn ra (`status: 'running'`), server đọc file `progress.json` do `web/progress-reporter.mjs` cập nhật từng step trong Playwright worker (`QC_PROGRESS_FILE`).
+  - Đối với lần chạy đang diễn ra (`status: 'running'`), server đọc file `progress.json` do `web/lib/progress-reporter.mjs` cập nhật từng step trong Playwright worker (`QC_PROGRESS_FILE`).
   - *Lưu ý mã nguồn:* **Không có endpoint `/api/running` và không dùng Server-Sent Events (SSE) hay WebSocket**.
 
 - **Cơ chế dừng chạy (`web/server.mjs:274`, `web/server.mjs:585`):**

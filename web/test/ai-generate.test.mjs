@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { createServer } from 'node:http';
-import { aiGenerate, onlySkipped, readSource } from './ai-generate.mjs';
+import { aiGenerate, onlySkipped, readSource } from '../lib/ai-generate.mjs';
 
 test('đọc Excel: mỗi sheet một đoạn, ô cách nhau " | ", bỏ sheet ẩn', async () => {
   const wb = new ExcelJS.Workbook();
