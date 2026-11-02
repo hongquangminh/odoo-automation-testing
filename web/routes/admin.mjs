@@ -1,0 +1,112 @@
+// Cấu hình dự án, môi trường, lịch, thông báo, AI và tài khoản (trang Cấu hình, Tài khoản).
+import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
+import { listCases } from '../lib/cases.mjs';
+import { busy, json, readBody } from '../lib/http.mjs';
+import { notJson, withScheme } from '../lib/odoo-labels.mjs';
+import { slug } from '../lib/projects.mjs';
+import { current } from '../lib/runner.mjs';
+import { purge } from '../lib/runs.mjs';
+import { CHANNEL_INFO, dueSlot, nextRun, sendNotify } from '../lib/schedule.mjs';
+import { aiOf, store } from '../lib/store.mjs';
+
+const adminView = (p, listUsers) => ({
+  id: p.id, name: p.name, owner: p.owner ?? null, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
+  ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
+  envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password), roles: (e.roles ?? []).map((r) => ({ name: r.name, slug: slug(r.name), user: r.user, hasPassword: !!store.unseal(r.password) })) })),
+  schedules: (p.schedules ?? []).map((s) => { const due = dueSlot(s); return { ...s, next: nextRun(s), waiting: !!due && !due.expired }; }), // waiting: đã đến giờ nhưng chờ lần chạy khác xong
+  tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
+  channels: CHANNEL_INFO, notify: { baseUrl: p.notify?.baseUrl ?? '', values: Object.fromEntries(CHANNEL_INFO.flatMap((c) => c.fields.map((f) => [f.key, f.secret ? !!store.unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? '']))) }, // ô bí mật chỉ báo đã có hay chưa
+  users: listUsers && !p.owner ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
+});
+
+/** Bản Odoo hỗ trợ chính thức (20: chưa phát hành bản ổn định, đang giả định giống 18/19; xem src/odoo-version.ts) */
+const SUPPORTED_ODOO = [17, 18, 19, 20];
+
+async function testOdoo(s) {
+  if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
+  try {
+    const r = await fetch(`${withScheme(s.odooUrl)}/web/session/authenticate`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: s.odooDb, login: s.odooUser, password: s.odooPassword } }),
+    });
+    const d = await r.json().catch(() => null);
+    if (d?.result?.uid) {
+      const major = d.result.server_version_info?.[0]; // authenticate trả cả phiên bản máy chủ
+      const ver = !major ? '' : SUPPORTED_ODOO.includes(major) ? `, Odoo ${major}` : `, Odoo ${major} (CHƯA được hỗ trợ chính thức, hỗ trợ ${SUPPORTED_ODOO[0]}–${SUPPORTED_ODOO.at(-1)})`;
+      return { ok: true, message: `Kết nối được, đăng nhập là "${d.result.name || s.odooUser}"${d.result.db ? `, database ${d.result.db}` : ''}${ver}` };
+    }
+    const err = d ? d.error?.data?.message || d.error?.message || `HTTP ${r.status}` : notJson(r.status).message;
+    return { ok: false, message: /access denied|wrong login/i.test(err) ? 'Sai tài khoản hoặc mật khẩu' : /database/i.test(err) ? `Database không đúng: ${err}` : err };
+  } catch (e) {
+    return { ok: false, message: `Không kết nối được tới ${s.odooUrl}: ${e.cause?.code || e.message}` };
+  }
+}
+
+export async function handle({ req, res, p, session, role, project }) {
+  if (p.startsWith('/api/admin/')) {
+    const self = store.selfManaged(session.user); // tài khoản tự quản lý: chỉ cấu hình dự án riêng của mình (visible đã lọc), không quản lý tài khoản
+    if (role !== 'admin' && !self) return json(res, { errors: ['Chỉ tài khoản admin được xem và sửa cấu hình'] }, 403);
+    if (req.method === 'POST' && p === '/api/admin/projects') {
+      const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+      return json(res, { id: store.createProject(body.name, self ? session.user : undefined) });
+    }
+    if (self && /^\/api\/admin\/(users|project-users)/.test(p)) return json(res, { errors: ['Chỉ tài khoản admin được quản lý tài khoản'] }, 403);
+    const body = req.method === 'POST' ? JSON.parse((await readBody(req)).toString('utf8') || '{}') : {};
+    // Trang Tài khoản hệ thống: không phụ thuộc dự án đang chọn nên đứng trước kiểm tra dự án
+    const userRows = () => Object.entries(store.db.users).map(([user, u]) => ({ user, managed: !!u.hash, own: !!u.own, projects: u.projects.length }));
+    if (req.method === 'GET' && p === '/api/admin/users') return json(res, { users: userRows() });
+    if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), json(res, { users: userRows() });
+    if (req.method === 'POST' && p === '/api/admin/users/role') {
+      if (current.id) return busy(res);
+      store.setRole(body.user, !!body.own);
+      return json(res, { users: userRows() });
+    }
+    if (req.method === 'POST' && p === '/api/admin/users/delete') {
+      if (current.id) return busy(res);
+      store.deleteUser(body.user).forEach(purge);
+      return json(res, { users: userRows() });
+    }
+    if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);
+    const view = () => json(res, adminView(project, !self));
+    if (req.method === 'GET' && p === '/api/admin/project') return view();
+    if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
+    if (req.method === 'POST' && p === '/api/admin/project/delete') {
+      if (self && project.owner !== session.user) return json(res, { errors: ['Chỉ admin hệ thống xoá được dự án chung'] }, 403);
+      // body.id phải khớp dự án đang chọn để không xoá nhầm khi trang cũ còn mở dự án khác
+      if (body.id !== project.id) return json(res, { errors: ['Dự án đang chọn đã đổi, tải lại trang rồi thử lại'] }, 409);
+      if (current.id) return busy(res);
+      store.deleteProject(project.id);
+      purge(project.id);
+      return json(res, { ok: true });
+    }
+    if (req.method === 'POST' && p === '/api/admin/env') return store.saveEnv(project.id, body), view();
+    if (req.method === 'POST' && p === '/api/admin/schedule') return store.saveSchedule(project.id, body), view();
+    if (req.method === 'POST' && p === '/api/admin/schedule/delete') return store.deleteSchedule(project.id, body.id), view();
+    if (req.method === 'POST' && p === '/api/admin/notify') return store.saveNotify(project.id, body), view();
+    if (req.method === 'POST' && p === '/api/admin/notify/test') {
+      const sent = await sendNotify(store.notifyConf(project), `🔔 Tin thử từ QC web, dự án ${project.name}. Nhận được tin này là cấu hình đúng.`);
+      return json(res, { ok: !!sent.length && sent.every((x) => x.ok), channels: sent, message: sent.length ? sent.map((x) => `${x.channel}: ${x.ok ? 'gửi được' : 'lỗi ' + x.message}`).join('; ') : 'Chưa cấu hình nơi nhận nào, nhập rồi bấm Lưu trước' });
+    }
+    if (req.method === 'POST' && p === '/api/admin/env/delete') return store.deleteEnv(project.id, body.id), view();
+    if (req.method === 'POST' && p === '/api/admin/env/test') {
+      // ô mật khẩu để trống + có id = thử bằng mật khẩu đã lưu
+      const saved = project.envs.find((x) => x.id === body.id);
+      const pick = (v, dflt) => v?.trim() || dflt || '';
+      const s = { odooUrl: pick(body.url, saved?.url), odooDb: body.db?.trim() ?? saved?.db ?? '' };
+      const main = await testOdoo({ ...s, odooUser: pick(body.user, saved?.user), odooPassword: pick(body.password, store.unseal(saved?.password)) });
+      // thử luôn từng vai trò thêm, báo vai trò nào sai tài khoản/mật khẩu
+      const roles = await Promise.all(store.parseRoles(body.roles, saved, true).map(async (r) => [r.name, await testOdoo({ ...s, odooUser: r.user, odooPassword: r.password })]));
+      const bad = roles.filter(([, t]) => !t.ok);
+      return json(res, { ok: main.ok && !bad.length, message: [main.message, ...bad.map(([n, t]) => `vai trò "${n}": ${t.message}`), ...(roles.length && !bad.length ? [`${roles.length} vai trò thêm đăng nhập được`] : [])].join('. ') });
+    }
+    if (req.method === 'POST' && p === '/api/admin/ai-models') {
+      try {
+        const models = await listModels(aiOf({ ai: { ...project.ai, ...body.ai, apiKey: body.ai?.apiKey?.trim() ? store.seal(body.ai.apiKey.trim()) : project.ai.apiKey } }));
+        return json(res, { ok: true, models, message: `Kết nối được, có ${models.length} model` });
+      } catch (e) {
+        return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || e.message}` });
+      }
+    }
+    if (req.method === 'POST' && p === '/api/admin/project-users') return store.setProjectUsers(project.id, body.users ?? []), view();
+  }
+}

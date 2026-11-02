@@ -1,0 +1,26 @@
+// Trang đăng nhập, giao diện chung (ui.css) và đăng xuất: các đường dẫn không cần phiên.
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkLogin, cookie, SESSION_MS, SESSIONS } from '../lib/auth.mjs';
+import { ROOT } from '../lib/config.mjs';
+import { json, MIME, readBody, withUi } from '../lib/http.mjs';
+
+export async function handle({ req, res, p, session }) {
+  if (req.method === 'GET' && p === '/ui.css') return res.writeHead(200, { 'content-type': MIME['.css'], 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'web', 'public', 'ui.css')));
+  if (req.method === 'GET' && p === '/login') return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }).end(withUi(readFileSync(join(ROOT, 'web', 'public', 'login.html'), 'utf8')));
+  if (req.method === 'POST' && p === '/api/login') {
+    const { user = '', password = '' } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+    const acc = checkLogin(String(user).trim(), String(password));
+    if (!acc) return json(res, { errors: ['Sai tài khoản hoặc mật khẩu'] }, 401);
+    const token = randomBytes(24).toString('base64url');
+    SESSIONS.set(token, { role: acc[0], user: acc[1], expires: Date.now() + SESSION_MS });
+    res.setHeader('set-cookie', cookie(req, token, SESSION_MS / 1000));
+    return json(res, { role: acc[0] });
+  }
+  if (req.method === 'POST' && p === '/api/logout') {
+    if (session) SESSIONS.delete(session.token);
+    res.setHeader('set-cookie', cookie(req, '', 0));
+    return json(res, { ok: true });
+  }
+}
