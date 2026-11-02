@@ -11,6 +11,13 @@ DIRS="testcases features runs"
 cid=$(docker compose ps -aq qc-web 2>/dev/null | head -1 || true)
 mounts=""
 [ -n "$cid" ] && mounts=$(docker inspect "$cid" --format '{{range .Mounts}}{{.Destination}} {{.Name}}{{"\n"}}{{end}}')
+# Container đã bị xoá (docker compose down) nhưng volume còn: tìm theo tên <project>_<thư mục>.
+if [ -z "$mounts" ]; then
+  proj=$(docker compose config 2>/dev/null | awk '/^name:/ { print $2; exit }')
+  for d in $DIRS; do
+    [ -n "$proj" ] && docker volume inspect "${proj}_$d" >/dev/null 2>&1 && mounts+="/app/$d ${proj}_$d"$'\n'
+  done
+fi
 vol() { echo "$mounts" | awk -v d="/app/$1" '$1 == d && NF == 2 { print $2 }'; }
 
 rm -rf data.tmp
