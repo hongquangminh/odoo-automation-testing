@@ -1,0 +1,57 @@
+// AI: kiểm tra kịch bản và sinh kịch bản từ tài liệu.
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { aiGenerate, readSource } from '../lib/ai-generate.mjs';
+import { aiReady, aiReview } from '../lib/ai-review.mjs';
+import { asGherkin } from '../lib/cases.mjs';
+import { ROOT } from '../lib/config.mjs';
+import { json, readBody } from '../lib/http.mjs';
+import { labelHint, labelWarnings, menuPaths } from '../lib/odoo-labels.mjs';
+import { aiOf } from '../lib/store.mjs';
+
+/**
+ * Chạy việc AI rồi trả JSON. AI có thể mất hơn 100 giây; Cloudflare cắt (524, trang HTML) nếu chưa có phản hồi nào. Gửi header ngay và dấu cách giữ kết nối,
+ * rồi JSON ở cuối (khoảng trắng đầu JSON vẫn hợp lệ). Vì đã gửi 200 nên lỗi nằm trong { errors } như các API khác.
+ */
+async function streamAi(res, what, work) {
+  res.writeHead(200, { 'content-type': 'application/json' }).flushHeaders();
+  const keepAlive = setInterval(() => res.write(' '), 15_000);
+  try {
+    res.end(JSON.stringify(await work()));
+  } catch (e) {
+    console.error(e);
+    res.end(JSON.stringify({ errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI ${what} lỗi: ${e.message}`] }));
+  } finally {
+    clearInterval(keepAlive);
+  }
+}
+
+export async function handle({ req, res, p, q, project, conn, qc }) {
+  if (req.method === 'POST' && p === '/api/ai') {
+    const ai = aiOf(project);
+    if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI kiểm tra: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
+    // kịch bản đang soạn (gửi kèm nội dung) hoặc file đã lưu (?path=)
+    const path = qc(q('path'));
+    const body = (await readBody(req)).toString('utf8');
+    if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
+    const file = basename(path || q('path') || 'kịch bản');
+    return streamAi(res, 'kiểm tra', async () => {
+      const text = body || asGherkin(path);
+      const check = (t) => labelWarnings(conn, t, file);
+      return { ...(await aiReview(text, file, ai, { hint: await labelHint(conn, text), warnings: await check(text), verify: check })), file };
+    });
+  }
+  if (req.method === 'POST' && p === '/api/generate') {
+    const ai = aiOf(project);
+    if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
+    const file = basename(String(q('name') || 'test-case.txt'));
+    let source;
+    try { source = await readSource(file, await readBody(req)); } catch (e) { return json(res, { errors: [e.message] }, 400); }
+    return streamAi(res, 'sinh kịch bản', async () => {
+      // chưa nối được Odoo thì vẫn sinh, chỉ thiếu danh sách menu thật
+      const menus = await menuPaths(conn).catch(() => []);
+      const labels = async (f) => ({ hint: await labelHint(conn, f), warnings: await labelWarnings(conn, f, file) });
+      return { ...(await aiGenerate({ source, name: file, ai, menus, roles: conn.odooRoles?.length > 1 ? conn.odooRoles.map(({ name, slug }) => ({ name, slug })) : [], labels })), file, menusKnown: menus.length > 0 };
+    });
+  }
+}

@@ -1,0 +1,108 @@
+// Chạy test (một lần một lượt), dừng, và chạy theo lịch.
+import { spawn } from 'node:child_process';
+import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, RUNS } from './config.mjs';
+import { escapeRegex } from './http.mjs';
+import { listCases } from './cases.mjs';
+import { writeMeta, withResults } from './runs.mjs';
+import { dueSlot, runMessage, sendNotify } from './schedule.mjs';
+import { ticketIndex } from './stats.mjs';
+import { store } from './store.mjs';
+
+// Lệnh chạy test (nhận bộ lọc file qua "$@"); QC_RUN_CMD chỉ để test tự động thay bằng lệnh giả, không cần Odoo
+const RUN_CMD = process.env.QC_RUN_CMD || 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json,./web/lib/progress-reporter.mjs "$@"';
+/** Lần chạy hiện tại: id + tiến trình test của nó ({ child, stoppedBy }; nút Dừng ngắt nhóm tiến trình này). Chạy lần lượt vì dùng chung 1 tài khoản Odoo */
+export const current = { id: null, proc: null };
+
+/** Không có result.json = lỗi trước khi chạy test (cấu hình, chuyển Excel...): lấy dòng lỗi cuối trong log để QC biết lý do */
+function logReason(log) {
+  let lines = [];
+  try { lines = readFileSync(log, 'utf8').split('\n').map((l) => l.trim()).filter((l) => /error|lỗi|thiếu/i.test(l) && !l.startsWith('at ')); } catch {}
+  return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
+}
+
+/** `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
+export function startRun(files, tag, project, target, { by, retryOf, titles, onDone } = {}) {
+  const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const dir = join(RUNS, id);
+  mkdirSync(dir);
+  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString(), ...(by && { by }), ...(retryOf && { retryOf }) };
+  writeMeta(id, meta);
+  current.id = id;
+  // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature
+  const spec = (f) => escapeRegex(f.endsWith('.xlsx') ? `features/_excel/${f.slice('testcases/'.length, -'.xlsx'.length)}.feature` : f) + '\\.spec';
+  const filters = files.map(spec);
+  if (tag) filters.push('--grep', `@${escapeRegex(tag)}(?![^\\s])`); // chỉ chạy kịch bản có đúng tag này
+  // Playwright so --grep với "dự án …/.features-gen/<file>.spec.js tính-năng [@tag] tên-kịch-bản [@tag…]" nối bằng dấu cách:
+  // ghép từng file với tên kịch bản lỗi của chính file đó (kịch bản trùng tên đã đạt ở file khác không chạy lại), neo tên ở cuối (trước các tag)
+  // shortcut: kịch bản có tên kết thúc bằng " <tên lỗi>" trong cùng file cũng chạy theo (chạy thừa, không bỏ sót); cần lọc theo vị trí nếu thành vấn đề
+  if (titles) filters.push('--grep', `\\.features-gen/(?:${Object.entries(titles).map(([f, ts]) => `${spec(f)}\\.js .* (?:${ts.map(escapeRegex).join('|')})`).join('|')})(?: @\\S+)*$`);
+  const log = createWriteStream(join(dir, 'log.txt'));
+  const s = store.conn(target);
+  const child = spawn('sh', ['-c', RUN_CMD, 'sh', ...filters], {
+    cwd: ROOT, detached: true, // nhóm tiến trình riêng để Dừng ngắt được cả npm/playwright/trình duyệt
+    env: {
+      ...process.env,
+      ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO_ROLES: JSON.stringify(s.odooRoles), ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
+      CI: '1', FORCE_COLOR: '0',
+      PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',
+      PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'), QC_PROGRESS_FILE: join(dir, 'progress.json'),
+    },
+  });
+  current.proc = { child };
+  child.stdout.pipe(log, { end: false });
+  child.stderr.pipe(log, { end: false });
+  child.on('close', (code) => {
+    log.end();
+    const stoppedBy = current.proc?.stoppedBy;
+    const done = withResults({ ...meta, status: stoppedBy ? 'stopped' : code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
+    const final = stoppedBy ? { ...done, note: `Đã dừng bởi ${stoppedBy}${done.tests ? `, ${done.tests.filter((t) => t.status !== 'skipped').length} kịch bản đã chạy xong trước khi dừng` : ''}` }
+      : done.tests ? done : { ...done, note: logReason(join(dir, 'log.txt')) };
+    writeMeta(id, final);
+    current.id = current.proc = null;
+    onDone?.(final);
+  });
+  return id;
+}
+
+/** Dừng lần chạy đang diễn ra: SIGINT cho Playwright kịp ghi báo cáo phần đã chạy, 15 giây sau còn sống thì ngắt hẳn cả nhóm tiến trình */
+export function stopRun(by) {
+  const { child } = current.proc;
+  current.proc.stoppedBy = by;
+  const kill = (sig) => { try { process.kill(-child.pid, sig); } catch {} };
+  kill('SIGINT');
+  setTimeout(() => current.proc?.child === child && kill('SIGKILL'), 15_000).unref();
+}
+
+/** Chạy theo lịch: kiểm tra mỗi 30 giây, đến giờ mà đang có lần chạy khác thì đợi (tối đa GRACE_MIN phút) vì dùng chung 1 tài khoản Odoo */
+function runSchedule(p, s, key, skipNote) {
+  const env = p.envs.find((e) => e.id === s.envId);
+  const cfg = store.notifyConf(p);
+  const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(p.tickets) }))
+    .then((r) => r.filter((x) => !x.ok).forEach((x) => console.error(`Gửi ${x.channel} lỗi: ${x.message}`)));
+  const fail = (note) => {
+    store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
+    return notify({ status: 'failed', envName: env?.name ?? '(đã xoá)', note });
+  };
+  const conn = env && store.conn(env);
+  if (skipNote) return fail(skipNote);
+  if (!conn?.odooUrl || !conn.odooUser || !conn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
+  const files = listCases(p.id).filter((c) => !s.tag || c.tags.includes(s.tag)).map((c) => c.path);
+  if (!files.length) return fail(s.tag ? `Không có kịch bản nào gắn tag @${s.tag}` : 'Dự án chưa có kịch bản nào');
+  const id = startRun(files, s.tag || undefined, p, env, {
+    by: `Lịch: ${s.name}`,
+    onDone: (m) => {
+      store.markSchedule(p.id, s.id, { last: { at: m.finishedAt, runId: id, status: m.status } });
+      if (m.status !== 'passed' || !s.onlyFail) notify(m);
+    },
+  });
+  store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), runId: id, status: 'running' } });
+}
+export function tickSchedules() {
+  for (const p of store.db.projects) for (const s of p.schedules ?? []) {
+    const due = dueSlot(s);
+    if (due?.expired) runSchedule(p, s, due.key, 'Bỏ qua lần chạy này: server tắt hoặc đang chạy test khác quá lâu so với giờ hẹn');
+    else if (due && !current.id) runSchedule(p, s, due.key);
+  }
+}

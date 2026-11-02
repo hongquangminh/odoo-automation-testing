@@ -70,8 +70,9 @@ Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụ
 ├── templates/            # Bộ test mẫu theo phân hệ (manifest.json + <phân hệ>/*.feature), QC chọn trên web để chép vào dự án
 ├── scripts/              # Chuyển Excel → .feature, kiểm tra Gherkin, tạo file Excel mẫu
 ├── web/                  # Trang web cho QC
-│   ├── server.mjs        # Máy chủ HTTP: đăng nhập, API, chạy test, lịch
-│   ├── lib/              # Logic không dính HTTP: dự án/môi trường, kết quả, thống kê, lịch, AI, nhãn Odoo
+│   ├── server.mjs        # Máy chủ HTTP: phiên đăng nhập, chọn dự án/môi trường, chuyển request cho routes/
+│   ├── routes/           # Các nhóm route: auth, static, runs, admin, ai, cases (mỗi file export handle(ctx))
+│   ├── lib/              # Logic dùng chung: cấu hình, http, auth, store, cases, runs, runner (chạy + lịch), kết quả, thống kê, AI, nhãn Odoo
 │   ├── public/           # Giao diện: *.html, ui.css, nav.js, ai.js
 │   └── test/             # Test của web (npm run test:web)
 ├── Dockerfile, docker-compose.yml  # Đóng gói trang web
