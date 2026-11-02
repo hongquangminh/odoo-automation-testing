@@ -10,8 +10,9 @@ export class PosTerminal {
     await card.getByRole('button', { name: /^(Open Register|New Session|Continue Selling)$/ }).click();
     const opening = this.page.getByRole('button', { name: 'Open Register', exact: true });
     await expect(opening.or(this.products().first()).first()).toBeVisible({ timeout: 30_000 });
-    // hộp thoại "Opening Control": từ 18 lưới sản phẩm hiện trước hộp thoại nên chờ thêm một chút; phiên đang mở dở thì không có hộp thoại
-    if (await opening.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await opening.click();
+    // hộp thoại "Opening Control": từ 18 lưới sản phẩm hiện trước hộp thoại (máy chậm như CI hiện sau cả màn hình loading), phiên đang mở dở thì không có hộp thoại
+    await expect(this.page.locator('.pos-loader')).toHaveCount(0, { timeout: 30_000 });
+    if (await opening.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false)) await opening.click();
     await expect(this.products().first()).toBeVisible();
   }
 
