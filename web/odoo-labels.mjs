@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 export const withScheme = (url) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/$/, '');
 const keywords = JSON.parse(readFileSync(new URL('../src/bdd/keywords.json', import.meta.url), 'utf8'));
 // Loại nhãn của từng ô "" theo hành động; hành động không có ở đây thì không gợi ý / không kiểm tra
-const SLOTS = { 'Mở menu': ['menu'], 'Bấm nút': ['button'], 'Nhập': ['field', 'value'], 'Kiểm tra trường': ['field', 'value'], 'Kiểm tra trạng thái': ['state'] };
+const SLOTS = { 'Mở menu': ['menu'], 'Bấm nút': ['button'], 'Nhập': ['field', 'value'], 'Kiểm tra trường': ['field', 'value'], 'Kiểm tra trạng thái': ['state'], 'Thêm dòng sản phẩm': ['product'] };
 // shortcut: nút của thanh điều khiển web client không nằm trong form view, ghi cứng nhãn tiếng Anh; tài khoản QC đổi sang tiếng Việt thì thêm nhãn Việt ở đây
 const CLIENT_BUTTONS = ['New', 'Save', 'Discard'];
 const TTL = 10 * 60e3;
@@ -112,6 +112,8 @@ async function values(odoo, field, typed) {
   return [];
 }
 
+const products = async (odoo, typed) => (await odoo.kw('product.product', 'name_search', { name: typed, limit: 20 })).map((x) => x[1]);
+
 /** Bước Gherkin → { name, args } nếu là hành động có trong SLOTS. Đủ dấu "" mới khớp. */
 function parseStep(line) {
   const body = line.replace(/^\s*(Biết|Khi|Thì|Và|Nhưng|\*)\s+/, '');
@@ -162,6 +164,7 @@ export async function suggest(s, text, pos) {
       if (kind === 'button') items = [...f.buttons];
       if (kind === 'field') items = [...f.fields.keys()];
       if (kind === 'state') items = f.states;
+      if (kind === 'product') return { ...range, items: await products(odoo, typed) };
       if (kind === 'value') {
         const field = findLabel(f.fields, line.slice(quotes[0] + 1, quotes[1]));
         return { ...range, items: (await values(odoo, field, typed)).slice(0, 30) };
@@ -187,6 +190,10 @@ export async function labelWarnings(s, text, name = 'kịch bản') {
       const at = name.endsWith('.xlsx') ? `${name}, bước "${line.replace(/^\s*\*\s*/, '')}"` : `${name} (${i + 1})`;
       if (st.name === 'Mở menu') {
         if (!(await findMenu(odoo, st.args[0]))) out.push(`${at}: không thấy menu "${st.args[0]}" trên Odoo. Viết đúng chữ trên thanh menu, dạng "App > Mục > Menu"`);
+        continue;
+      }
+      if (st.name === 'Thêm dòng sản phẩm') {
+        if (!(await products(odoo, st.args[0])).some((x) => fold(x).includes(fold(st.args[0])))) out.push(`${at}: Odoo chưa có sản phẩm "${st.args[0]}" để thêm dòng`);
         continue;
       }
       const id = await findMenu(odoo, menuAbove(lines, i) || '');
@@ -222,7 +229,8 @@ export async function labelHint(s, text) {
     for (const m of used) {
       const id = await findMenu(odoo, m);
       const f = id && await form(odoo, id);
-      parts.push(f ? `Menu "${m}" (form ${f.model}):\n- Ô: ${[...f.fields.keys()].join(' | ')}\n- Nút: ${[...f.buttons].join(' | ')}\n- Trạng thái: ${f.states.join(' | ')}` : `Menu "${m}": không có trên Odoo`);
+      // menu mở bằng server action/danh sách không có form để đọc nhãn: vẫn là menu có thật
+      parts.push(f ? `Menu "${m}" (form ${f.model}):\n- Ô: ${[...f.fields.keys()].join(' | ')}\n- Nút: ${[...f.buttons].join(' | ')}\n- Trạng thái: ${f.states.join(' | ')}` : id ? `Menu "${m}": có trên Odoo (máy không đọc được nhãn ô/nút của màn hình này, không kết luận gì về chúng)` : `Menu "${m}": không có trên Odoo`);
     }
     return parts.length ? `Nhãn thật đọc từ Odoo (ô/nút trong cửa sổ bật lên không có trong danh sách):\n${parts.join('\n')}` : '';
   } catch {

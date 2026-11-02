@@ -27,15 +27,21 @@ Cách bộ máy chạy:
 - "nhập" với field liên kết (many2one) sẽ chọn gợi ý khớp; dữ liệu phải có sẵn trong Odoo.
 - "kiểm tra trạng thái" đọc thanh trạng thái (statusbar) của form, vd "Quotation", "Sales Order".
 - Nếu có danh sách "Nhãn thật đọc từ Odoo" kèm theo, dùng nó để kiểm tra menu/ô/nút/trạng thái; nhãn ngoài danh sách có thể vẫn đúng nếu nằm trong cửa sổ bật lên.
-- Mỗi Kịch bản chạy độc lập từ đầu (đã đăng nhập), nên phải tự mở menu trước khi thao tác.`;
+- Mỗi Kịch bản chạy độc lập từ đầu (đã đăng nhập), nên phải tự mở menu trước khi thao tác.
+- Bộ máy tự làm ngầm, không cần thêm bước: "lưu" tự chờ tới khi lưu xong (bấm lại nếu Odoo bỏ qua lần bấm); "đóng quầy" tự chờ tới khi quầy đóng xong; "bấm nút" bấm được cả nút trong cửa sổ bật lên.
+- Sau "Cancel" (phiếu, đơn, lệnh sản xuất), "Produce All" hay "Create Invoice" Odoo mở hộp thoại; các bước "bấm nút" ngay sau đó ("Confirm", "Ok", "Create Draft"...) là nút trong hộp thoại đó, đây là bình thường, không phải bấm nhầm hay bấm thừa.
+- Trong cửa sổ "Create Invoice" của đơn bán hàng, nút "Create Draft" mở luôn hóa đơn nháp, nên "kiểm tra trạng thái là \"Draft\"" ngay sau đó đọc trạng thái của hóa đơn (không phải của đơn bán hàng).
+- "bấm nút \"List View\"" chuyển màn hình CRM Pipeline từ dạng thẻ sang danh sách để "New" mở form đầy đủ; đừng gợi ý bỏ.`;
 
 const SYSTEM = `Bạn là QC lead kiểm tra kịch bản test tự động Odoo 19 do QC (không biết code) viết bằng Gherkin tiếng Việt.
 Mỗi dòng bước bắt đầu bằng một từ nối Gherkin: Biết / Khi / Thì / Và (hoặc *). Từ nối chỉ là tiền tố, KHÔNG thuộc về bước, nên "Biết mở menu ..." và "Và mở menu ..." đều hợp lệ; tuyệt đối không coi tiền tố là lỗi.
 Hệ thống đã tự kiểm tra cú pháp từng dòng bằng máy trước khi gửi cho bạn (kết quả ở cuối tin nhắn). Đừng nhắc lại lỗi cú pháp, chỉ đánh giá ý nghĩa nghiệp vụ, nhãn Odoo, thứ tự và độ đầy đủ.
 ${ENGINE}
-Hãy kiểm tra: bước bộ máy không hiểu; nhãn/menu/nút có vẻ sai hoặc không có trên Odoo 19; thứ tự sai logic nghiệp vụ (vd xác nhận trước khi thêm dòng, quên lưu); thiếu bước kiểm tra kết quả ở cuối; dữ liệu cứng dễ trùng lặp.
-Trả lời bằng tiếng Việt ngắn gọn, dễ hiểu với người không biết code. Chỉ nêu vấn đề có thật; kịch bản tốt thì để danh sách trống.
-"suggestion" là toàn bộ kịch bản đã sửa (Gherkin, chỉ dùng các bước ở trên), hoặc chuỗi rỗng nếu không cần sửa.`;
+Hãy kiểm tra: bước bộ máy không hiểu; nhãn/menu/nút có vẻ sai hoặc không có trên Odoo 19; thứ tự sai logic nghiệp vụ (vd xác nhận trước khi thêm dòng, quên lưu); thiếu bước kiểm tra kết quả ở cuối.
+Hệ thống cũng đã kiểm tra bằng máy trên Odoo thật xem menu, nút, ô, trạng thái, tên khách/nhà cung cấp/sản phẩm có tồn tại không (kết quả ở cuối tin nhắn). Nhãn nào máy không báo thiếu thì CÓ trên Odoo: tuyệt đối không nói menu/nút/ô/dữ liệu "không tồn tại" hay "không có trên Odoo 19", và không bịa tên menu/nút khác để thay. Máy chỉ đọc nhãn của form mở từ menu đầu tiên, nên nút/trạng thái xuất hiện SAU khi bấm một nút mở hộp thoại hoặc chuyển sang màn hình khác (phiếu nhận hàng, hóa đơn...) bị báo thiếu là bình thường, không phải lỗi.
+Dữ liệu mẫu (tên khách, sản phẩm...) sẽ được thay bằng dữ liệu thật của từng môi trường và máy đã kiểm tra tồn tại, nên KHÔNG nhắc chuyện "dữ liệu cứng", "phải có sẵn", "dễ trùng lặp" hay "nên dọn dữ liệu" (bộ máy không có bước xóa).
+Trả lời bằng tiếng Việt ngắn gọn, dễ hiểu với người không biết code. Chỉ nêu vấn đề có bằng chứng; không chắc thì không nêu. Mức "lỗi" chỉ dùng khi chắc chắn bước sẽ làm test hỏng (ví dụ cú pháp sai, máy báo thiếu). Mức "gợi ý" tối đa 2 ý và chỉ khi bổ sung một việc chưa được kiểm tra; đừng gợi ý kiểm tra điều bộ máy đã tự làm. Kịch bản tốt thì để danh sách trống.
+"suggestion" là toàn bộ kịch bản đã sửa (Gherkin, chỉ dùng các bước ở trên, giữ nguyên menu/nút/dữ liệu đang có trừ khi máy báo thiếu, không xóa bước nào đang đúng), hoặc chuỗi rỗng nếu không có lỗi hay cảnh báo thật cần sửa.`;
 
 const SCHEMA = {
   type: 'object',
@@ -103,19 +109,38 @@ export async function listModels(ai) {
   return (d.data || d.models || []).map((m) => String(m.id || m.name).replace(/^models\//, '')).sort();
 }
 
-/** @returns {Promise<{summary: string, issues: {line: number, level: string, message: string}[], suggestion: string}>} */
-export async function aiReview(featureText, name, ai, hint = '') {
-  const r = await askModel(featureText, name, ai, hint);
+const dropped = (r, message) => ({ ...r, suggestion: '', issues: [...r.issues, { line: 0, level: 'gợi ý', message }] });
+/** Bỏ tiền tố "file (dòng): " để so cảnh báo của hai bản kịch bản dù số dòng lệch nhau */
+const bare = (w) => w.replace(/^.*?(?:\(\d+\)|"): /, '');
+
+/**
+ * @param {{ hint?: string, warnings?: string[], verify?: (feature: string) => Promise<string[]> }} labels
+ *   hint = nhãn thật của Odoo; warnings = cảnh báo nhãn của bản gốc (labelWarnings); verify = kiểm tra bản đề xuất bằng labelWarnings
+ * @returns {Promise<{summary: string, issues: {line: number, level: string, message: string}[], suggestion: string}>}
+ */
+export async function aiReview(featureText, name, ai, { hint = '', warnings, verify } = {}) {
+  const r = await askModel(featureText, name, ai, hint, warnings);
   // bản đề xuất sai cú pháp thì bỏ, tránh QC bấm "Dùng bản đề xuất" rồi không chạy được
   const bad = r.suggestion && checkFeature(r.suggestion, name);
-  if (bad?.length) return { ...r, suggestion: '', issues: [...r.issues, { line: 0, level: 'gợi ý', message: 'AI có đề xuất bản sửa nhưng bản đó sai cú pháp nên hệ thống đã bỏ. Bấm AI kiểm tra lần nữa hoặc tự sửa theo góp ý.' }] };
+  if (bad?.length) return dropped(r, 'AI có đề xuất bản sửa nhưng bản đó sai cú pháp nên hệ thống đã bỏ. Bấm AI kiểm tra lần nữa hoặc tự sửa theo góp ý.');
+  // bản đề xuất đưa vào menu/nút/dữ liệu mà Odoo thật không có (AI hay bịa) cũng bỏ; chỉ so phần mới so với bản gốc vì nút trong cửa sổ bật lên luôn bị báo thiếu
+  if (r.suggestion && verify) {
+    const [orig, next] = await Promise.all([warnings ?? verify(featureText), verify(r.suggestion)]);
+    const known = new Set(orig.map(bare));
+    const added = next.filter((w) => !/^Không kiểm tra được/.test(w) && !known.has(bare(w)));
+    if (added.length) return dropped(r, `AI có đề xuất bản sửa nhưng bản đó dùng nhãn không thấy trên Odoo (${added.map(bare).join('; ')}) nên hệ thống đã bỏ.`);
+  }
   return r;
 }
 
-async function askModel(featureText, name, ai, hint) {
+async function askModel(featureText, name, ai, hint, warnings) {
   const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
   const local = checkFeature(featureText, name);
-  const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}\n\nKết quả kiểm tra cú pháp bằng máy: ${local.length ? '\n' + local.join('\n') : 'tất cả các dòng đều hợp lệ'}`;
+  const list = (a, ok) => (a.length ? '\n' + a.join('\n') : ok);
+  const odoo = !warnings ? 'chưa kiểm tra được, không kết luận gì về nhãn và dữ liệu'
+    : warnings.some((w) => /^Không kiểm tra được/.test(w)) ? `chưa kiểm tra được (${warnings[0]}), không kết luận gì về nhãn và dữ liệu`
+    : list(warnings, 'mọi menu, nút, ô, trạng thái và tên khách/nhà cung cấp/sản phẩm đều có trên Odoo');
+  const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}\n\nKết quả kiểm tra cú pháp bằng máy: ${list(local, 'tất cả các dòng đều hợp lệ')}\n\nKết quả kiểm tra nhãn và dữ liệu trên Odoo thật bằng máy: ${odoo}`;
   return parseJson(await complete(ai, SYSTEM, SCHEMA, user));
 }
 
@@ -159,7 +184,8 @@ function parseJson(raw) {
       let r;
       try { r = JSON.parse(text.slice(i, j + 1)); } catch { continue; }
       if (r && (typeof r.summary === 'string' || Array.isArray(r.issues))) {
-        const issues = (Array.isArray(r.issues) ? r.issues : []).map((x) => ({ line: Number(x?.line) || 0, level: x?.level || 'gợi ý', message: String(x?.message ?? x) }));
+        // câu trả lời bị cắt giữa chừng có thể để lại ý không có nội dung
+        const issues = (Array.isArray(r.issues) ? r.issues : []).map((x) => ({ line: Number(x?.line) || 0, level: x?.level || 'gợi ý', message: String(x?.message ?? x).trim() })).filter((x) => x.message);
         return { summary: r.summary || '', issues, suggestion: typeof r.suggestion === 'string' ? r.suggestion : '' };
       }
     }
