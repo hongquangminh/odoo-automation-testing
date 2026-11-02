@@ -93,15 +93,17 @@ jobs:
             UserKnownHostsFile ~/.ssh/known_hosts
             StrictHostKeyChecking $strict
           CFG
-      - name: Chép docker-compose.yml lên VPS (ghim image theo mã commit)
+      - name: Chép docker-compose.yml và script migrate lên VPS (ghim image theo mã commit)
         # VPS chạy đúng image của commit này thay vì :latest; Re-run job deploy của lần chạy cũ là quay về bản đó.
         run: |
           sed "s|^\(    image: $IMAGE\):latest$|\1:$GITHUB_SHA|" docker-compose.yml > "$RUNNER_TEMP/docker-compose.yml"
           grep -qx "    image: $IMAGE:$GITHUB_SHA" "$RUNNER_TEMP/docker-compose.yml" || { echo "::error::Không ghim được image trong docker-compose.yml"; exit 1; }
           ssh vps "mkdir -p '$DEPLOY_PATH'"
           scp "$RUNNER_TEMP/docker-compose.yml" "vps:$DEPLOY_PATH/docker-compose.yml"
+          scp scripts/migrate-data.sh "vps:$DEPLOY_PATH/migrate-data.sh"
       - name: Kéo image mới và khởi động lại
-        # GITHUB_TOKEN chỉ dùng để pull image lúc này, hết hạn khi job xong; .env và 3 volume dữ liệu trên VPS giữ nguyên.
+        # GITHUB_TOKEN chỉ dùng để pull image lúc này, hết hạn khi job xong; .env và dữ liệu (./data) trên VPS giữ nguyên.
+        # migrate-data.sh: lần đầu chuyển 3 volume cũ sang ./data (có sao lưu trước), các lần sau không làm gì.
         # trap: luôn docker logout, kể cả khi pull/up lỗi. Chỉ xoá image cũ của qc-web, không đụng image khác trên VPS.
         # Dọn image là việc phụ (|| true): lỗi ở đó không được làm đỏ một lần deploy đã chạy xong.
         env:
@@ -111,6 +113,7 @@ jobs:
             trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
             docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin >/dev/null
             docker compose pull qc-web
+            bash migrate-data.sh
             docker compose up -d --no-build --remove-orphans
             docker images '$IMAGE' --format '{{.Repository}}:{{.Tag}}' | grep -vx '$IMAGE:$GITHUB_SHA' | xargs -r docker rmi >/dev/null 2>&1 || true
             docker image prune -f >/dev/null || true"

@@ -10,3 +10,5 @@ features/_excel
 tools
 docs/dev
 docs/admin
+data
+backup-*

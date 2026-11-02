@@ -9,10 +9,7 @@ services:
     ports:
       - "${QC_PORT:-8080}:8080" # qua Cloudflare Tunnel: đặt QC_PORT=127.0.0.1:8080 trong .env để không lộ port ra Internet
     volumes:
-      - testcases:/app/testcases # file Excel QC upload, giữ lại khi cập nhật image
-      - features:/app/features # kịch bản Gherkin QC soạn trên web
-      - runs:/app/runs # lịch sử chạy, báo cáo, cấu hình đã lưu
-volumes:
-  testcases:
-  features:
-  runs:
+      # Toàn bộ dữ liệu nằm trong ./data cạnh file này: sao lưu = nén thư mục data (docs/admin/SAO-LUU.md)
+      - ./data/testcases:/app/testcases # file Excel QC upload
+      - ./data/features:/app/features # kịch bản Gherkin QC soạn trên web
+      - ./data/runs:/app/runs # lịch sử chạy, báo cáo, cấu hình đã lưu (cả runs/.secret-key)
