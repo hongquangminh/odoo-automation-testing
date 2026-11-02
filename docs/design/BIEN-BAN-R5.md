@@ -141,15 +141,39 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
 
 ## 3. Danh mục bằng chứng runtime thực tế cần thu thập từ Staging
 
-Để chốt hoàn tất R5 mà không dùng số liệu giả định, cần người điều phối/nghiệm thu trên staging trích xuất và cung cấp:
+Để chốt hoàn tất R5 mà không dùng số liệu giả định, cần người điều phối/nghiệm thu trên staging trích xuất và cung cấp đầy đủ bằng chứng nguyên gốc bao phủ cả **4 luồng**:
 
+### 3.1. Luồng Odoo
 | # | Bằng chứng cần thu thập | Định dạng / Vị trí trích xuất | Yêu cầu kiểm chứng |
 | --- | --- | --- | --- |
-| 1 | **Metadata run hoàn tất** | File `meta.json` tại `runs/<runId>/meta.json` trên staging | Run ID khớp với `startedAt` (UTC); đầy đủ các trường `projectId`, `envId`, `stats`. |
-| 2 | **Metadata run chạy lại lỗi** | File `meta.json` của lần rerun | Có trường `retryOf: "<id-gốc>"`, số lượng kịch bản chỉ gồm các kịch bản lỗi của lần trước. |
-| 3 | **Trích đoạn log Playwright** | File `log.txt` tại `runs/<runId>/log.txt` | Trích đoạn chạy step Gherkin kết nối Odoo thật; che mật khẩu/token nếu có và ghi rõ mục đã che. |
-| 4 | **Request/Response kiểm tra quyền evidence** | Output cURL hoặc network tab khi dùng token QC xem run của dự án khác | Xác nhận server trả về HTTP `404 Không có file` (đúng mã nguồn dòng 524 `web/server.mjs`). |
-| 5 | **Link báo cáo HTML thực tế** | URL `https://qc.m4x.id.vn/runs/<runId>/report/index.html` | Báo cáo Playwright mở được từ môi trường kiểm thử. |
+| 1 | **Metadata run hoàn tất** | File `runs/<runId>/meta.json` trên staging | Run ID định dạng UTC `YYYYMMDD-HHmmss` khớp `startedAt`; đầy đủ `projectId`, `envId`, `stats`. |
+| 2 | **Metadata run dừng chạy** | File `runs/<runId>/meta.json` của lần dừng | Trạng thái `status: "stopped"`, ghi chú `note` ghi nhận dừng an toàn qua `SIGINT` kèm số kịch bản đã chạy xong. |
+| 3 | **Metadata run chạy lại lỗi** | File `runs/<runId>/meta.json` của lần rerun | Có trường `retryOf: "<id-gốc>"`, danh sách kịch bản chỉ gồm các kịch bản lỗi của lần trước. |
+| 4 | **Trích đoạn log Playwright** | File `runs/<runId>/log.txt` | Trích đoạn chạy step Gherkin kết nối Odoo thật; che mật khẩu/token nếu có và ghi rõ mục đã che. |
+| 5 | **Báo cáo Playwright HTML** | Thư mục `runs/<runId>/report/index.html` | Báo cáo Playwright mở được từ môi trường kiểm thử; evidence ảnh/trace đính kèm đúng cấu trúc. |
+
+### 3.2. Luồng AI
+| # | Bằng chứng cần thu thập | Định dạng / Vị trí trích xuất | Yêu cầu kiểm chứng |
+| --- | --- | --- | --- |
+| 6 | **Payload sinh kịch bản AI** | Response cURL hoặc network tab `POST api/generate` | Nhận đủ JSON `{ summary, notes, warnings, feature, file }` từ prompt sinh kịch bản. |
+| 7 | **File kịch bản lưu trên đĩa** | File `features/<project>/.../*.feature` trên server | Nội dung file chứa các bước đã chỉnh sửa và tag định danh `@id:<mã>`. |
+| 8 | **Kiểm tra ngoại lệ mạng** | Network log DevTools khi lưu lúc ngắt mạng | Request POST thất bại, editor giữ nguyên nội dung và trạng thái `● Chưa lưu`; lưu lại thành công khi bật mạng. |
+
+### 3.3. Luồng Lịch chạy & Thông báo
+| # | Bằng chứng cần thu thập | Định dạng / Vị trí trích xuất | Yêu cầu kiểm chứng |
+| --- | --- | --- | --- |
+| 9 | **Đối tượng lịch trong storage** | Đoạn JSON lịch trong `runs/projects.json` | Cấu hình lưu `time` (`HH:mm`), `days` (`[0..6]`); `last.at` và `last.runId` mang giờ UTC khớp giờ hẹn ICT (+7h). |
+| 10 | **Thông báo Telegram** | Tin nhắn thực tế trong nhóm QC hoặc log container | Tin nhắn tóm tắt kết quả sau run (Pass/Fail count, link báo cáo) gửi về đúng chat ID nhóm QC. |
+| 11 | **Webhook receiver log** | Payload log tại receiver HTTPS (`https://...`) | Nhận đúng cấu trúc JSON `{ text, content: text }` do `runMessage()` biên soạn. |
+| 12 | **Phản ánh lỗi per-channel** | Log server hoặc UI khi gửi webhook lỗi (HTTP 404) | Ghi nhận lỗi riêng của kênh webhook, không gián đoạn kênh khác; token bí mật được che tự động bằng `***`. |
+
+### 3.4. Luồng Phân quyền & Bảo mật
+| # | Bằng chứng cần thu thập | Định dạng / Vị trí trích xuất | Yêu cầu kiểm chứng |
+| --- | --- | --- | --- |
+| 13 | **Chuyển đổi dữ liệu khi hạ Admin** | Đoạn JSON `runs/projects.json` trước và sau khi hạ quyền | `p.owner` của dự án riêng bị xóa biến thành dự án chung; `rec.projects` của user được bổ sung ID dự án đó; không mất file trên đĩa. |
+| 14 | **Kiểm tra quyền truy cập evidence** | Response HTTP khi dùng token QC xem run của dự án khác | Server trả HTTP `404 Không có file` (dòng 524 `web/server.mjs`). |
+| 15 | **Kiểm tra chặn Path Traversal** | Response HTTP khi chèn `../../` vào URL `/runs/...` | Server trả HTTP `403 Không được phép` (dòng 525 `web/server.mjs`). |
+| 16 | **Bảo vệ thông tin bí mật** | Response API `GET /api/projects` và container logs | Mật khẩu Odoo và AI API key được che/mã hóa (`hasKey: true` hoặc `••••••••`), không lộ plaintext trong logs. |
 
 ---
 
