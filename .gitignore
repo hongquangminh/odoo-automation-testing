@@ -5,6 +5,8 @@ test-results/
 playwright-report/
 blob-report/
 features/_excel/
+features/
+testcases/
 .features-gen/
 runs/
 data/

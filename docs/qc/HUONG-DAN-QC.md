@@ -2,7 +2,7 @@
 
 Có 2 cách viết, chạy chung một bộ **từ khóa**. Chọn cách nào cũng được, kết quả ra cùng một báo cáo.
 
-- **Excel**: mỗi dòng là 1 bước. Dễ nhất, dùng các file mẫu trong `testcases/`: `BanHang.xlsx` (bán hàng), `MuaHang.xlsx` (mua hàng, nhận hàng), `KhoHang.xlsx` (nhập kho, xuất kho).
+- **Excel**: mỗi dòng là 1 bước. Dễ nhất, dùng các file mẫu trong `examples/testcases/`: `BanHang.xlsx` (bán hàng), `MuaHang.xlsx` (mua hàng, nhận hàng), `KhoHang.xlsx` (nhập kho, xuất kho).
 - **Gherkin**: viết câu tiếng Việt trong file `.feature` (thư mục `features/`).
 
 Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo**: tên menu, chữ trên nút, nhãn của ô nhập. Không cần biết tên kỹ thuật.
@@ -42,7 +42,7 @@ Ghi chú:
 
 ## 2. Cách 1: Excel
 
-1. Copy một file mẫu (vd `testcases/BanHang.xlsx`) thành file mới trong thư mục `testcases/`, vd `testcases/TraHang.xlsx`.
+1. Copy một file mẫu (vd `examples/testcases/BanHang.xlsx`) thành file mới trong thư mục `testcases/`, vd `testcases/TraHang.xlsx`.
 2. **Mỗi sheet là 1 kịch bản**, tên sheet là tên kịch bản (hiện trong báo cáo).
 3. Mỗi dòng 1 bước:
 
@@ -65,7 +65,7 @@ Ghi chú:
 
 ## 3. Cách 2: Gherkin
 
-Tạo file `.feature` trong `features/`, vd `features/ban-hang/tao-don-ban-hang.feature`:
+Tạo file `.feature` trong `features/`, vd `features/ban-hang/tao-don-ban-hang.feature` (bản mẫu: `examples/features/ban-hang/`):
 
 ```gherkin
 # language: vi
@@ -82,7 +82,7 @@ Tính năng: Bán hàng
     Thì kiểm tra trạng thái là "Sales Order"
 ```
 
-Ví dụ nhập kho một phần (file `features/kho/phieu-kho.feature`):
+Ví dụ nhập kho một phần (file mẫu `examples/features/kho/phieu-kho.feature`):
 
 ```gherkin
   Kịch bản: Nhập kho một phần, không tạo phiếu còn lại
@@ -99,7 +99,7 @@ Ví dụ nhập kho một phần (file `features/kho/phieu-kho.feature`):
     Thì kiểm tra trạng thái là "Done"
 ```
 
-Hộp thoại bật lên (vd hỏi tạo phiếu còn lại) cũng bấm bằng **Bấm nút** như nút thường. Mua hàng: xem `features/mua-hang/tao-don-mua-hang.feature`.
+Hộp thoại bật lên (vd hỏi tạo phiếu còn lại) cũng bấm bằng **Bấm nút** như nút thường. Mua hàng: xem `examples/features/mua-hang/tao-don-mua-hang.feature`.
 
 - Dòng đầu phải là `# language: vi`.
 - Đầu bước dùng `Biết` / `Khi` / `Thì` / `Và` (chỉ để dễ đọc, nghĩa như nhau).

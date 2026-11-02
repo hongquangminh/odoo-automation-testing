@@ -33,7 +33,7 @@ Mở `.env` và điền thông tin:
 
 ## QC không viết code: Excel hoặc Gherkin
 
-Viết kịch bản bằng **Excel** (`testcases/*.xlsx`, mỗi dòng 1 bước, chọn hành động từ dropdown) hoặc **Gherkin tiếng Việt** (`features/**/*.feature`). Cả 2 dùng chung bộ từ khóa tìm theo chữ trên màn hình. Chạy: `npm run test:qc`.
+Viết kịch bản bằng **Excel** (`testcases/<dự án>/*.xlsx`; bản mẫu ở `examples/testcases/`, mỗi dòng 1 bước, chọn hành động từ dropdown) hoặc **Gherkin tiếng Việt** (`features/**/*.feature`). Cả 2 dùng chung bộ từ khóa tìm theo chữ trên màn hình. Chạy: `npm run test:qc`.
 
 👉 Xem **[docs/qc/HUONG-DAN-QC.md](docs/qc/HUONG-DAN-QC.md)**.
 
@@ -51,7 +51,7 @@ QC mở trình duyệt để chọn bộ test mẫu theo phân hệ (`templates/
 |------|----------|
 | `npm test` | Chạy toàn bộ test: code + Excel + Gherkin (chạy ngầm, không mở trình duyệt) |
 | `npm run test:qc` | Chỉ chạy kịch bản Excel + Gherkin của QC |
-| `npm run excel:template` | Tạo lại các file Excel mẫu `testcases/*.xlsx` (sau khi thêm từ khóa) |
+| `npm run excel:template` | Tạo lại các file Excel mẫu `examples/testcases/*.xlsx` (sau khi thêm từ khóa) |
 | `npm run test:headed` | Chạy và xem trình duyệt thao tác |
 | `npm run test:ui` | Giao diện Playwright UI: chọn test, chạy từng bước, xem lại |
 | `npx playwright test tests/sales` | Chỉ chạy 1 thư mục |
@@ -65,8 +65,8 @@ Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụ
 ```
 ├── .env.example          # Mẫu cấu hình
 ├── playwright.config.ts  # Cấu hình Playwright (timeout, report, trình duyệt)
-├── testcases/            # Kịch bản Excel của QC (mỗi sheet 1 kịch bản)
-├── features/             # Kịch bản Gherkin tiếng Việt của QC
+├── examples/             # Kịch bản mẫu trong git: testcases/*.xlsx (Excel), features/**/*.feature (Gherkin)
+├── testcases/, features/ # Kịch bản thật của QC (không nằm trong git; trên VPS là data/testcases, data/features)
 ├── templates/            # Bộ test mẫu theo phân hệ (manifest.json + <phân hệ>/*.feature), QC chọn trên web để chép vào dự án
 ├── scripts/              # Chuyển Excel → .feature, kiểm tra Gherkin, tạo file Excel mẫu
 ├── web/                  # Trang web cho QC
