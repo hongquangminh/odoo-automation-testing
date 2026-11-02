@@ -4,9 +4,9 @@ import { config } from './src/config';
 
 export const STORAGE_STATE = '.auth/user.json';
 
-// Kịch bản cho QC: Gherkin (features/) + Excel (testcases/, được chuyển thành features/_excel/)
+// Kịch bản cho QC: Gherkin (features/) + Excel (testcases/, được chuyển thành features/_excel/); examples/ là bản mẫu trong git
 const bddTestDir = defineBddConfig({
-  features: 'features/**/*.feature',
+  features: ['features/**/*.feature', 'examples/features/**/*.feature'],
   steps: 'src/bdd/steps.ts',
   outputDir: '.features-gen',
   language: 'vi', // không cần dòng "# language: vi" đầu file

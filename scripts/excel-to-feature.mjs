@@ -2,11 +2,11 @@
 // Sheet có tên bắt đầu bằng "_" (vd _TuKhoa) bị bỏ qua.
 // Truyền đường dẫn file (node scripts/excel-to-feature.mjs a.xlsx) thì chỉ kiểm tra file đó và in nội dung Gherkin ra màn hình, không ghi file.
 import ExcelJS from 'exceljs';
-import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 
-const SRC = 'testcases';
-const OUT = 'features/_excel';
+// [thư mục Excel, thư mục .feature sinh ra]; bản mẫu trong git (examples/) ra riêng để không lẫn với dự án của QC
+const SOURCES = [['testcases', 'features/_excel'], ['examples/testcases', 'features/_excel/_examples']];
 const keywords = JSON.parse(readFileSync('src/bdd/keywords.json', 'utf8'));
 const quote = (s) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const text = (cell) => String(cell.text ?? '').trim();
@@ -24,7 +24,7 @@ async function convert(path) {
   const file = basename(path);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(path);
-  const lines = ['# language: vi', `# Sinh tự động từ ${path.startsWith(SRC + '/') ? path : `${SRC}/${file}`}. Đừng sửa file này, sửa file Excel.`, `Tính năng: ${basename(file, '.xlsx')}`];
+  const lines = ['# language: vi', `# Sinh tự động từ ${isAbsolute(path) ? `testcases/${file}` : path}. Đừng sửa file này, sửa file Excel.`, `Tính năng: ${basename(file, '.xlsx')}`];
   wb.eachSheet((ws) => {
     if (ws.name.startsWith('_')) return;
     const tags = [];
@@ -47,10 +47,11 @@ if (check.length) {
   for (const f of check) process.stdout.write(await convert(f));
   process.exit(0);
 }
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
-for (const f of readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith('.xlsx') && !basename(f).startsWith('~$'))) {
-  const out = join(OUT, f.replace(/\.xlsx$/, '.feature'));
-  mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, await convert(join(SRC, f)));
+rmSync('features/_excel', { recursive: true, force: true });
+for (const [src, out] of SOURCES.filter(([d]) => existsSync(d))) {
+  for (const f of readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.xlsx') && !basename(f).startsWith('~$'))) {
+    const dest = join(out, f.replace(/\.xlsx$/, '.feature'));
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, await convert(join(src, f)));
+  }
 }

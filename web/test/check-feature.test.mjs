@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 
 test('kịch bản mẫu hợp lệ', () => {
-  assert.deepEqual(checkFeature(readFileSync('features/ban-hang/tao-don-ban-hang.feature', 'utf8')), []);
+  assert.deepEqual(checkFeature(readFileSync('examples/features/ban-hang/tao-don-ban-hang.feature', 'utf8')), []);
 });
 
 test('báo bước không có trong từ khóa, kèm số dòng', () => {

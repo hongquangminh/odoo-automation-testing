@@ -1,5 +1,5 @@
 // Tạo file Excel mẫu cho QC: cột Hành động có dropdown lấy từ src/bdd/keywords.json.
-// Chạy: npm run excel:template  →  testcases/BanHang.xlsx, MuaHang.xlsx, KhoHang.xlsx
+// Chạy: npm run excel:template  →  examples/testcases/BanHang.xlsx, MuaHang.xlsx, KhoHang.xlsx
 import ExcelJS from 'exceljs';
 import { readFileSync } from 'node:fs';
 
@@ -97,6 +97,6 @@ async function write(path, sheets) {
   await wb.xlsx.writeFile(path);
 }
 
-// Có đường dẫn: 1 file mẫu gồm mọi kịch bản (trang web tải về). Không có: ghi lại từng file trong testcases/
+// Có đường dẫn: 1 file mẫu gồm mọi kịch bản (trang web tải về). Không có: ghi lại từng file trong examples/testcases/
 if (process.argv[2]) await write(process.argv[2], Object.assign({}, ...Object.values(books)));
-else for (const [file, sheets] of Object.entries(books)) await write(`testcases/${file}.xlsx`, sheets);
+else for (const [file, sheets] of Object.entries(books)) await write(`examples/testcases/${file}.xlsx`, sheets);
