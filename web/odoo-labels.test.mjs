@@ -1,7 +1,7 @@
 // npm run test:web — Odoo giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { labelWarnings, suggest } from './odoo-labels.mjs';
+import { labelHint, labelWarnings, suggest } from './odoo-labels.mjs';
 
 const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
 <field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>
@@ -18,6 +18,7 @@ globalThis.fetch = async (url, opts = {}) => {
     '/web/session/authenticate': { uid: 2, user_context: { lang: 'en_US' } },
     '/web/action/load': { res_model: 'sale.order', views: [[false, 'list'], [false, 'form']] },
     '/web/dataset/call_kw/sale.order/get_views': { views: { form: { arch: ARCH } }, models: { 'sale.order': { fields: FIELDS } } },
+    '/web/dataset/call_kw/product.product/name_search': [[1, 'Máy in laser A4']].filter((r) => r[1].includes(params?.kwargs?.name ?? '')),
     '/web/dataset/call_kw/res.partner/name_search': [[7, 'Công ty An Phát'], [8, 'Công ty Bình Minh']].filter((r) => r[1].includes(params?.kwargs?.name ?? '')),
   }[path];
   const menus = { root: { children: [1] }, 1: { name: 'Sales', children: [2], actionID: 0 }, 2: { name: 'Orders', children: [3], actionID: 0 }, 3: { name: 'Quotations', children: [], actionID: 9 } };
@@ -45,6 +46,22 @@ test('cảnh báo nhãn không có trên Odoo', async () => {
   assert.match(w[0], /a\.feature \(3\).*nút "Hidden"/);
   assert.match(w[1], /chưa có "Không có"/);
   assert.match(w[2], /menu "Sales > Nope"/);
+});
+
+test('cảnh báo sản phẩm chưa có khi thêm dòng sản phẩm', async () => {
+  const step = (p) => `Biết mở menu "Sales > Orders > Quotations"\n    Và thêm dòng sản phẩm "${p}" số lượng "1"`;
+  assert.deepEqual(await labelWarnings(s, step('Máy in laser A4'), 'a.feature'), []);
+  const [w] = await labelWarnings(s, step('Bàn ủi'), 'a.feature');
+  assert.match(w, /a\.feature \(2\): Odoo chưa có sản phẩm "Bàn ủi"/);
+});
+
+test('menu mở bằng server action (không có form) vẫn được báo là có trên Odoo', async () => {
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => (new URL(url).pathname === '/web/action/load' ? { headers: prev.headers, json: async () => ({ result: { type: 'ir.actions.server' } }) } : prev(url, opts));
+  try {
+    assert.match(await labelHint({ ...s, odooUrl: 'srv.test' }, 'Biết mở menu "Sales > Orders > Quotations"'), /có trên Odoo \(máy không đọc được/);
+    assert.match(await labelHint(s, 'Biết mở menu "Sales > Nope"'), /không có trên Odoo/);
+  } finally { globalThis.fetch = prev; }
 });
 
 test('Odoo trả trang HTML (502) thì báo lỗi dễ hiểu, không lộ lỗi parse JSON', async () => {

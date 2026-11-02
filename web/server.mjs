@@ -454,7 +454,8 @@ const server = createServer(async (req, res) => {
       const file = basename(path || q('path') || 'kịch bản');
       return streamAi(res, 'kiểm tra', async () => {
         const text = body || asGherkin(path);
-        return { ...(await aiReview(text, file, ai, await labelHint(conn, text))), file };
+        const check = (t) => labelWarnings(conn, t, file);
+        return { ...(await aiReview(text, file, ai, { hint: await labelHint(conn, text), warnings: await check(text), verify: check })), file };
       });
     }
     if (req.method === 'POST' && p === '/api/generate') {
