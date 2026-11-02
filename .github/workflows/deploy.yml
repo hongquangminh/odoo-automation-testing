@@ -1,5 +1,5 @@
 # Merge vào main: kiểm tra → build image lên GHCR → SSH vào VPS kéo image mới và khởi động lại.
-# Cài đặt secrets: xem docs/CI-CD.md
+# Cài đặt secrets: xem docs/admin/CI-CD.md
 name: CI/CD
 
 on:
@@ -81,7 +81,7 @@ jobs:
             printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
             strict=yes
           else
-            echo "::warning::Chưa có secret VPS_KNOWN_HOSTS nên không xác minh được VPS (xem docs/CI-CD.md)"
+            echo "::warning::Chưa có secret VPS_KNOWN_HOSTS nên không xác minh được VPS (xem docs/admin/CI-CD.md)"
             strict=accept-new
           fi
           cat >> ~/.ssh/config <<CFG

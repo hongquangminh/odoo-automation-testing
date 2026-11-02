@@ -1,6 +1,6 @@
 name: PR-Agent benchmark
-# Chạy PR-Agent /review và /improve trên các case có đáp án trong benchmarks/pr-review/eval-cases.json.
-# Shadow: chế độ local của PR-Agent ghi ra file, không comment lên PR nào. Chấm điểm thủ công theo benchmarks/pr-review/rubric.md.
+# Chạy PR-Agent /review và /improve trên các case có đáp án trong tools/pr-review-bench/eval-cases.json.
+# Shadow: chế độ local của PR-Agent ghi ra file, không comment lên PR nào. Chấm điểm thủ công theo tools/pr-review-bench/rubric.md.
 # Cấu hình (quy tắc review, ngưỡng token, streaming...) đọc thẳng từ pr-agent.yml để đo đúng cấu hình đang dùng.
 on:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
           want = [c.strip() for c in os.environ['CASES'].split(',') if c.strip()]
-          cases = json.load(open('benchmarks/pr-review/eval-cases.json'))
+          cases = json.load(open('tools/pr-review-bench/eval-cases.json'))
           pick = [{'case_id': c['id'], 'base': c['base'], 'head': c['head']} for c in cases if want == ['all'] or c['id'] in want]
           if not pick: raise SystemExit('No matching case: ' + os.environ['CASES'])
           print('matrix=' + json.dumps({'include': pick}))
@@ -94,9 +94,9 @@ jobs:
         run: |
           mkdir -p "$OUT"
           mapfile -t SETTINGS < "$RUNNER_TEMP/settings.env"
-          # Đáp án nằm ở benchmarks/pr-review (nay) hoặc .github/review/fixtures (commit cũ): loại khỏi diff.
+          # Đáp án nằm ở tools/pr-review-bench (nay), benchmarks/pr-review (commit trước 2026-11-02) hoặc .github/review/fixtures (commit cũ): loại khỏi diff.
           common=("${SETTINGS[@]}" "config.model=openai/$MODEL" 'config.git_provider=local' \
-            "ignore.glob=['benchmarks/pr-review/**', '.github/review/fixtures/**']")
+            "ignore.glob=['benchmarks/pr-review/**', 'tools/pr-review-bench/**', '.github/review/fixtures/**']")
           for tool in review improve; do
             start=$(date +%s)
             # Mỗi lệnh ghi comment vào file riêng: ở chế độ local, lỗi của /improve sẽ đè lên review.md nếu dùng chung.

@@ -2,6 +2,14 @@
 
 Bộ test E2E tự động cho Odoo dùng **Playwright + TypeScript**. Hỗ trợ chính thức **Odoo 17, 18, 19** (20 khi phát hành: chưa kiểm chứng, đang giả định giống 18/19). Phiên bản được tự nhận qua `/web/webclient/version_info`, engine tự chọn kiểu URL phù hợp (`src/odoo-version.ts`). Kiểm tra lệch phiên bản: `npm run test:matrix` hoặc workflow **Odoo matrix** (cần Docker). Môi trường dùng thử: `https://o19e.m4x.id.vn` (Odoo 19 Enterprise).
 
+## Đọc gì, theo vai trò
+
+| Bạn là | Đọc |
+|---|---|
+| QC viết và chạy kịch bản | [docs/qc/](docs/qc/HUONG-DAN-QC.md): hướng dẫn trên web (`/huong-dan`) và viết kịch bản Excel/Gherkin |
+| Người vận hành (VPS, Docker, CI/CD) | [docs/admin/](docs/admin/TRIEN-KHAI-WEB.md): triển khai web, [CI/CD](docs/admin/CI-CD.md) |
+| Lập trình viên | Phần dưới của README này, [docs/dev/](docs/dev/PR-AGENT.md) (PR-Agent, thiết kế) |
+
 ## 1. Cài đặt (1 lần)
 
 Yêu cầu: **Node.js 20+** (khuyến nghị 22).
@@ -27,15 +35,15 @@ Mở `.env` và điền thông tin:
 
 Viết kịch bản bằng **Excel** (`testcases/*.xlsx`, mỗi dòng 1 bước, chọn hành động từ dropdown) hoặc **Gherkin tiếng Việt** (`features/**/*.feature`). Cả 2 dùng chung bộ từ khóa tìm theo chữ trên màn hình. Chạy: `npm run test:qc`.
 
-👉 Xem **[docs/HUONG-DAN-QC.md](docs/HUONG-DAN-QC.md)**.
+👉 Xem **[docs/qc/HUONG-DAN-QC.md](docs/qc/HUONG-DAN-QC.md)**.
 
 ## Trang web cho QC (không cần git/npm)
 
 QC mở trình duyệt để chọn bộ test mẫu theo phân hệ (`templates/`), tải mẫu Excel, upload hoặc soạn Gherkin, bấm Chạy, xem báo cáo; admin cấu hình kết nối Odoo và AI kiểm tra kịch bản trên web. Chạy bằng `docker compose up -d --build`.
 
-👉 Triển khai: **[docs/TRIEN-KHAI-WEB.md](docs/TRIEN-KHAI-WEB.md)**.
+👉 Triển khai: **[docs/admin/TRIEN-KHAI-WEB.md](docs/admin/TRIEN-KHAI-WEB.md)**.
 
-👉 Hướng dẫn sử dụng có ảnh (đăng nhập, bộ mẫu, viết kịch bản, chạy, đọc kết quả, cấu hình cho admin): mục **Hướng dẫn** trên chính trang web, nguồn ở [docs/huong-dan/index.html](docs/huong-dan/index.html).
+👉 Hướng dẫn sử dụng có ảnh (đăng nhập, bộ mẫu, viết kịch bản, chạy, đọc kết quả, cấu hình cho admin): mục **Hướng dẫn** trên chính trang web, nguồn ở [docs/qc/huong-dan/index.html](docs/qc/huong-dan/index.html).
 
 ## 2. Chạy test
 
@@ -63,6 +71,12 @@ Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụ
 ├── scripts/              # Chuyển Excel → .feature, kiểm tra Gherkin, tạo file Excel mẫu
 ├── web/                  # Trang web cho QC (server.mjs, giao diện, AI kiểm tra)
 ├── Dockerfile, docker-compose.yml  # Đóng gói trang web
+├── docs/
+│   ├── qc/               # Cho QC: hướng dẫn có ảnh (hiện ở /huong-dan trên web), viết kịch bản Excel/Gherkin
+│   ├── admin/            # Cho người vận hành: triển khai VPS, CI/CD
+│   └── dev/              # Cho lập trình viên: PR-Agent, tài liệu bàn giao thiết kế
+├── tools/pr-review-bench/  # Bộ case đo chất lượng PR-Agent (không vào Docker image)
+├── .github/workflows/    # CI/CD (deploy.yml), Odoo matrix, PR-Agent
 ├── src/
 │   ├── bdd/              # Bộ từ khóa dùng chung cho Excel và Gherkin
 │   ├── config.ts         # Đọc biến môi trường từ .env

@@ -2,7 +2,7 @@ name: PR-Agent commands
 # PR-Agent (https://github.com/The-PR-Agent/pr-agent) chạy theo lệnh comment trên PR, không tự chạy.
 # Lệnh: /review, /describe, /improve, /ask "câu hỏi". Chỉ nhận từ owner/member/collaborator.
 # Gateway chuẩn OpenAI: secret REVIEW_API_KEY, REVIEW_BASE_URL. Model: variable PR_AGENT_MODEL.
-# Hướng dẫn: docs/PR-AGENT.md. Đo chất lượng: workflow pr-agent-benchmark.yml.
+# Hướng dẫn: docs/dev/PR-AGENT.md. Đo chất lượng: workflow pr-agent-benchmark.yml.
 on:
   issue_comment:
     types: [created]
@@ -65,7 +65,7 @@ jobs:
           # Gateway nội bộ, chuẩn OpenAI Chat Completions, gọi qua LiteLLM với tiền tố openai/.
           OPENAI_KEY: ${{ secrets.REVIEW_API_KEY }}
           OPENAI.API_BASE: ${{ vars.REVIEW_BASE_URL || secrets.REVIEW_BASE_URL || 'https://9r.m4x.id.vn/v1' }}
-          # Chọn model theo benchmark trong docs/PR-AGENT.md.
+          # Chọn model theo benchmark trong docs/dev/PR-AGENT.md.
           config.model: openai/${{ vars.PR_AGENT_MODEL || 'cmc/deepseek/deepseek-v4-pro' }}
           # Model chính (deepseek) có lần treo 9 phút rồi trả rỗng, thử lại 6 phút nữa rồi mất kết nối (run 41401853712).
           # Lỗi/hết giờ thì chuyển sang model dự phòng thay vì thử lại cùng model. Giới hạn: lệnh nào cứ stream chậm

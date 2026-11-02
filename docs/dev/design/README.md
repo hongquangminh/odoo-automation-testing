@@ -43,7 +43,7 @@ Kiểm tra bổ sung ngày 28/10: Chromium desktop 1440px/mobile 390px; lịch t
 
 Dashboard có Cần xử lý và mở đúng lỗi; nhãn dự án chung/riêng; lịch hiển thị lần tiếp theo và tóm tắt trước lưu; AI có nguồn, xác nhận duyệt và trạng thái; menu Thêm kịch bản và menu mobile. Mở “Thử tình huống UX” ở cuối trang để trải nghiệm loading/mất kết nối/lưu lỗi/hết phiên/chưa được giao dự án, hoặc trạng thái chờ/thất bại của lịch đã tạo.
 
-Giữ thêm `experience.js` cạnh HTML. File xem nhanh độc lập: `prototype-preview.html`. Tạo lại bằng `python3 docs/design/build-preview.py`.
+Giữ thêm `experience.js` cạnh HTML. File xem nhanh độc lập: `prototype-preview.html`. Tạo lại bằng `python3 docs/dev/design/build-preview.py`.
 
 ## Xử lý lỗi và bộ lọc
 

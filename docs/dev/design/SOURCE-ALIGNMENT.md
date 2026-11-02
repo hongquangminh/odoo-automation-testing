@@ -1,6 +1,6 @@
 # Đối chiếu thiết kế với source
 
-Ngày 28/10/2026. GitHub main: `1825b97c1161a3c0aade75516c925912c9f122ed` (PR #40). Đã kiểm tra lại đầu nhánh từ GitHub, không dùng bản checkout cũ làm chuẩn. Thay đổi chỉ ở `docs/design/`.
+Ngày 28/10/2026. GitHub main: `1825b97c1161a3c0aade75516c925912c9f122ed` (PR #40). Đã kiểm tra lại đầu nhánh từ GitHub, không dùng bản checkout cũ làm chuẩn. Thay đổi chỉ ở `docs/dev/design/`.
 
 | Source hiện tại | Bổ sung trong thiết kế | Giới hạn / yêu cầu tích hợp |
 | --- | --- | --- |

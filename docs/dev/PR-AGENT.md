@@ -33,7 +33,7 @@ PR-Agent gọi gateway theo chuẩn OpenAI Chat Completions qua LiteLLM (model `
 
 ## Chọn model (benchmark 2026-11-01)
 
-Chạy PR-Agent 0.49.0 (`/review` + `/improve`, ngưỡng 100k token) trên 6 case calibration trong `benchmarks/pr-review/eval-cases.json` (9 lỗi chuẩn, 2 case đối chứng). Mỗi model chạy 1 lần, phát hiện được chấm bằng cách đối chiếu code lịch sử.
+Chạy PR-Agent 0.49.0 (`/review` + `/improve`, ngưỡng 100k token) trên 6 case calibration trong `tools/pr-review-bench/eval-cases.json` (9 lỗi chuẩn, 2 case đối chứng). Mỗi model chạy 1 lần, phát hiện được chấm bằng cách đối chiếu code lịch sử.
 
 | Model | Lỗi chuẩn tìm ra (/9) | Cảnh báo `/review` sai | Trả sai định dạng | `/review` mỗi case |
 |---|---|---|---|---|
@@ -103,7 +103,7 @@ Gộp với 6 case cũ (deepseek-v4-pro, cấu hình hiện tại, 2 lần): l�
 
 ## Chạy lại benchmark
 
-Workflow `.github/workflows/pr-agent-benchmark.yml` (chạy thủ công) dùng đúng cấu hình của `pr-agent.yml`, chỉ thay model. Cách chạy và chấm điểm xem `benchmarks/pr-review/README.md` và `benchmarks/pr-review/rubric.md`. Nên chạy lại sau khi đổi model, sửa quy tắc review hoặc nâng PR-Agent.
+Workflow `.github/workflows/pr-agent-benchmark.yml` (chạy thủ công) dùng đúng cấu hình của `pr-agent.yml`, chỉ thay model. Cách chạy và chấm điểm xem `tools/pr-review-bench/README.md` và `tools/pr-review-bench/rubric.md`. Nên chạy lại sau khi đổi model, sửa quy tắc review hoặc nâng PR-Agent.
 
 ## Nâng cấp PR-Agent
 
