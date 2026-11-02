@@ -100,7 +100,7 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
   *Quy tắc đối chiếu:*
   - `time`: chuỗi `HH:mm` (kiểm tra bằng regex `/^([01]\d|2[0-3]):[0-5]\d$/`), `days`: mảng số nguyên `[0..6]`. **Không lưu biểu thức cron**.
   - Hàm `dueSlot()` và `nextRun()` (`web/schedule.mjs`) tính toán theo giờ Việt Nam với offset `VN_MS = 7 * 3600_000` (UTC+7).
-  - Lịch chạy lúc `08:00 ICT` (tương ứng `01:00 UTC`), do đó trường `last.at` ghi nhận `...T01:00:15.000Z` và run ID sinh ra có tiền tố UTC là `YYYYMMDD-010015`.
+  - Lịch chạy lúc `08:00 ICT` (tương ứng `01:00 UTC`): `last.runId` sinh ra có tiền tố UTC theo thời điểm bắt đầu (`startedAt`), ví dụ `YYYYMMDD-010015`. Khi lần chạy hoàn tất, trường `last.at` được cập nhật bằng thời điểm kết thúc `finishedAt` (`web/server.mjs:299`), do đó hai giá trị thời gian này chênh nhau khoảng thời gian chạy test và không yêu cầu phải bằng nhau.
 
 - **Cấu hình Webhook & Payload (`web/projects.mjs:226`, `web/schedule.mjs:81`):**
   - **Bắt buộc HTTPS:** Validation server kiểm tra `need(!v || !f.https || /^https:\/\//.test(v), 'Webhook khác: Địa chỉ webhook phải bắt đầu bằng https://')`. Nhập địa chỉ HTTP thường sẽ bị từ chối với lỗi 400.
@@ -135,7 +135,7 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
   ```
   Dự án riêng bị xóa trường `owner` để biến thành dự án dùng chung, đồng thời được thêm vào danh sách `rec.projects` của chính user đó. Không có thao tác xóa dữ liệu đĩa nào diễn ra.
 - **Bảo vệ bí mật:**
-  Mật khẩu Odoo và API key AI được mã hóa AES-256-GCM qua `seal()` (`web/projects.mjs:42`); API chỉ trả masked `••••••••` hoặc `hasKey: true`; log server che token bằng `***`.
+  Mật khẩu Odoo và API key AI được mã hóa AES-256-GCM qua `seal()` (`web/projects.mjs:42`) lưu tại `runs/projects.json` (mang tiền tố `enc:`); API `GET /api/admin/project` chỉ trả cờ `hasKey: true`, `hasPassword: true`; API `GET /api/state` cho người dùng không chứa credentials; log server che token bằng `***`.
 
 ---
 
@@ -162,7 +162,7 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
 ### 3.3. Luồng Lịch chạy & Thông báo
 | # | Bằng chứng cần thu thập | Định dạng / Vị trí trích xuất | Yêu cầu kiểm chứng |
 | --- | --- | --- | --- |
-| 9 | **Đối tượng lịch trong storage** | Đoạn JSON lịch trong `runs/projects.json` | Cấu hình lưu `time` (`HH:mm`), `days` (`[0..6]`); `last.at` và `last.runId` mang giờ UTC khớp giờ hẹn ICT (+7h). |
+| 9 | **Đối tượng lịch trong storage** | Đoạn JSON lịch trong `runs/projects.json` | Cấu hình lưu `time` (`HH:mm`), `days` (`[0..6]`); `last.runId` đối chiếu với `startedAt` (UTC) của lần chạy; khi run hoàn tất, `last.at` được gán bằng `finishedAt` (`web/server.mjs:299`) nên không yêu cầu hai thời điểm bằng nhau. |
 | 10 | **Thông báo Telegram** | Tin nhắn thực tế trong nhóm QC hoặc log container | Tin nhắn tóm tắt kết quả sau run (Pass/Fail count, link báo cáo) gửi về đúng chat ID nhóm QC. |
 | 11 | **Webhook receiver log** | Payload log tại receiver HTTPS (`https://...`) | Nhận đúng cấu trúc JSON `{ text, content: text }` do `runMessage()` biên soạn. |
 | 12 | **Phản ánh lỗi per-channel** | Log server hoặc UI khi gửi webhook lỗi (HTTP 404) | Ghi nhận lỗi riêng của kênh webhook, không gián đoạn kênh khác; token bí mật được che tự động bằng `***`. |
@@ -172,8 +172,8 @@ Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, L
 | --- | --- | --- | --- |
 | 13 | **Chuyển đổi dữ liệu khi hạ Admin** | Đoạn JSON `runs/projects.json` trước và sau khi hạ quyền | `p.owner` của dự án riêng bị xóa biến thành dự án chung; `rec.projects` của user được bổ sung ID dự án đó; không mất file trên đĩa. |
 | 14 | **Kiểm tra quyền truy cập evidence** | Response HTTP khi dùng token QC xem run của dự án khác | Server trả HTTP `404 Không có file` (dòng 524 `web/server.mjs`). |
-| 15 | **Kiểm tra chặn Path Traversal** | Response HTTP khi chèn `../../` vào URL `/runs/...` | Server trả HTTP `403 Không được phép` (dòng 525 `web/server.mjs`). |
-| 16 | **Bảo vệ thông tin bí mật** | Response API `GET /api/projects` và container logs | Mật khẩu Odoo và AI API key được che/mã hóa (`hasKey: true` hoặc `••••••••`), không lộ plaintext trong logs. |
+| 15 | **Kiểm tra chặn Path Traversal** | Ghi nguyên request/payload traversal (dùng curl/HTTP raw tool) | Tiêu chí chính: **tuyệt đối không đọc được file ngoài phạm vi cho phép**. Server/proxy chặn (400/403/404); với payload lọt vào nhánh kiểm tra đường dẫn, server trả `403 Không được phép` (dòng 525 `web/server.mjs`). |
+| 16 | **Bảo vệ thông tin bí mật** | Response API `GET /api/admin/project`, `GET /api/state`, container logs và file `runs/projects.json` | API/log chứng minh không lộ plaintext (chỉ có cờ `hasKey`, `hasPassword` hoặc masked, log che `***`); mã hóa AES-256-GCM trên đĩa đối chiếu riêng qua file `runs/projects.json` (các trường nhạy cảm có tiền tố `enc:`). |
 
 ---
 
