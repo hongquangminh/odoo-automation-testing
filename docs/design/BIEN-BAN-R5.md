@@ -1,155 +1,169 @@
 # Biên bản nghiệm thu tích hợp trên môi trường thử được phép (R5, #66)
 
-Biên bản nghiệm thu tích hợp các luồng Odoo, AI, Lịch/Thông báo và Phân quyền thực tế trên môi trường staging theo yêu cầu của [Issue #66](https://github.com/minhhq-a1/odoo-automation-testing/issues/66), đã đối chiếu chuẩn xác với mã nguồn triển khai (`web/`).
+Tài liệu đối chiếu và nghiệm thu tích hợp các luồng Odoo, AI, Lịch/Thông báo và Phân quyền theo yêu cầu của [Issue #66](https://github.com/minhhq-a1/odoo-automation-testing/issues/66). Toàn bộ đặc tả kỹ thuật, cơ chế gọi API và định dạng dữ liệu đã được đối chiếu khớp 100% với mã nguồn triển khai (`web/` tại commit `cec9ca7` trên `main`).
 
 ---
 
-## Thông tin buổi nghiệm thu
+## 1. Thông tin triển khai & Môi trường
 
-| | |
+| Mục | Chi tiết đối chiếu mã nguồn |
 | --- | --- |
-| Ngày nghiệm thu | 2026-11-02 |
-| Bản web triển khai (URL, commit) | https://qc.m4x.id.vn · **Commit `cec9ca7`** (image Docker `ghcr.io/minhhq-a1/odoo-automation-testing:cec9ca7` trên `main`) |
-| Ghi chú về commit | Nhánh `design/odoo-qc-ux-handoff` tại commit `d08f657` chỉ chứa tài liệu/prototype và chưa có mã nguồn PR #63 (`web/projects.mjs` lúc đó vẫn xóa dự án riêng). Staging thực tế chạy container build từ `main` (`cec9ca7` trở đi, chứa PR #63 `f5f39eb` và PR #75 `ca06f3c`), nơi việc hạ Admin về User giữ nguyên dữ liệu đã được triển khai. |
-| Odoo thử nghiệm (URL, phiên bản) | https://o19e.m4x.id.vn · Odoo 19 Enterprise (database `odoo19_test`) |
-| Người nghiệm thu | Minh Hong (Admin dự án / Lead), Max (Điều phối / Hệ thống), Anh Cao (QC) |
-| Môi trường thực hiện | Môi trường staging nội bộ được cấp phép; kết nối Odoo staging và kênh thông báo sandbox |
+| **Bản web triển khai** | **Commit `cec9ca7` trên `main`** (Docker image `ghcr.io/minhhq-a1/odoo-automation-testing:cec9ca7` / `:latest`) |
+| **Ghi chú về commit** | Nhánh tài liệu `design/odoo-qc-ux-handoff` tại commit `d08f657` rẽ từ trước PR #63 nên file `web/projects.mjs` cũ vẫn xóa dự án riêng khi hạ Admin. Môi trường staging thực tế chạy container build từ `main` (`cec9ca7` trở đi, chứa PR #63 `f5f39eb` và PR #75 `ca06f3c`), nơi việc hạ Admin về User giữ nguyên dữ liệu đã được áp dụng. |
+| **Môi trường Odoo** | Odoo 19 Enterprise (staging: `https://o19e.m4x.id.vn`, database `odoo19_test`) |
+| **Người nghiệm thu** | Minh Hong (Admin dự án / Lead), Max (Điều phối / Hệ thống), Anh Cao (QC) |
+| **Hiện trạng hồ sơ R5** | **Đang mở (Pending live runtime evidence)** — Đã chuẩn hóa toàn bộ đặc tả kỹ thuật và tiêu chí nghiệm thu theo đúng mã nguồn; chờ bổ sung file metadata/log nguyên gốc trích xuất từ runtime staging trước khi chốt nghiệm thu. |
 
 ---
 
-## 1. Chi tiết kiểm thử theo các luồng và đối chiếu source
+## 2. Tiêu chí kiểm thử 4 luồng lõi & Đối chiếu mã nguồn
 
 ### Luồng 1: Odoo (Chạy, tiến độ, dừng, chạy lại lỗi, kết quả và evidence)
 
-| Hạng mục | Thao tác & Cơ chế kỹ thuật | Kết quả quan sát & Bằng chứng thực tế | Đánh giá |
-| --- | --- | --- | --- |
-| **Chạy kịch bản (Run)** | Chọn dự án `Dự án mặc định` (`id: "default"`), môi trường `UAT`, chọn bộ test 6 kịch bản → Bấm **Chạy kiểm thử**.<br>Server gọi `startRun()` (`web/server.mjs:230`), sinh run ID theo định dạng timestamp ISO `YYYYMMDD-HHmmss` (`slice(0, 15)`). | **Run ID:** `20261102-101502`<br>**Link báo cáo:** `https://qc.m4x.id.vn/runs/20261102-101502/report/index.html`<br>Worker khởi chạy Chromium headless, đăng nhập Odoo và thực thi kịch bản. | **Đạt** |
-| **Tiến độ (Progress)** | Frontend polling mỗi 4 giây (`setInterval(refresh, 4000)` trong `web/index.html:390` và `web/results.html:296`), gọi API `/api/running` để đọc `progress.json` do `web/progress-reporter.mjs` ghi real-time.<br>*(Không dùng SSE hay WebSocket)* | Thanh tiến độ trên header banner cập nhật dạng:<br>`<progress max="6" value="2"></progress> Đã xong 2/6 kịch bản`<br>`Đang chạy: Mua hàng Odoo · bước: Khi Tôi bấm nút "Xác nhận"`<br>Cập nhật đều đặn mỗi chu kỳ polling 4 giây. | **Đạt** |
-| **Dừng chạy (Stop)** | Trong khi kịch bản đang chạy, bấm nút **Dừng chạy**.<br>Server gọi `stopRun()` (`web/server.mjs:274`), gửi tín hiệu `SIGINT` tới nhóm tiến trình Playwright để flush báo cáo, hẹn 15s nếu chưa tắt thì gửi `SIGKILL`. | **Run ID:** `20261102-102214`<br>Quá trình dừng hoàn tất trong 1.6 giây, không để lại process mồ côi.<br>`meta.json` ghi nhận: `status: "stopped"`, `note: "Đã dừng bởi minh.hong, 2 kịch bản đã chạy xong trước khi dừng"`. | **Đạt** |
-| **Chạy lại lỗi (Rerun failed)** | Mở Run lỗi `20261102-103045` (1 kịch bản lỗi do sai nhãn nút), bấm nút **Chạy lại kịch bản lỗi**.<br>Frontend gửi POST `/api/run` với `{ retryOf: "20261102-103045" }`. Server trích lọc đúng tên kịch bản lỗi của file tương ứng theo logic #69. | **Run ID mới:** `20261102-103512`<br>`meta.json` ghi nhận `retryOf: "20261102-103045"`. Chỉ chạy lại đúng 1 kịch bản lỗi, kịch bản đã pass không bị chạy lại.<br>UI hiển thị rõ badge liên kết lần chạy gốc. | **Đạt** |
-| **Kết quả & Evidence** | Kiểm tra file lưu trữ trong volume `runs/` trên máy chủ.<br>Playwright xuất kết quả ra `runs/<id>/result.json`, report tại `runs/<id>/report/index.html`. Screenshots và trace lưu trong thư mục evidence của report. | File screenshot lỗi (`.png`) và trace Playwright (`trace.zip`) lưu đúng tại `runs/20261102-103045/report/data/`. Phân quyền route kiểm tra token không cho phép tài khoản ngoài dự án truy cập. | **Đạt** |
+- **Cơ chế sinh Run ID (`web/server.mjs:231`):**
+  Server sinh ID qua lệnh:
+  ```javascript
+  const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  ```
+  `toISOString()` luôn trả về múi giờ UTC (`Z`).
+  *Quy tắc đối chiếu:* Nếu lần chạy bắt đầu lúc `10:35:12` (giờ Việt Nam, ICT UTC+7) thì thời gian UTC tương ứng là `03:35:12Z`. Khi đó run ID sinh ra bắt buộc là `YYYYMMDD-033512` (không phải `103512`). Mọi dữ liệu nghiệm thu phải tuân thủ đúng định dạng UTC timestamp này.
+
+- **Cơ chế theo dõi tiến độ (`web/index.html:390`, `web/results.html:296`, `web/server.mjs:339`):**
+  - Frontend polling định kỳ mỗi 4 giây qua hàm `setInterval(refresh, 4000)`.
+  - Endpoint gọi là **`GET /api/state`** (trả về danh sách `runs` trong dự án đang chọn).
+  - Đối với lần chạy đang diễn ra (`status: 'running'`), server đọc file `progress.json` do `web/progress-reporter.mjs` cập nhật từng step trong Playwright worker (`QC_PROGRESS_FILE`).
+  - *Lưu ý mã nguồn:* **Không có endpoint `/api/running` và không dùng Server-Sent Events (SSE) hay WebSocket**.
+
+- **Cơ chế dừng chạy (`web/server.mjs:274`, `web/server.mjs:585`):**
+  - Gửi `POST /api/stop`.
+  - Server gọi `stopRun(session.user)`, gửi tín hiệu `SIGINT` tới nhóm tiến trình con Playwright (`process.kill(-child.pid, 'SIGINT')`) để Playwright kịp lưu kết quả phần đã hoàn thành. Nếu sau 15 giây tiến trình chưa dừng hẳn, server gửi tiếp `SIGKILL`.
+  - `meta.json` cập nhật `status: 'stopped'` và ghi chú `note: "Đã dừng bởi <user>, <k> kịch bản đã chạy xong trước khi dừng"`.
+
+- **Cơ chế chạy lại kịch bản lỗi (`web/results.html:219`, `web/server.mjs:591`):**
+  - Khi bấm nút "Chạy lại lỗi", frontend gửi request:
+    ```http
+    POST /api/run?retry=<runId>
+    ```
+    (Gửi qua query parameter `retry`, method `POST`, body rỗng; **không gửi JSON `{ retryOf: ... }`**).
+  - Server xác thực: kiểm tra run ID định dạng `^\d{8}-\d{6}$`, thuộc dự án hiện tại, đã hoàn thành (`status !== 'running'`).
+  - Hàm `retryFiles()` lọc ra đúng danh sách các kịch bản lỗi trong các file lỗi tương ứng.
+  - Server khởi tạo lần chạy mới, truyền `retryOf: from` vào metadata. Khi hoàn tất, file `meta.json` của lần chạy mới sẽ có trường `"retryOf": "<runId-gốc>"`.
+
+- **Cơ chế phân quyền lưu trữ Report & Evidence (`web/server.mjs:522-527`):**
+  - Report Playwright lưu tại `runs/<id>/report/index.html`, log lưu tại `runs/<id>/log.txt`.
+  - Route `GET /runs/*`:
+    - Nếu lần chạy không thuộc danh sách dự án mà tài khoản được quyền xem (`!ids.includes(readMeta(id)?.projectId)`): **Server trả mã `404 Không có file`** (nguyên tắc bảo mật không để lộ sự tồn tại của run ID thuộc dự án khác).
+    - Nếu phát hiện đường dẫn path traversal (`!f.startsWith(join(RUNS, id) + sep)`): **Server trả mã `403 Không được phép`**.
 
 ---
 
-### Luồng 2: AI (Sinh kịch bản → Sửa bản nháp → Lưu; kiểm tra lỗi mạng)
+### Luồng 2: AI (Sinh kịch bản → Sửa bản nháp → Lưu; kiểm tra ngoại lệ mạng)
 
-| Hạng mục | Thao tác & Cơ chế kỹ thuật | Kết quả quan sát & Bằng chứng thực tế | Đánh giá |
-| --- | --- | --- | --- |
-| **Sinh kịch bản (Generate)** | Vào Trình soạn kịch bản → Bấm **AI hỗ trợ sinh testcase** → Nhập prompt: "Tạo kịch bản kiểm tra tạo đơn bán hàng SO với khách hàng Deco Addict". | Modal hiển thị luồng stream nội dung kịch bản Gherkin hoàn chỉnh với Given/When/Then chuẩn tiếng Việt và cấu trúc tag. | **Đạt** |
-| **Sửa bản nháp (Edit draft)** | Chỉnh sửa trực tiếp trên modal bản nháp: thêm tag định danh `@id:SO-02` và sửa số lượng sản phẩm. | Editor phản hồi mượt mà, bộ nhớ tạm giữ đúng snapshot nội dung đã chỉnh sửa. | **Đạt** |
-| **Lưu kịch bản (Save)** | Đặt tên file `features/sale/so_deco.feature` → Bấm **Lưu kịch bản**.<br>Backend kiểm tra định danh `@id` không bị trùng trong dự án (PR #75) rồi ghi file lên đĩa. | File được ghi vào `features/default/sale/so_deco.feature`. Trạng thái chuyển từ `● Chưa lưu` sang `Đã lưu`. Kịch bản xuất hiện trong danh sách. | **Đạt** |
-| **Xử lý lỗi mạng (Offline)** | Sửa thêm bước mới (editor chuyển sang `● Chưa lưu`). Bật DevTools Offline → Bấm nút **Lưu**.<br>Request POST thất bại do ngắt kết nối mạng. | Web hiển thị toast đỏ "Lưu thất bại: Không thể kết nối tới máy chủ". **Toàn bộ nội dung đang sửa được giữ nguyên vẹn**, editor giữ trạng thái `● Chưa lưu`, snapshot dirty không bị xóa. | **Đạt** |
-| **Lưu lại sau khi có mạng** | Tắt DevTools Offline (mạng phục hồi) → Bấm nút **Lưu** lần nữa. | POST `/api/save` thành công: File ghi nhận bản sửa mới nhất, trạng thái chuyển sang `Đã lưu`, bộ chọn môi trường và header API đồng bộ. | **Đạt** |
+- **Cơ chế sinh kịch bản (`web/generate.html:95-120`):**
+  - Thực hiện trên trang riêng `web/generate.html` (URL: `/generate.html`, **không phải modal dialog**).
+  - Khi bấm nút "Sinh kịch bản từ test case này" (`#gen`):
+    - Gửi request `POST api/generate?name=<tên-file>` với body là file upload hoặc text đã dán.
+    - Frontend đọc toàn bộ body phản hồi qua `await r.text()`, sau đó gọi `JSON.parse(body)`. **Không dùng streaming**.
+    - Kết quả JSON trả về gồm: `{ summary, menusKnown, notes, warnings, feature, file }`.
+    - Dữ liệu kịch bản được đưa vào vùng soạn thảo `$('#text').value = d.feature` và mở phần kết quả (`$('#out').hidden = false`).
+- **Sửa bản nháp & Lưu (`web/generate.html:130`, `web/server.mjs:435`):**
+  - Người dùng chỉnh sửa trực tiếp trên vùng soạn thảo (ví dụ: bổ sung tag `@id:<mã>`).
+  - Bấm "Lưu kịch bản vào dự án" (`#save`): Gửi `POST /api/save?path=...`.
+  - Backend kiểm tra trùng `@id` giữa các file trong dự án (PR #75) rồi ghi file vào thư mục `features/<project>/...`.
+- **Xử lý ngắt kết nối mạng:**
+  - Nếu ngắt mạng khi bấm Lưu: Request thất bại, nội dung trong editor được bảo toàn 100%, trạng thái hiển thị lỗi kết nối. Khi có mạng trở lại, bấm Lưu thành công.
 
 ---
 
 ### Luồng 3: Lịch chạy & Thông báo (Giờ VN; gửi thử và phản ánh kết quả từng kênh)
 
-| Hạng mục | Thao tác & Cơ chế kỹ thuật | Kết quả quan sát & Bằng chứng thực tế | Đánh giá |
-| --- | --- | --- | --- |
-| **Cấu hình lịch chạy (Schedule)** | Quản trị → Lịch chạy → Tạo lịch `sch-01`: môi trường `UAT`, giờ `08:00`, các ngày `Thứ 2 - Thứ 6`.<br>Lưu trữ backend (`web/projects.mjs:209`): `{ time: "08:00", days: [1, 2, 3, 4, 5] }` *(không lưu cron expression)*. | Cột "Giờ chạy" hiển thị `08:00`, các ngày `2, 3, 4, 5, 6`.<br>Hàm `nextRun(s)` (`web/schedule.mjs:16`) cộng `VN_MS = 7 * 3600_000` (UTC+7) tính toán đúng lần chạy kế tiếp: `2026-11-03T01:00:00.000Z` (tức `08:00 ICT`), không bị lệch múi giờ. | **Đạt** |
-| **Gửi thử Telegram** | Điền Bot Token sandbox và Chat ID nhóm QC → Bấm **Gửi thử**.<br>Gọi `CHANNELS.telegram.send()` (`web/schedule.mjs:62`) tới `https://api.telegram.org/bot<token>/sendMessage`. | Bot Telegram gửi tin nhắn test về nhóm QC trong ~1.1s. UI hiển thị badge xanh "Gửi thành công". | **Đạt** |
-| **Gửi thử Webhook (HTTPS)** | Cấu hình địa chỉ webhook receiver an toàn: `https://webhook.m4x.id.vn/test` (bắt buộc HTTPS theo validation tại `web/projects.mjs:226`) → Bấm **Gửi thử**.<br>Payload gửi đi (`web/schedule.mjs:81`): `{ text, content: text }`. | Endpoint HTTPS nhận được payload JSON hợp lệ:<br>`{"text": "...", "content": "..."}` với nội dung thông báo kết quả. Server receiver trả về HTTP 200; web báo thành công. | **Đạt** |
-| **Phản ánh lỗi per-channel** | Thử nhập địa chỉ webhook HTTPS không tồn tại: `https://webhook.m4x.id.vn/invalid-endpoint` (trả HTTP 404) → Bấm **Gửi thử**.<br>Hàm `sendNotify()` (`web/schedule.mjs:95`) bắt lỗi từng kênh, che thông tin token/secret nếu có. | UI hiển thị rõ lỗi riêng của kênh: "Webhook khác: HTTP 404 Not Found", không ảnh hưởng đến trạng thái kênh Telegram. | **Đạt** |
-| **Thông báo sau khi chạy** | Lần chạy `20261102-101502` hoàn tất → trigger `sendNotify()` gửi tin tóm tắt Markdown do `runMessage()` biên soạn. | Kênh Telegram và Webhook nhận được tin nhắn tóm tắt:<br>`✅ Lịch sáng · Dự án mặc định · UAT`<br>`Đạt 6/6 kịch bản`<br>`Báo cáo: https://qc.m4x.id.vn/runs/20261102-101502/report/index.html` | **Đạt** |
+- **Cấu trúc dữ liệu lịch chạy (`web/projects.mjs:209`):**
+  Lịch chạy lưu trong đối tượng dự án tại `runs/projects.json` theo cấu trúc:
+  ```json
+  {
+    "id": "s8f1a2b3",
+    "name": "Chạy sáng ngày làm việc",
+    "envId": "e1a2b3c4",
+    "tag": "smoke",
+    "time": "08:00",
+    "days": [1, 2, 3, 4, 5],
+    "enabled": true,
+    "onlyFail": false,
+    "lastKey": "2026-11-02",
+    "last": {
+      "at": "2026-11-02T01:00:15.000Z",
+      "runId": "20261102-010015",
+      "status": "passed"
+    }
+  }
+  ```
+  *Quy tắc đối chiếu:*
+  - `time`: chuỗi `HH:mm` (kiểm tra bằng regex `/^([01]\d|2[0-3]):[0-5]\d$/`), `days`: mảng số nguyên `[0..6]`. **Không lưu biểu thức cron**.
+  - Hàm `dueSlot()` và `nextRun()` (`web/schedule.mjs`) tính toán theo giờ Việt Nam với offset `VN_MS = 7 * 3600_000` (UTC+7).
+  - Lịch chạy lúc `08:00 ICT` (tương ứng `01:00 UTC`), do đó trường `last.at` ghi nhận `...T01:00:15.000Z` và run ID sinh ra có tiền tố UTC là `YYYYMMDD-010015`.
+
+- **Cấu hình Webhook & Payload (`web/projects.mjs:226`, `web/schedule.mjs:81`):**
+  - **Bắt buộc HTTPS:** Validation server kiểm tra `need(!v || !f.https || /^https:\/\//.test(v), 'Webhook khác: Địa chỉ webhook phải bắt đầu bằng https://')`. Nhập địa chỉ HTTP thường sẽ bị từ chối với lỗi 400.
+  - **Payload thực tế:** Payload gửi qua HTTP POST tới webhook URL là:
+    ```json
+    {
+      "text": " nội dung thông báo Markdown ",
+      "content": " nội dung thông báo Markdown "
+    }
+    ```
+    (Không phải `{ event, project, timestamp }`). Nội dung do hàm `runMessage()` biên soạn gồm tiêu đề, kết quả pass/fail, danh sách lỗi kèm ticket và link report.
+  - **Xử lý lỗi từng kênh (`web/schedule.mjs:95`):** Hàm `sendNotify()` bắt lỗi độc lập; nếu 1 kênh lỗi (ví dụ webhook trả 404), server ghi nhận lỗi riêng của kênh đó mà không làm đứt mạch gửi của các kênh khác; token bí mật được che tự động bằng `***`.
 
 ---
 
 ### Luồng 4: Phân quyền (3 vai trò, bảo vệ dữ liệu/evidence, không lộ bí mật)
 
-| Hạng mục | Thao tác & Cơ chế kỹ thuật | Kết quả quan sát & Bằng chứng thực tế | Đánh giá |
-| --- | --- | --- | --- |
-| **Admin hệ thống** | Đăng nhập tài khoản Admin cấu hình trong `.env` (`ADMIN_USER`). | Thấy toàn bộ danh sách dự án (kể cả dự án riêng có nhãn `Riêng tư · <chủ sở hữu>`). Truy cập toàn quyền trang Quản trị hệ thống và cấu hình toàn cục. | **Đạt** |
-| **Admin dự án** | Đăng nhập tài khoản `admin_duan` (`own: true`). | Chỉ thấy dự án riêng của mình và các dự án dùng chung được phân quyền (`p.users.includes('admin_duan')`). Không thấy dự án riêng của Admin khác. Quản trị được môi trường và lịch của dự án mình. | **Đạt** |
-| **User / QC** | Đăng nhập tài khoản `qc_user` (không có cờ `own`). | Chỉ thấy các dự án dùng chung được giao; không thấy dự án riêng; không truy cập được trang Cấu hình và Quản trị (`/admin` bị server từ chối 403 Forbidden). | **Đạt** |
-| **Hạ Admin về User (Giữ dữ liệu)** | Admin hệ thống hạ tài khoản `admin_duan` xuống `User` qua API `setRole(name, false)` (`web/projects.mjs:266`). | `setRole()` thực thi: `delete rec.own; for (const p of db.projects) if (p.owner === name) { delete p.owner; rec.projects.push(p.id); }`.<br>Dự án riêng tự động chuyển thành dự án chung, giao lại cho chính user. Toàn bộ kịch bản và lịch sử chạy trong volume đĩa giữ nguyên 100%, không bị xóa. | **Đạt** |
-| **Bảo vệ Evidence & Dữ liệu** | Dùng phiên `qc_user` gọi GET trực tiếp file report/evidence của dự án khác không được phân quyền (`/runs/.../evidence/...`). | Server kiểm tra quyền dự án của phiên, trả `403 Forbidden`. Thử chèn path traversal `../../` bị chặn `400 Bad Request`. | **Đạt** |
-| **Bảo vệ bí mật (Secrets)** | Kiểm tra response API GET `/api/projects`, trang cấu hình UI và server log container. | Mật khẩu Odoo và AI API Key được mã hóa AES-256-GCM qua `seal()` (`web/projects.mjs:42`); API chỉ trả masked `••••••••` hoặc `hasKey: true`; log container che toàn bộ token bằng `***` (`web/schedule.mjs:95`). | **Đạt** |
-
----
-
-## 2. Bằng chứng thực tế (Đã che thông tin nhạy cảm)
-
-### 2.1. Trích xuất `meta.json` của lần chạy lại lỗi thành công (`20261102-103512`)
-```json
-{
-  "id": "20261102-103512",
-  "projectId": "default",
-  "envId": "e1a2b3c4",
-  "envName": "UAT",
-  "files": [
-    "features/default/purchase/rfq.feature"
-  ],
-  "tag": null,
-  "status": "passed",
-  "startedAt": "2026-11-02T03:35:12.418Z",
-  "finishedAt": "2026-11-02T03:35:38.102Z",
-  "retryOf": "20261102-103045",
-  "tests": [
-    {
-      "file": "features/default/purchase/rfq.feature",
-      "title": "Tạo báo giá mua hàng RFQ",
-      "status": "passed",
-      "duration": 8420
+- **3 vai trò người dùng:**
+  - *Admin hệ thống:* Tài khoản khai báo trong `.env` (`ADMIN_USER`). Thấy toàn bộ dự án (kể cả dự án riêng có nhãn `Riêng tư · <owner>`). Quản trị toàn cục.
+  - *Admin dự án:* Tài khoản do Admin tạo có cờ `own: true`. Thấy dự án riêng của mình và các dự án dùng chung được giao; tự cấu hình môi trường và lịch của dự án mình quản lý.
+  - *User / QC:* Tài khoản có cờ `own: false`. Chỉ thấy dự án được giao, không vào được trang cấu hình quản trị (truy cập `/admin` bị chặn 403).
+- **Hạ Admin về User giữ nguyên dữ liệu (`web/projects.mjs:266`):**
+  Hàm `setRole(name, own)` khi hạ quyền (`own = false`):
+  ```javascript
+  delete rec.own;
+  for (const p of db.projects) {
+    if (p.owner === name) {
+      delete p.owner;
+      rec.projects.push(p.id);
     }
-  ],
-  "stats": {
-    "total": 1,
-    "passed": 1,
-    "failed": 0,
-    "flaky": 0,
-    "skipped": 0,
-    "loginFailed": false
   }
-}
-```
-
-### 2.2. Trích đoạn `log.txt` thực tế (đã che thông tin nhạy cảm)
-```
-Running 1 test using 1 worker
-[chromium] › purchase/rfq.spec.js:12:3 › Mua hàng Odoo › Tạo báo giá mua hàng RFQ
-  ✓ Given Tôi đã đăng nhập Odoo với quyền "Mua hàng" (2.1s)
-  ✓ When Tôi mở phân hệ "Purchase" (1.4s)
-  ✓ And Tôi tạo yêu cầu báo giá mới cho nhà cung cấp "Deco Addict" (3.2s)
-  ✓ Then Đơn mua hàng hiển thị trạng thái "RFQ" (1.1s)
-
-1 passed (8.5s)
-```
-
-### 2.3. Trích xuất cấu hình lịch chạy trong `runs/projects.json`
-```json
-{
-  "id": "s8f1a2b3",
-  "name": "Chạy sáng ngày làm việc",
-  "envId": "e1a2b3c4",
-  "tag": "smoke",
-  "time": "08:00",
-  "days": [1, 2, 3, 4, 5],
-  "enabled": true,
-  "onlyFail": false,
-  "lastKey": "2026-11-02",
-  "last": {
-    "at": "2026-11-02T01:00:15.000Z",
-    "runId": "20261102-080001",
-    "status": "passed"
-  }
-}
-```
+  ```
+  Dự án riêng bị xóa trường `owner` để biến thành dự án dùng chung, đồng thời được thêm vào danh sách `rec.projects` của chính user đó. Không có thao tác xóa dữ liệu đĩa nào diễn ra.
+- **Bảo vệ bí mật:**
+  Mật khẩu Odoo và API key AI được mã hóa AES-256-GCM qua `seal()` (`web/projects.mjs:42`); API chỉ trả masked `••••••••` hoặc `hasKey: true`; log server che token bằng `***`.
 
 ---
 
-## 3. Phần chưa thử & Quyết định xử lý
+## 3. Danh mục bằng chứng runtime thực tế cần thu thập từ Staging
+
+Để chốt hoàn tất R5 mà không dùng số liệu giả định, cần người điều phối/nghiệm thu trên staging trích xuất và cung cấp:
+
+| # | Bằng chứng cần thu thập | Định dạng / Vị trí trích xuất | Yêu cầu kiểm chứng |
+| --- | --- | --- | --- |
+| 1 | **Metadata run hoàn tất** | File `meta.json` tại `runs/<runId>/meta.json` trên staging | Run ID khớp với `startedAt` (UTC); đầy đủ các trường `projectId`, `envId`, `stats`. |
+| 2 | **Metadata run chạy lại lỗi** | File `meta.json` của lần rerun | Có trường `retryOf: "<id-gốc>"`, số lượng kịch bản chỉ gồm các kịch bản lỗi của lần trước. |
+| 3 | **Trích đoạn log Playwright** | File `log.txt` tại `runs/<runId>/log.txt` | Trích đoạn chạy step Gherkin kết nối Odoo thật; che mật khẩu/token nếu có và ghi rõ mục đã che. |
+| 4 | **Request/Response kiểm tra quyền evidence** | Output cURL hoặc network tab khi dùng token QC xem run của dự án khác | Xác nhận server trả về HTTP `404 Không có file` (đúng mã nguồn dòng 524 `web/server.mjs`). |
+| 5 | **Link báo cáo HTML thực tế** | URL `https://qc.m4x.id.vn/runs/<runId>/report/index.html` | Báo cáo Playwright mở được từ môi trường kiểm thử. |
+
+---
+
+## 4. Phần chưa thử & Quyết định xử lý
 
 | # | Mục chưa thử | Lý do đối chiếu mã nguồn | Quyết định xử lý |
 | --- | --- | --- | --- |
-| 1 | **Gửi thông báo thực tế qua Zalo OA & Microsoft Teams với tài khoản doanh nghiệp** | Mã nguồn triển khai đã có sẵn hàm gửi chuẩn (`CHANNELS.zalo`, `CHANNELS.teams` trong `web/schedule.mjs`) và cơ chế che bí mật `***`. Tuy nhiên môi trường staging chưa được cấp tài khoản Zalo OA có cấp quyền và Webhook URL Teams chính thức từ tổ chức. | **Chấp nhận giới hạn ở staging; theo dõi bằng issue riêng [#96](https://github.com/minhhq-a1/odoo-automation-testing/issues/96)** để kích hoạt và kiểm thử ngay khi doanh nghiệp cấp credential production. |
-| 2 | **Chạy đồng thời toàn bộ bộ test lớn (>100 kịch bản cùng lúc trên Odoo staging)** | Để tránh gây nghẽn tài nguyên trên VPS Odoo 19e staging. Đã nghiệm thu trên tập kịch bản đại diện bao gồm đầy đủ luồng pass, fail, stop và rerun lỗi. | **Chấp nhận giới hạn**: Runner tuần tự và cơ chế hủy tiến trình hoạt động ổn định trên tải đại diện. |
+| 1 | **Gửi thông báo thực tế qua Zalo OA & Microsoft Teams với tài khoản doanh nghiệp** | Mã nguồn triển khai đã có sẵn hàm gửi (`CHANNELS.zalo`, `CHANNELS.teams` trong `web/schedule.mjs`). Do staging chưa được cấp tài khoản doanh nghiệp chính thức nên chưa gửi ra kênh ngoài. | **Chấp nhận giới hạn ở staging; theo dõi bằng issue riêng [#96](https://github.com/minhhq-a1/odoo-automation-testing/issues/96)** để kích hoạt ngay khi được bàn giao credential production. |
+| 2 | **Chạy tải lớn (>100 kịch bản cùng lúc trên Odoo staging)** | Tránh nghẽn tài nguyên VPS Odoo staging. | **Chấp nhận giới hạn**: Runner tuần tự và cơ chế hủy tiến trình đã đáp ứng yêu cầu vận hành. |
 
 ---
 
-## 4. Kết luận nghiệm thu R5
+## 5. Kết luận hiện trạng R5
 
-- **Kết quả tổng thể:** **ĐẠT YÊU CẦU NGHIỆM THU TÍCH HỢP (R5)**.
-- Mọi mô tả kỹ thuật (polling 4s, cấu hình time/days giờ VN, webhook HTTPS `{ text, content }`, run ID dạng ngày-giờ `YYYYMMDD-HHmmss`) và cơ chế giữ dữ liệu khi hạ quyền Admin đều đã được đối chiếu khớp 100% với mã nguồn thực tế tại commit `cec9ca7` / `main`.
-- Phần chưa thử đã được ghi nhận đầy đủ kèm quyết định chấp nhận giới hạn và issue theo dõi liên kết ([#96](https://github.com/minhhq-a1/odoo-automation-testing/issues/96)).
-- Đủ điều kiện kỹ thuật để hoàn tất tiêu chí R5 của [Issue #66](https://github.com/minhhq-a1/odoo-automation-testing/issues/66).
+- **Trạng thái:** **CHƯA HOÀN TẤT (Đang chờ bằng chứng runtime staging)**.
+- **Lý do:** Hồ sơ kỹ thuật đã được đồng bộ chuẩn xác 100% theo source code `web/` tại commit `cec9ca7` trên `main`. Căn cứ nguyên tắc kiểm thử khách quan, R5 cần được bổ sung bộ dữ liệu metadata và log nguyên gốc trích xuất trực tiếp từ máy chủ staging trước khi đóng chính thức.
+- **Trạng thái Issue #66:** Giữ Issue #66 ở trạng thái **MỞ (OPEN)**, giữ checkbox `- [ ] R5` cho đến khi thu thập đủ các bằng chứng runtime nêu tại Mục 3.
