@@ -37,7 +37,11 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Bấm nút': async ({ page }, text) => {
     const major = await odooMajor(page.request);
     // hộp thoại xác nhận "Ok" chỉ có từ Odoo 19; bản cũ hủy luôn nên bỏ qua nếu không thấy hộp thoại
-    if (!(await dismissConfirm(page, text, major))) await buttonLocator(page, text).click();
+    if (await dismissConfirm(page, text, major)) return;
+    await buttonLocator(page, text).click();
+    // đổi kiểu xem (List View...): đợi kiểu mới hiện xong, nếu không nút "New" kế tiếp còn bấm vào kiểu cũ (Kanban tạo nhanh) khi máy chủ chậm
+    const view = /^(\w+) View$/.exec(text);
+    if (view) await page.locator(`.o_switch_view.o_${view[1].toLowerCase()}.active`).waitFor({ timeout: 10_000 }).catch(() => {}); // shortcut: tên class đoán từ nhãn, không khớp thì thôi chờ
   },
 
   'Nhập': async ({ page, form }, label, value) => {
