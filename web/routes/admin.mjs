@@ -105,9 +105,10 @@ export async function handle({ req, res, p, session, role, project }) {
     }
     if (req.method === 'POST' && p === '/api/admin/ai-models') {
       try {
-        const same = isSameAiTarget(project.ai, body.ai);
+        const next = { ...project.ai, ...body.ai };
+        const same = isSameAiTarget(project.ai, next);
         const apiKey = body.ai?.apiKey?.trim() ? store.seal(body.ai.apiKey.trim()) : (same ? project.ai.apiKey : '');
-        const models = await listModels(aiOf({ ai: { ...project.ai, ...body.ai, apiKey } }));
+        const models = await listModels(aiOf({ ai: { ...next, apiKey } }));
         return json(res, { ok: true, models, message: `Kết nối được, có ${models.length} model` });
       } catch (e) {
         return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || e.message}` });

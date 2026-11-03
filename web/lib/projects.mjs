@@ -18,7 +18,7 @@ export const DEFAULT_ROLE = 'Mặc định';
 export const slug = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 /** Chuẩn hoá origin (scheme + host + port), URL không hợp lệ trả về '' */
-export function originOf(url) {
+function originOf(url) {
   if (!url || typeof url !== 'string' || !url.trim()) return '';
   try {
     return new URL(withScheme(url.trim())).origin;
@@ -36,11 +36,11 @@ export function sameOrigin(a, b) {
 /** So sánh cấu hình AI có cùng nhà cung cấp và cùng origin baseUrl hay không */
 export function isSameAiTarget(savedAi, newAi) {
   const oldProv = (savedAi?.provider || '').trim();
-  const newProv = (newAi?.provider !== undefined ? newAi.provider : oldProv).trim();
+  const newProv = (newAi?.provider || '').trim();
   if (oldProv !== newProv) return false;
 
   const oldBase = (savedAi?.baseUrl || '').trim();
-  const newBase = (newAi?.baseUrl !== undefined ? newAi.baseUrl : oldBase).trim();
+  const newBase = (newAi?.baseUrl || '').trim();
   if (!oldBase && !newBase) return true;
   if (!oldBase || !newBase) return false;
   return sameOrigin(oldBase, newBase);
@@ -178,9 +178,10 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       const p = must(id);
       need(trim(name), 'Nhập tên dự án');
       p.name = trim(name);
-      const same = isSameAiTarget(p.ai, ai);
+      const next = { provider: trim(ai.provider), baseUrl: trim(ai.baseUrl), model: trim(ai.model) };
+      const same = isSameAiTarget(p.ai, next);
       const apiKey = trim(ai.apiKey) ? seal(trim(ai.apiKey)) : (same ? p.ai.apiKey : '');
-      p.ai = { provider: trim(ai.provider), baseUrl: trim(ai.baseUrl), model: trim(ai.model), apiKey };
+      p.ai = { ...next, apiKey };
       save();
     },
     /** Xoá dự án khỏi danh sách và khỏi quyền của mọi tài khoản; dữ liệu trên đĩa do nơi gọi xoá. Không xoá dự án cuối cùng */
