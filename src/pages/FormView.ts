@@ -4,32 +4,15 @@ import { Locator, Page, expect } from '@playwright/test';
 export class FormView {
   readonly root: Locator;
   /** Ô many2one trên form đã chọn bằng bước "Nhập": Enterprise có thể xóa trắng sau đó (partner_autocomplete), nên kiểm tra lại trước khi lưu */
-  private static readonly pickedByPage = new WeakMap<Page, { input: Locator; text: string }[]>();
+  private readonly picked = new Map<string, { input: Locator; text: string }>();
 
   constructor(protected readonly page: Page) {
     this.root = page.locator('.o_form_view').first();
-    if (!FormView.pickedByPage.has(page)) {
-      FormView.pickedByPage.set(page, []);
-    }
   }
 
   /** Xóa danh sách ô đã nhớ khi chuyển màn hình hoặc sau khi lưu */
-  static clearPicked(page: Page) {
-    const list = FormView.pickedByPage.get(page);
-    if (list) list.length = 0;
-  }
-
   clearPicked() {
-    FormView.clearPicked(this.page);
-  }
-
-  private get picked(): { input: Locator; text: string }[] {
-    let list = FormView.pickedByPage.get(this.page);
-    if (!list) {
-      list = [];
-      FormView.pickedByPage.set(this.page, list);
-    }
-    return list;
+    this.picked.clear();
   }
 
   field(name: string): Locator {
@@ -46,7 +29,7 @@ export class FormView {
   }
 
   /** Gõ vào ô có gợi ý (many2one) và click gợi ý khớp, chờ Odoo nhận giá trị. */
-  async pickAutocomplete(input: Locator, text: string, remember = false, clears = false) {
+  async pickAutocomplete(input: Locator, text: string, key?: string, clears = false) {
     const menu = this.page.locator('.o-autocomplete--dropdown-menu');
     const item = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text }).first();
     // Enterprise đôi khi trả danh sách rỗng (chỉ dòng Create) khi gõ lúc đang "Searching Autocomplete...": gõ lại tới khi có gợi ý
@@ -61,23 +44,13 @@ export class FormView {
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
     if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
-    if (remember) {
-      let updated = false;
-      for (let i = 0; i < this.picked.length; i++) {
-        if (await isSameInput(this.picked[i].input, input)) {
-          this.picked[i] = { input, text };
-          updated = true;
-          break;
-        }
-      }
-      if (!updated) this.picked.push({ input, text });
-    }
+    if (key) this.picked.set(key, { input, text });
   }
 
   /** Chọn lại ô many2one nào bị Odoo xóa trắng sau khi đã nhập (vd khi thêm dòng sản phẩm) */
   private async restorePicked() {
-    for (const { input, text } of this.picked) {
-      if (!(await input.inputValue()).trim()) await this.pickAutocomplete(input, text);
+    for (const [key, { input, text }] of this.picked) {
+      if (!(await input.inputValue()).trim()) await this.pickAutocomplete(input, text, key);
     }
   }
 
@@ -159,18 +132,3 @@ export function escapeRegex(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** So sánh hai Locator xem có trỏ tới cùng một phần tử DOM ô input không */
-async function isSameInput(a: Locator, b: Locator): Promise<boolean> {
-  if (a === b) return true;
-  try {
-    const handle = await a.elementHandle();
-    if (!handle) return false;
-    try {
-      return await b.evaluate((el, other) => el === other, handle);
-    } finally {
-      await handle.dispose();
-    }
-  } catch {
-    return false;
-  }
-}

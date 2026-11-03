@@ -1,6 +1,5 @@
 import { Page, expect } from '@playwright/test';
 import { odooMajor, usesOdooPath } from '../odoo-version';
-import { FormView } from './FormView';
 
 /** Thanh menu chính: mở ứng dụng, mở menu con, đi thẳng tới action. */
 export class OdooApp {
@@ -8,7 +7,6 @@ export class OdooApp {
 
   /** Mở action theo XML ID, vd 'sale.action_quotations_with_onboarding'. Không phụ thuộc ngôn ngữ. */
   async gotoAction(xmlId: string) {
-    FormView.clearPicked(this.page);
     const modern = usesOdooPath(await odooMajor(this.page.request));
     await this.page.goto(modern ? `/odoo/action-${xmlId}` : `/web#action=${xmlId}`);
     await this.waitReady();
@@ -16,7 +14,6 @@ export class OdooApp {
 
   /** Mở app theo tên hiển thị (Enterprise: home menu, Community: dropdown apps). */
   async openApp(name: string) {
-    FormView.clearPicked(this.page);
     await this.page.goto(usesOdooPath(await odooMajor(this.page.request)) ? '/odoo' : '/web');
     const homeMenu = this.page.locator('.o_home_menu');
     await expect(homeMenu.or(this.page.locator('.o_navbar_apps_menu button')).first()).toBeVisible();
@@ -29,7 +26,6 @@ export class OdooApp {
 
   /** Mở menu con, vd openMenu('Orders', 'Quotations'). */
   async openMenu(section: string, item?: string) {
-    FormView.clearPicked(this.page);
     await this.page.locator('.o_menu_sections').getByRole('button', { name: section, exact: true })
       .or(this.page.locator('.o_menu_sections').getByRole('menuitem', { name: section, exact: true }))
       .first().click();

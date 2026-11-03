@@ -1,20 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { FormView } from '../src/pages/FormView';
-import { OdooApp } from '../src/pages/OdooApp';
 
 const MOCK_HTML = `<!DOCTYPE html>
 <html>
 <head><style>.hidden { display: none; }</style></head>
 <body>
-<div class="o_action_manager">
-  <div class="o_view_controller" style="min-height: 50px;">Main Content</div>
-</div>
-<div class="o_menu_sections">
-  <button type="button">Orders</button>
-</div>
-<div class="o-dropdown--menu" style="display:none">
-  <div class="dropdown-item">Quotations</div>
-</div>
 <div class="o_form_view">
   <div class="o_field_widget" name="partner_id">
     <input id="partner_input" class="o-autocomplete--input" value="" />
@@ -65,21 +55,26 @@ test.describe('FormView.picked (#114)', () => {
   test('sửa 2 lần cùng một trường many2one không bị điền đè lại giá trị cũ khi lưu', async ({ page }) => {
     await page.setContent(MOCK_HTML);
     const form = new FormView(page);
-    const input = page.locator('#partner_input');
+    const input1 = page.locator('#partner_input');
 
     // 1. Nhập lần đầu: "Công ty A VIP"
-    await form.pickAutocomplete(input, 'Công ty A VIP', true);
-    await expect(input).toHaveValue('Công ty A VIP');
+    await form.pickAutocomplete(input1, 'Công ty A VIP', 'partner_id');
+    await expect(input1).toHaveValue('Công ty A VIP');
 
-    // 2. Sửa lại thành "Công ty A"
-    await form.pickAutocomplete(input, 'Công ty A', true);
-    await expect(input).toHaveValue('Công ty A');
+    // 2. Sửa lại thành "Công ty A" bằng một Locator MỚI (không phải cùng object)
+    const input2 = page.locator('.o_field_widget[name="partner_id"] input');
+    await form.pickAutocomplete(input2, 'Công ty A', 'partner_id');
+    await expect(input2).toHaveValue('Công ty A');
+
+    // Xóa trắng ô trước save để restorePicked thực sự chạy
+    await input2.fill('');
+    await expect(input2).toHaveValue('');
 
     // 3. Bấm Lưu -> restorePicked() chạy
     await form.save();
 
     // Giá trị sau khi lưu phải là giá trị mới nhất "Công ty A", không bị "Công ty A VIP" đè lại
-    await expect(input).toHaveValue('Công ty A');
+    await expect(input2).toHaveValue('Công ty A');
   });
 
   test('restorePicked chỉ điền lại khi ô input thực sự bị Odoo xóa trắng', async ({ page }) => {
@@ -88,7 +83,7 @@ test.describe('FormView.picked (#114)', () => {
     const input = page.locator('#partner_input');
 
     // Nhập "Công ty A"
-    await form.pickAutocomplete(input, 'Công ty A', true);
+    await form.pickAutocomplete(input, 'Công ty A', 'partner_id');
     await expect(input).toHaveValue('Công ty A');
 
     // Giả lập Odoo xóa trắng ô input (vd do partner_autocomplete khi thêm dòng sản phẩm)
@@ -106,7 +101,7 @@ test.describe('FormView.picked (#114)', () => {
     const input = page.locator('#partner_input');
 
     // Nhập "Công ty A" nhưng không bấm Lưu
-    await form.pickAutocomplete(input, 'Công ty A', true);
+    await form.pickAutocomplete(input, 'Công ty A', 'partner_id');
     await expect(input).toHaveValue('Công ty A');
 
     // Bấm nút Confirm (chuyển trạng thái / màn hình mà không qua Lưu)
@@ -120,31 +115,17 @@ test.describe('FormView.picked (#114)', () => {
     await expect(input).toHaveValue('');
   });
 
-  test('mở menu (OdooApp.openMenu) xóa danh sách picked', async ({ page }) => {
+  test('clearPicked() xóa danh sách ô đã nhớ khi chuyển màn hình', async ({ page }) => {
     await page.setContent(MOCK_HTML);
     const form = new FormView(page);
-    const odoo = new OdooApp(page);
     const input = page.locator('#partner_input');
 
-    // Nhập "Công ty A" (remember = true)
-    await form.pickAutocomplete(input, 'Công ty A', true);
+    // Nhập "Công ty A"
+    await form.pickAutocomplete(input, 'Công ty A', 'partner_id');
     await expect(input).toHaveValue('Công ty A');
 
-    // Thêm xử lý click mở dropdown menu con trong mock
-    await page.evaluate(() => {
-      document.querySelector('.o_menu_sections button')?.addEventListener('click', () => {
-        const dd = document.querySelector('.o-dropdown--menu') as HTMLElement;
-        if (dd) dd.style.display = 'block';
-      });
-      document.querySelector('.o-dropdown--menu .dropdown-item')?.addEventListener('click', () => {
-        const dd = document.querySelector('.o-dropdown--menu') as HTMLElement;
-        if (dd) dd.style.display = 'none';
-        window.history.pushState({}, '', '#quotations');
-      });
-    });
-
-    // Mở menu: FormView.clearPicked(this.page) được gọi
-    await odoo.openMenu('Orders', 'Quotations');
+    // Chuyển màn hình (Mở menu / Bấm nút / Quay lại): gọi clearPicked()
+    form.clearPicked();
 
     // Mở form mới có ô input trống
     await input.fill('');
