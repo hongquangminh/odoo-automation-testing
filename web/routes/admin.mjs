@@ -3,7 +3,7 @@ import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
 import { listCases } from '../lib/cases.mjs';
 import { busy, json, readBody } from '../lib/http.mjs';
 import { notJson, withScheme } from '../lib/odoo-labels.mjs';
-import { slug } from '../lib/projects.mjs';
+import { Invalid, isSameAiTarget, sameOrigin, slug } from '../lib/projects.mjs';
 import { current } from '../lib/runner.mjs';
 import { purge } from '../lib/runs.mjs';
 import { CHANNEL_INFO, dueSlot, nextRun, sendNotify } from '../lib/schedule.mjs';
@@ -89,19 +89,25 @@ export async function handle({ req, res, p, session, role, project }) {
     }
     if (req.method === 'POST' && p === '/api/admin/env/delete') return store.deleteEnv(project.id, body.id), view();
     if (req.method === 'POST' && p === '/api/admin/env/test') {
-      // ô mật khẩu để trống + có id = thử bằng mật khẩu đã lưu
+      // ô mật khẩu để trống + có id = thử bằng mật khẩu đã lưu (chỉ khi cùng origin)
       const saved = project.envs.find((x) => x.id === body.id);
       const pick = (v, dflt) => v?.trim() || dflt || '';
+      const same = !saved || !body.url?.trim() || sameOrigin(body.url, saved.url);
+      if (saved && !same && !body.password?.trim()) {
+        throw new Invalid('Đổi địa chỉ Odoo: nhập lại mật khẩu');
+      }
       const s = { odooUrl: pick(body.url, saved?.url), odooDb: body.db?.trim() ?? saved?.db ?? '' };
-      const main = await testOdoo({ ...s, odooUser: pick(body.user, saved?.user), odooPassword: pick(body.password, store.unseal(saved?.password)) });
+      const main = await testOdoo({ ...s, odooUser: pick(body.user, saved?.user), odooPassword: pick(body.password, same ? store.unseal(saved?.password) : '') });
       // thử luôn từng vai trò thêm, báo vai trò nào sai tài khoản/mật khẩu
-      const roles = await Promise.all(store.parseRoles(body.roles, saved, true).map(async (r) => [r.name, await testOdoo({ ...s, odooUser: r.user, odooPassword: r.password })]));
+      const roles = await Promise.all(store.parseRoles(body.roles, saved, true, same).map(async (r) => [r.name, await testOdoo({ ...s, odooUser: r.user, odooPassword: r.password })]));
       const bad = roles.filter(([, t]) => !t.ok);
       return json(res, { ok: main.ok && !bad.length, message: [main.message, ...bad.map(([n, t]) => `vai trò "${n}": ${t.message}`), ...(roles.length && !bad.length ? [`${roles.length} vai trò thêm đăng nhập được`] : [])].join('. ') });
     }
     if (req.method === 'POST' && p === '/api/admin/ai-models') {
       try {
-        const models = await listModels(aiOf({ ai: { ...project.ai, ...body.ai, apiKey: body.ai?.apiKey?.trim() ? store.seal(body.ai.apiKey.trim()) : project.ai.apiKey } }));
+        const same = isSameAiTarget(project.ai, body.ai);
+        const apiKey = body.ai?.apiKey?.trim() ? store.seal(body.ai.apiKey.trim()) : (same ? project.ai.apiKey : '');
+        const models = await listModels(aiOf({ ai: { ...project.ai, ...body.ai, apiKey } }));
         return json(res, { ok: true, models, message: `Kết nối được, có ${models.length} model` });
       } catch (e) {
         return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || e.message}` });
