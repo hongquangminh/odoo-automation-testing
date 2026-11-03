@@ -38,7 +38,7 @@ function client(s) {
     });
     const d = await r.json().catch(() => { throw notJson(r.status); });
     if (!d.result?.uid) throw new Error('Không đăng nhập được Odoo, admin kiểm tra trang Cấu hình');
-    return { cookie: r.headers.get('set-cookie').split(';')[0], context: d.result.user_context };
+    return { cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), context: d.result.user_context };
   });
   async function req(path, params, retry = true) {
     const { cookie } = await login();
