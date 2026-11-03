@@ -1059,6 +1059,33 @@ test('Soạn kịch bản: "Lưu rồi tiếp tục" mà vừa sửa tiếp tron
   assert.deepEqual(saves, [a, a]);
 });
 
+test('Soạn kịch bản: "Dùng bản đề xuất" của AI bật cờ chưa lưu (#113)', async () => {
+  const page = await newPage();
+  await page.route('**/api/ai?**', (r) => r.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ summary: 'AI đề xuất tối ưu', issues: [], suggestion: FEATURE('Bản đề xuất AI') }),
+  }));
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.waitForSelector('#aibtn:not([hidden])');
+  await page.fill('#name', 'ai-dirty.feature');
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#state').textContent === '✔ Đã lưu');
+  await page.waitForSelector('#ai summary');
+  await page.click('#ai summary');
+  await page.waitForSelector('#ai .apply');
+  await page.click('#ai .apply');
+  assert.match(await page.inputValue('#text'), /Bản đề xuất AI/);
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  // window.qcGuard cảnh báo khi còn thay đổi chưa lưu
+  const guarding = page.evaluate(() => window.qcGuard());
+  await page.waitForSelector('.qc-dlg[open]');
+  assert.match(await page.innerText('.qc-dlg'), /Kịch bản đang soạn chưa lưu/);
+  await page.click('.qc-dlg [value=stay]');
+  assert.equal(await guarding, false);
+});
+
 test('Cấu hình: đang lưu thì không sửa tiếp được, phản hồi của server không ghi đè nội dung vừa gõ', async () => {
   const page = await newPage();
   await page.goto(BASE + '/settings');
