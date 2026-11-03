@@ -1122,10 +1122,9 @@ test('AI kiểm tra các file đã chọn: gọi lần lượt từng file đã 
 });
 
 const rawGet = (path) => new Promise((resolve, reject) => {
-  const req = http.request({ host: '127.0.0.1', port: PORT, path, method: 'GET' }, (res) => {
-    let body = '';
-    res.on('data', (c) => (body += c));
-    res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+  const req = http.request({ host: '127.0.0.1', port: PORT, path }, (res) => {
+    res.resume();
+    resolve({ status: res.statusCode });
   });
   req.on('error', reject);
   req.end();

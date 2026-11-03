@@ -20,10 +20,15 @@ import * as statics from './routes/static.mjs';
 const groups = [statics, runs, admin, ai, cases];
 
 const server = createServer(async (req, res) => {
+  let url, p;
   try {
-    const url = new URL(req.url, 'http://x');
-    const p = decodeURIComponent(url.pathname);
-    const q = (k) => url.searchParams.get(k);
+    url = new URL(req.url, 'http://x');
+    p = decodeURIComponent(url.pathname);
+  } catch {
+    return json(res, { errors: ['URL không hợp lệ'] }, 400);
+  }
+  const q = (k) => url.searchParams.get(k);
+  try {
     const session = sessionOf(req);
     await auth.handle({ req, res, p, session });
     if (res.headersSent) return;
@@ -48,7 +53,7 @@ const server = createServer(async (req, res) => {
     }
     send(res, 404, 'Không tìm thấy');
   } catch (e) {
-    if (e instanceof Invalid || e instanceof URIError || e?.code === 'ERR_INVALID_URL') return json(res, { errors: [e instanceof Invalid ? e.message : 'URL không hợp lệ'] }, 400);
+    if (e instanceof Invalid) return json(res, { errors: [e.message] }, 400);
     console.error(e);
     json(res, { errors: [String(e.message || e)] }, 500);
   }
