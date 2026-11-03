@@ -1,6 +1,7 @@
 // npm run test:web — chạy server thật trên bản sao tạm của repo (dữ liệu giả), nên cần Chromium: npx playwright install chromium
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1119,3 +1120,37 @@ test('AI kiểm tra các file đã chọn: gọi lần lượt từng file đã 
   await page.waitForFunction((n) => document.querySelectorAll('#ai .ai').length === n - 1 && !document.querySelector('#aiSel').disabled, n);
   assert.equal(asked.length, n - 1);
 });
+
+const rawGet = (path) => new Promise((resolve, reject) => {
+  const req = http.request({ host: '127.0.0.1', port: PORT, path, method: 'GET' }, (res) => {
+    let body = '';
+    res.on('data', (c) => (body += c));
+    res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+  });
+  req.on('error', reject);
+  req.end();
+});
+
+test('URL sai percent-encoding hoặc URL lỗi (//, /%ZZ) trả về 400, không làm sập server (#108)', async () => {
+  const rSlash = await rawGet('//');
+  assert.equal(rSlash.status, 400);
+
+  const rMalformed = await rawGet('/%ZZ');
+  assert.equal(rMalformed.status, 400);
+
+  // Tiến trình server không thoát
+  assert.equal(server.exitCode, null);
+
+  // Ngay sau đó GET /login không kèm cookie vẫn trả 200
+  const loginRes = await fetch(`${BASE}/login`, { redirect: 'manual' });
+  assert.equal(loginRes.status, 200);
+
+  // URL hợp lệ vẫn định tuyến và kiểm tra đăng nhập như trước (chưa đăng nhập: trang HTML → 302 /login, API → 401)
+  const htmlRes = await fetch(`${BASE}/`, { redirect: 'manual' });
+  assert.equal(htmlRes.status, 302);
+  assert.match(htmlRes.headers.get('location'), /\/login/);
+
+  const apiRes = await fetch(`${BASE}/api/state`);
+  assert.equal(apiRes.status, 401);
+});
+
