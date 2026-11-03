@@ -2,7 +2,7 @@
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { existsSync, unlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { convert, save } from '../lib/cases.mjs';
+import { convert, qcPath, save } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
 import { busy, json, readBody, send, sendFile } from '../lib/http.mjs';
 import { labelWarnings, suggest } from '../lib/odoo-labels.mjs';
@@ -10,10 +10,11 @@ import { current } from '../lib/runner.mjs';
 import { store } from '../lib/store.mjs';
 import { loadData, loadTemplates, pickTemplate } from '../lib/templates.mjs';
 
-export async function handle({ req, res, p, q, project, env, conn, qc, noProject }) {
+export async function handle({ req, res, p, q, ids = [], project, env, conn, qc, noProject }) {
   if (req.method === 'GET' && p === '/api/file') {
-    const f = qc(q('path'));
-    return f && existsSync(join(ROOT, f)) ? sendFile(res, join(ROOT, f), q('download') ? basename(f) : undefined) : send(res, 404, 'Không có file');
+    const dl = q('download') != null;
+    const f = dl ? qcPath(q('path'), ids) : qc(q('path'));
+    return f && existsSync(join(ROOT, f)) ? sendFile(res, join(ROOT, f), dl ? basename(f) : undefined) : send(res, 404, 'Không có file');
   }
   if (req.method === 'POST' && p === '/api/check') {
     const text = (await readBody(req)).toString('utf8');
