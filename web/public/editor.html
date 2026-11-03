@@ -200,7 +200,7 @@ window.qcGuard = async () => {
 };
 let aiEnabled = false;
 fetch('api/state').then((r) => r.json()).then((st) => { project = st.project?.id || ''; aiEnabled = st.aiEnabled; $('#aibtn').hidden = !aiEnabled; });
-const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => { $('#text').value = t; msg('Đã thay bằng bản AI đề xuất. Bấm Lưu để giữ.', 'info'); });
+const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => { $('#text').value = t; setState(true); msg('Đã thay bằng bản AI đề xuất. Bấm Lưu để giữ.', 'info'); });
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
 $('#save').onclick = async () => { if (await save() && aiEnabled) aiCheck(); };
