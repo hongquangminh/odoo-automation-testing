@@ -1153,3 +1153,50 @@ test('URL sai percent-encoding hoặc URL lỗi (//, /%ZZ) trả về 400, khôn
   assert.equal(apiRes.status, 401);
 });
 
+test('GET /api/file?download=1: tải file ở dự án thứ 2 trở đi không kèm x-project trả 200, file dự án không được thấy trả 404 (#112)', async () => {
+  const p2 = (await post('/api/admin/projects', { name: 'Dự án hai 112' })).body.id;
+  const p3 = (await post('/api/admin/projects', { name: 'Dự án ba 112' })).body.id;
+
+  const u = 'user-112';
+  await post('/api/admin/users', { user: u, password: TEST_PW });
+  await post('/api/admin/project-users', { users: [u] }, { 'x-project': 'default' });
+  await post('/api/admin/project-users', { users: [u] }, { 'x-project': p2 });
+
+  const text2 = FEATURE('Kịch bản dự án 2');
+  const text3 = FEATURE('Kịch bản dự án 3');
+  mkdirSync(join(root, 'features', p2), { recursive: true });
+  writeFileSync(join(root, 'features', p2, 'demo2.feature'), text2);
+  mkdirSync(join(root, 'features', p3), { recursive: true });
+  writeFileSync(join(root, 'features', p3, 'demo3.feature'), text3);
+
+  const login = await fetch(`${BASE}/api/login`, { method: 'POST', body: JSON.stringify({ user: u, password: TEST_PW }) });
+  const uCookie = login.headers.get('set-cookie').split(';')[0];
+
+  // 1. Tải file ở dự án thứ 2 CÓ download=1, KHÔNG kèm x-project -> trả 200 + nội dung đúng
+  const res2 = await fetch(`${BASE}/api/file?download=1&path=features/${p2}/demo2.feature`, { headers: { cookie: uCookie } });
+  assert.equal(res2.status, 200);
+  assert.equal(await res2.text(), text2);
+  assert.match(res2.headers.get('content-disposition') || '', /demo2\.feature/);
+
+  // Thử cả file .xlsx của dự án thứ 2
+  mkdirSync(join(root, 'testcases', p2), { recursive: true });
+  writeFileSync(join(root, 'testcases', p2, 'demo2.xlsx'), 'excel-data');
+  const resXlsx = await fetch(`${BASE}/api/file?download=1&path=testcases/${p2}/demo2.xlsx`, { headers: { cookie: uCookie } });
+  assert.equal(resXlsx.status, 200);
+  assert.equal(await resXlsx.text(), 'excel-data');
+
+  // 2. Tải file ở dự án không được thấy CÓ download=1, KHÔNG kèm x-project -> 404
+  const res3 = await fetch(`${BASE}/api/file?download=1&path=features/${p3}/demo3.feature`, { headers: { cookie: uCookie } });
+  assert.equal(res3.status, 404);
+
+  // 3. Đường dẫn không hợp lệ hoặc file không tồn tại -> 404
+  assert.equal((await fetch(`${BASE}/api/file?download=1&path=../package.json`, { headers: { cookie: uCookie } })).status, 404);
+  assert.equal((await fetch(`${BASE}/api/file?download=1&path=features/${p2}/nonexistent.feature`, { headers: { cookie: uCookie } })).status, 404);
+
+  // 4. Không có download: giữ nguyên hành vi cũ (không có x-project thì 404 vì fallback về default; có x-project thì 200)
+  const resNoDl = await fetch(`${BASE}/api/file?path=features/${p2}/demo2.feature`, { headers: { cookie: uCookie } });
+  assert.equal(resNoDl.status, 404);
+  const resWithHeader = await fetch(`${BASE}/api/file?path=features/${p2}/demo2.feature`, { headers: { cookie: uCookie, 'x-project': p2 } });
+  assert.equal(resWithHeader.status, 200);
+  assert.equal(await resWithHeader.text(), text2);
+});
