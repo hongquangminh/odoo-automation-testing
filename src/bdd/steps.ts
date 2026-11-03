@@ -28,13 +28,15 @@ type Keyword = keyof typeof keywords;
 type Fixtures = Pick<OdooFixtures, 'odoo' | 'form' | 'saleOrder'> & { page: Page };
 
 const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>> = {
-  'Mở menu': async ({ odoo }, path) => {
+  'Mở menu': async ({ odoo, form }, path) => {
+    form.clearPicked();
     const [app, section, item] = path.split('>').map((s) => s.trim());
     await odoo.openApp(app);
     if (section) await odoo.openMenu(section, item);
   },
 
-  'Bấm nút': async ({ page }, text) => {
+  'Bấm nút': async ({ page, form }, text) => {
+    form.clearPicked();
     const major = await odooMajor(page.request);
     // hộp thoại xác nhận "Ok" chỉ có từ Odoo 19; bản cũ hủy luôn nên bỏ qua nếu không thấy hộp thoại
     if (await dismissConfirm(page, text, major)) return;
@@ -51,7 +53,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
       const clears = await input.evaluate((el) => !!el.closest('[name="purchase_vendor_bill_id"]'));
       // Odoo 17 không gắn id lên <input> nên fieldInput trả cả ô widget: lấy <input> bên trong
       const box = (await input.evaluate((el) => el.matches('input'))) ? input : input.locator('input').first();
-      return form.pickAutocomplete(box, value, !clears, clears);
+      return form.pickAutocomplete(box, value, clears ? undefined : label, clears);
     }
     // field ngày (Bill Date...) là ô bao quanh một <input>
     const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();
@@ -74,7 +76,8 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Lưu': async ({ form }) => form.save(),
 
   // vd: đang ở phiếu nhận hàng, quay lại đơn mua vừa mở nó ra
-  'Quay lại': async ({ page }) => {
+  'Quay lại': async ({ page, form }) => {
+    form.clearPicked();
     await page.locator('.o_breadcrumb .breadcrumb-item:not(.active) a, .o_breadcrumb .o_back_button').filter({ visible: true }).last().click();
   },
 

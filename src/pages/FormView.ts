@@ -4,10 +4,15 @@ import { Locator, Page, expect } from '@playwright/test';
 export class FormView {
   readonly root: Locator;
   /** Ô many2one trên form đã chọn bằng bước "Nhập": Enterprise có thể xóa trắng sau đó (partner_autocomplete), nên kiểm tra lại trước khi lưu */
-  private readonly picked: { input: Locator; text: string }[] = [];
+  private readonly picked = new Map<string, { input: Locator; text: string }>();
 
   constructor(protected readonly page: Page) {
     this.root = page.locator('.o_form_view').first();
+  }
+
+  /** Xóa danh sách ô đã nhớ khi chuyển màn hình hoặc sau khi lưu */
+  clearPicked() {
+    this.picked.clear();
   }
 
   field(name: string): Locator {
@@ -24,7 +29,7 @@ export class FormView {
   }
 
   /** Gõ vào ô có gợi ý (many2one) và click gợi ý khớp, chờ Odoo nhận giá trị. */
-  async pickAutocomplete(input: Locator, text: string, remember = false, clears = false) {
+  async pickAutocomplete(input: Locator, text: string, key?: string, clears = false) {
     const menu = this.page.locator('.o-autocomplete--dropdown-menu');
     const item = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text }).first();
     // Enterprise đôi khi trả danh sách rỗng (chỉ dòng Create) khi gõ lúc đang "Searching Autocomplete...": gõ lại tới khi có gợi ý
@@ -39,13 +44,13 @@ export class FormView {
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
     if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
-    if (remember) this.picked.push({ input, text });
+    if (key) this.picked.set(key, { input, text });
   }
 
   /** Chọn lại ô many2one nào bị Odoo xóa trắng sau khi đã nhập (vd khi thêm dòng sản phẩm) */
   private async restorePicked() {
-    for (const { input, text } of this.picked) {
-      if (!new RegExp(escapeRegex(text)).test(await input.inputValue())) await this.pickAutocomplete(input, text);
+    for (const [key, { input, text }] of this.picked) {
+      if (!(await input.inputValue()).trim()) await this.pickAutocomplete(input, text, key);
     }
   }
 
@@ -94,6 +99,7 @@ export class FormView {
   }
 
   async clickButton(name: string) {
+    this.clearPicked();
     await this.page.locator(`.o_form_view button[name="${name}"]:visible`).first().click();
   }
 
@@ -105,7 +111,7 @@ export class FormView {
       if (await save.isVisible()) await save.click({ timeout: 3_000 });
       await expect(save).toBeHidden({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
-    this.picked.length = 0;
+    this.clearPicked();
   }
 
   async expectStatus(text: string | RegExp) {
@@ -125,3 +131,4 @@ const RECORD_URL = /\/(\d+)(?:[?#]|$)|[#&?]id=(\d+)/;
 export function escapeRegex(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
