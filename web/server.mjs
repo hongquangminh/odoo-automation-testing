@@ -20,8 +20,13 @@ import * as statics from './routes/static.mjs';
 const groups = [statics, runs, admin, ai, cases];
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  const p = decodeURIComponent(url.pathname);
+  let url, p;
+  try {
+    url = new URL(req.url, 'http://x');
+    p = decodeURIComponent(url.pathname);
+  } catch {
+    return json(res, { errors: ['URL không hợp lệ'] }, 400);
+  }
   const q = (k) => url.searchParams.get(k);
   try {
     const session = sessionOf(req);
