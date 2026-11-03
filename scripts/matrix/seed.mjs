@@ -44,7 +44,7 @@ for (const [name, type] of [['Cash', 'cash'], ['Card', 'bank']]) {
     const [{ company_id: [company] }] = await call('pos.config', 'read', [[pos], ['company_id']]); // DB nhiều công ty: sổ phải cùng công ty với cửa hàng
     const used = (await call('pos.payment.method', 'search_read', [[['journal_id', '!=', false]]], { fields: ['journal_id'] })).map((m) => m.journal_id[0]);
     journal = type === 'cash' ? await find('account.journal', [['type', '=', 'cash'], ['company_id', '=', company], ['id', 'not in', used]]) : await find('account.journal', [['type', '=', type], ['company_id', '=', company]]);
-    journal ??= await call('account.journal', 'create', [{ name: `${name} POS`, type, company_id: company, code: name.slice(0, 2).toUpperCase() + 'P' }]);
+    journal ??= await call('account.journal', 'create', [{ name: `${name} POS`, type, company_id: company, code: type === 'cash' ? 'CSHP' : 'CRDP' }]);
   }
   const id = await call('pos.payment.method', 'create', [{ name, type, ...(journal && { journal_id: journal }) }]);
   await call('pos.config', 'write', [[pos], { payment_method_ids: [[4, id]] }]);
