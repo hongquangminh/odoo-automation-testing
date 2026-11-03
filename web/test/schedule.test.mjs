@@ -70,7 +70,7 @@ test('lưu lịch và nơi nhận: kiểm tra dữ liệu, mã hoá token', () =
   store.markSchedule(pid, s.id, { lastKey: '2026-10-27' });
   store.saveSchedule(pid, { ...ok, id: s.id, name: 'Đêm 2', days: [1, 2] }); // sửa tên, giữ giờ → giữ lastKey
   assert.deepEqual([store.project(pid).schedules[0].name, store.project(pid).schedules[0].lastKey], ['Đêm 2', '2026-10-27']);
-  store.saveSchedule(pid, { ...ok, id: s.id, time: '03:00' }); // đổi giờ → cho chạy lại
+  store.saveSchedule(pid, { ...ok, id: s.id, time: '03:00' }, vn('2026-10-27T01:00:00')); // đổi sang giờ chưa tới thì cho chạy lại
   assert.equal(store.project(pid).schedules[0].lastKey, undefined);
   store.deleteEnv(pid, envId);
   assert.equal(store.project(pid).schedules.length, 0, 'xoá môi trường thì xoá lịch của nó');
@@ -88,6 +88,42 @@ test('lưu lịch và nơi nhận: kiểm tra dữ liệu, mã hoá token', () =
   store.saveNotify(pid, { clear: ['telegram', 'webhook'] });
   const none = store.notifyConf(store.project(pid));
   assert.deepEqual([none.telegramToken, none.telegramChat, none.webhookUrl], ['', '', '']);
+});
+
+test('lịch mới tạo hoặc vừa đổi giờ: đã qua giờ hôm nay thì gán lastKey để không chạy/báo lỗi đỏ (#111)', () => {
+  const store = openStore({ root: mkdtempSync(join(tmpdir(), 'qc-')), qcUser: 'qc' });
+  const pid = store.createProject('P');
+  store.saveEnv(pid, { name: 'UAT', url: 'https://o.vn', user: 'qc', password: 'x1' });
+  const envId = store.project(pid).envs[0].id;
+  const t10 = vn('2026-10-27T10:00:00'); // 10:00 sáng thứ Ba
+  const t23 = vn('2026-10-27T23:00:00'); // 23:00 tối thứ Ba
+
+  // (a) tạo lịch 02:00 lúc 10:00 sáng → dueSlot không trả lịch đến hạn/expired cho hôm nay
+  store.saveSchedule(pid, { name: 'Đêm', envId, time: '02:00', days: [2] }, t10);
+  const sA = store.project(pid).schedules.find((s) => s.name === 'Đêm');
+  assert.equal(sA.lastKey, '2026-10-27');
+  assert.equal(dueSlot(sA, t10), null);
+
+  // (b) tạo lịch 23:00 lúc 10:00 → vẫn đến hạn lúc 23:00 hôm nay
+  store.saveSchedule(pid, { name: 'Khuya', envId, time: '23:00', days: [2] }, t10);
+  const sB = store.project(pid).schedules.find((s) => s.name === 'Khuya');
+  assert.equal(sB.lastKey, undefined);
+  assert.equal(dueSlot(sB, t10), null);
+  assert.deepEqual(dueSlot(sB, t23), { key: '2026-10-27', expired: false });
+
+  // (c) sửa giờ của lịch có sẵn sang giờ đã qua → không chạy/không failed
+  store.saveSchedule(pid, { ...sB, time: '02:00' }, t10);
+  const sC = store.project(pid).schedules.find((s) => s.id === sB.id);
+  assert.equal(sC.lastKey, '2026-10-27');
+  assert.equal(dueSlot(sC, t10), null);
+
+  // (d) chỉ bật/tắt lịch không làm mất lastKey
+  store.saveSchedule(pid, { ...sC, enabled: false }, t10);
+  const sD1 = store.project(pid).schedules.find((s) => s.id === sB.id);
+  assert.equal(sD1.lastKey, '2026-10-27');
+  store.saveSchedule(pid, { ...sD1, enabled: true }, t10);
+  const sD2 = store.project(pid).schedules.find((s) => s.id === sB.id);
+  assert.equal(sD2.lastKey, '2026-10-27');
 });
 
 test('mỗi kênh gửi đúng địa chỉ, header, nội dung; lỗi được báo và che token', async () => {
