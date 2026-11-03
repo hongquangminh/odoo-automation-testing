@@ -38,7 +38,15 @@ const pos = await ensure('pos.config', [['name', '=', 'Cửa Hàng POS']], { nam
 const have = await call('pos.payment.method', 'search_read', [[['config_ids', 'in', [pos]]]], { fields: ['name'] });
 for (const [name, type] of [['Cash', 'cash'], ['Card', 'bank']]) {
   if (have.some((m) => m.name === name)) continue;
-  const id = await call('pos.payment.method', 'create', [{ name, type }]);
+  // Odoo 18: type suy ra từ sổ nhật ký (không có thì thành "pay_later" và POS Enterprise báo lỗi total_due khi thanh toán); mỗi sổ Cash chỉ gắn được 1 phương thức nên lấy sổ chưa dùng hoặc tạo mới
+  let journal;
+  if (major === 18) {
+    const [{ company_id: [company] }] = await call('pos.config', 'read', [[pos], ['company_id']]); // DB nhiều công ty: sổ phải cùng công ty với cửa hàng
+    const used = (await call('pos.payment.method', 'search_read', [[['journal_id', '!=', false]]], { fields: ['journal_id'] })).map((m) => m.journal_id[0]);
+    journal = type === 'cash' ? await find('account.journal', [['type', '=', 'cash'], ['company_id', '=', company], ['id', 'not in', used]]) : await find('account.journal', [['type', '=', type], ['company_id', '=', company]]);
+    journal ??= await call('account.journal', 'create', [{ name: `${name} POS`, type, company_id: company, code: name.slice(0, 2).toUpperCase() + 'P' }]);
+  }
+  const id = await call('pos.payment.method', 'create', [{ name, type, ...(journal && { journal_id: journal }) }]);
   await call('pos.config', 'write', [[pos], { payment_method_ids: [[4, id]] }]);
 }
 
