@@ -1200,5 +1200,3 @@ test('GET /api/file?download=1: tải file ở dự án thứ 2 trở đi không
   assert.equal(resWithHeader.status, 200);
   assert.equal(await resWithHeader.text(), text2);
 });
-
-

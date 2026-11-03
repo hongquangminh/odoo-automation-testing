@@ -10,7 +10,7 @@ import { current } from '../lib/runner.mjs';
 import { store } from '../lib/store.mjs';
 import { loadData, loadTemplates, pickTemplate } from '../lib/templates.mjs';
 
-export async function handle({ req, res, p, q, ids = [], project, env, conn, qc, noProject }) {
+export async function handle({ req, res, p, q, ids, project, env, conn, qc, noProject }) {
   if (req.method === 'GET' && p === '/api/file') {
     const dl = q('download') != null;
     const f = dl ? qcPath(q('path'), ids) : qc(q('path'));
