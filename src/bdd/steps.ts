@@ -1,7 +1,7 @@
 import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
-import { escapeRegex } from '../pages/FormView';
+import { escapeRegex, FormView } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
 import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
@@ -35,6 +35,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   },
 
   'Bấm nút': async ({ page }, text) => {
+    FormView.clearPicked(page);
     const major = await odooMajor(page.request);
     // hộp thoại xác nhận "Ok" chỉ có từ Odoo 19; bản cũ hủy luôn nên bỏ qua nếu không thấy hộp thoại
     if (!(await dismissConfirm(page, text, major))) await buttonLocator(page, text).click();
@@ -71,6 +72,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
   // vd: đang ở phiếu nhận hàng, quay lại đơn mua vừa mở nó ra
   'Quay lại': async ({ page }) => {
+    FormView.clearPicked(page);
     await page.locator('.o_breadcrumb .breadcrumb-item:not(.active) a, .o_breadcrumb .o_back_button').filter({ visible: true }).last().click();
   },
 

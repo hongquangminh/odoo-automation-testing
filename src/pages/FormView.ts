@@ -4,10 +4,32 @@ import { Locator, Page, expect } from '@playwright/test';
 export class FormView {
   readonly root: Locator;
   /** Ô many2one trên form đã chọn bằng bước "Nhập": Enterprise có thể xóa trắng sau đó (partner_autocomplete), nên kiểm tra lại trước khi lưu */
-  private readonly picked: { input: Locator; text: string }[] = [];
+  private static readonly pickedByPage = new WeakMap<Page, { input: Locator; text: string }[]>();
 
   constructor(protected readonly page: Page) {
     this.root = page.locator('.o_form_view').first();
+    if (!FormView.pickedByPage.has(page)) {
+      FormView.pickedByPage.set(page, []);
+    }
+  }
+
+  /** Xóa danh sách ô đã nhớ khi chuyển màn hình hoặc sau khi lưu */
+  static clearPicked(page: Page) {
+    const list = FormView.pickedByPage.get(page);
+    if (list) list.length = 0;
+  }
+
+  clearPicked() {
+    FormView.clearPicked(this.page);
+  }
+
+  private get picked(): { input: Locator; text: string }[] {
+    let list = FormView.pickedByPage.get(this.page);
+    if (!list) {
+      list = [];
+      FormView.pickedByPage.set(this.page, list);
+    }
+    return list;
   }
 
   field(name: string): Locator {
@@ -39,13 +61,23 @@ export class FormView {
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
     if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
-    if (remember) this.picked.push({ input, text });
+    if (remember) {
+      let updated = false;
+      for (let i = 0; i < this.picked.length; i++) {
+        if (await isSameInput(this.picked[i].input, input)) {
+          this.picked[i] = { input, text };
+          updated = true;
+          break;
+        }
+      }
+      if (!updated) this.picked.push({ input, text });
+    }
   }
 
   /** Chọn lại ô many2one nào bị Odoo xóa trắng sau khi đã nhập (vd khi thêm dòng sản phẩm) */
   private async restorePicked() {
     for (const { input, text } of this.picked) {
-      if (!new RegExp(escapeRegex(text)).test(await input.inputValue())) await this.pickAutocomplete(input, text);
+      if (!(await input.inputValue()).trim()) await this.pickAutocomplete(input, text);
     }
   }
 
@@ -94,6 +126,7 @@ export class FormView {
   }
 
   async clickButton(name: string) {
+    this.clearPicked();
     await this.page.locator(`.o_form_view button[name="${name}"]:visible`).first().click();
   }
 
@@ -105,7 +138,7 @@ export class FormView {
       if (await save.isVisible()) await save.click({ timeout: 3_000 });
       await expect(save).toBeHidden({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
-    this.picked.length = 0;
+    this.clearPicked();
   }
 
   async expectStatus(text: string | RegExp) {
@@ -124,4 +157,20 @@ const RECORD_URL = /\/(\d+)(?:[?#]|$)|[#&?]id=(\d+)/;
 
 export function escapeRegex(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** So sánh hai Locator xem có trỏ tới cùng một phần tử DOM ô input không */
+async function isSameInput(a: Locator, b: Locator): Promise<boolean> {
+  if (a === b) return true;
+  try {
+    const handle = await a.elementHandle();
+    if (!handle) return false;
+    try {
+      return await b.evaluate((el, other) => el === other, handle);
+    } finally {
+      await handle.dispose();
+    }
+  } catch {
+    return false;
+  }
 }
