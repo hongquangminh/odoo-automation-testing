@@ -1,7 +1,7 @@
 // npm run test:web — Odoo giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { labelHint, labelWarnings, suggest } from '../lib/odoo-labels.mjs';
+import { labelHint, labelWarnings, menuPaths, suggest } from '../lib/odoo-labels.mjs';
 
 const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
 <field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>
@@ -23,7 +23,7 @@ globalThis.fetch = async (url, opts = {}) => {
   }[path];
   const menus = { root: { children: [1] }, 1: { name: 'Sales', children: [2], actionID: 0 }, 2: { name: 'Orders', children: [3], actionID: 0 }, 3: { name: 'Quotations', children: [], actionID: 9 } };
   // không dùng Response vì nó chặn header set-cookie
-  return { headers: new Map([['set-cookie', 'session_id=x; Path=/']]), json: async () => (path === '/web/webclient/load_menus' ? menus : { result }) };
+  return { headers: new Headers([['set-cookie', 'session_id=x; Path=/']]), json: async () => (path === '/web/webclient/load_menus' ? menus : { result }) };
 };
 const s = { odooUrl: 'odoo.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' };
 const text = 'Kịch bản: A\n    Biết mở menu "Sales > Orders > Quotations"\n    Khi bấm nút "Con"\n    Và nhập "Customer" là "An"\n    Thì kiểm tra trạng thái là "';
@@ -71,4 +71,58 @@ test('Odoo trả trang HTML (502) thì báo lỗi dễ hiểu, không lộ lỗi
     const [w] = await labelWarnings({ ...s, odooUrl: 'down.test' }, 'Khi mở menu "Sales > Orders > Quotations"');
     assert.match(w, /^Không kiểm tra được nhãn với Odoo: Odoo đang không phản hồi \(HTTP 502\)/);
   } finally { globalThis.fetch = prev; }
+});
+
+test('nhiều Set-Cookie (proxy/Cloudflare): cookie gửi ở request sau chứa session_id', async () => {
+  const prev = globalThis.fetch;
+  let sentCookie = null;
+  globalThis.fetch = async (url, opts) => {
+    const path = new URL(url).pathname;
+    if (path === '/web/session/authenticate') {
+      return {
+        headers: new Headers([
+          ['set-cookie', '__cf_bm=x; path=/'],
+          ['set-cookie', 'session_id=abc; path=/'],
+        ]),
+        json: async () => ({ result: { uid: 2, user_context: { lang: 'en_US' } } }),
+      };
+    }
+    sentCookie = opts?.headers?.cookie;
+    return {
+      headers: new Headers(),
+      json: async () => ({ root: { children: [] } }),
+    };
+  };
+  try {
+    await menuPaths({ odooUrl: 'multi-cookie.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' });
+    assert.match(sentCookie, /session_id=abc/);
+    assert.equal(sentCookie, '__cf_bm=x; session_id=abc');
+  } finally {
+    globalThis.fetch = prev;
+  }
+});
+
+test('không có Set-Cookie trong phản hồi đăng nhập: không văng TypeError', async () => {
+  const prev = globalThis.fetch;
+  let sentCookie = null;
+  globalThis.fetch = async (url, opts) => {
+    const path = new URL(url).pathname;
+    if (path === '/web/session/authenticate') {
+      return {
+        headers: new Headers(),
+        json: async () => ({ result: { uid: 2, user_context: { lang: 'en_US' } } }),
+      };
+    }
+    sentCookie = opts?.headers?.cookie;
+    return {
+      headers: new Headers(),
+      json: async () => ({ root: { children: [] } }),
+    };
+  };
+  try {
+    await menuPaths({ odooUrl: 'no-cookie.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' });
+    assert.equal(sentCookie, '');
+  } finally {
+    globalThis.fetch = prev;
+  }
 });
