@@ -3,6 +3,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withScheme } from './odoo-labels.mjs';
 import { CHANNELS, dueSlot } from './schedule.mjs';
 
 const FIELDS = Object.values(CHANNELS).flatMap((c) => c.fields);
@@ -15,6 +16,35 @@ const need = (ok, msg) => { if (!ok) throw new Invalid(msg); };
 /** Vai trò ghi sẵn cho tài khoản test chính của môi trường (tag @vai-tro-mac-dinh); vai trò thêm không được trùng tên này */
 export const DEFAULT_ROLE = 'Mặc định';
 export const slug = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+/** Chuẩn hoá origin (scheme + host + port), URL không hợp lệ trả về '' */
+function originOf(url) {
+  if (!url || typeof url !== 'string' || !url.trim()) return '';
+  try {
+    return new URL(withScheme(url.trim())).origin;
+  } catch {
+    return '';
+  }
+}
+
+/** Kiểm tra hai URL có cùng origin hay không. URL không hợp lệ coi như khác origin */
+export function sameOrigin(a, b) {
+  const oA = originOf(a), oB = originOf(b);
+  return Boolean(oA && oB && oA === oB);
+}
+
+/** So sánh cấu hình AI có cùng nhà cung cấp và cùng origin baseUrl hay không */
+export function isSameAiTarget(savedAi, newAi) {
+  const oldProv = (savedAi?.provider || '').trim();
+  const newProv = (newAi?.provider || '').trim();
+  if (oldProv !== newProv) return false;
+
+  const oldBase = (savedAi?.baseUrl || '').trim();
+  const newBase = (newAi?.baseUrl || '').trim();
+  if (!oldBase && !newBase) return true;
+  if (!oldBase || !newBase) return false;
+  return sameOrigin(oldBase, newBase);
+}
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
 const writeSecret = (file, data) => { writeFileSync(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data), { mode: 0o600 }); renameSync(file + '.tmp', file); };
 
@@ -117,17 +147,17 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       odooUrl: env.url, odooDb: env.db, odooUser: env.user, odooPassword: unseal(env.password),
       odooRoles: [{ name: DEFAULT_ROLE, user: env.user, password: unseal(env.password) }, ...(env.roles ?? []).map((r) => ({ name: r.name, user: r.user, password: unseal(r.password) }))].map((r) => ({ ...r, slug: slug(r.name) })),
     } : {}),
-    /** Vai trò thêm đã đọc từ form (ô mật khẩu trống = giữ mật khẩu đã lưu của vai trò cùng tên trong `e`); `plain` = true trả mật khẩu rõ để thử kết nối */
-    parseRoles(roles, e, plain) {
+    /** Vai trò thêm đã đọc từ form (ô mật khẩu trống = giữ mật khẩu đã lưu nếu cùng origin); `plain` = true trả mật khẩu rõ để thử kết nối */
+    parseRoles(roles, e, plain, same = true) {
       const out = (roles ?? []).map((r) => {
-        const name = trim(r.name), old = e?.roles?.find((o) => o.name.toLowerCase() === name.toLowerCase());
+        const name = trim(r.name), old = same ? e?.roles?.find((o) => o.name.toLowerCase() === name.toLowerCase()) : null;
         need(name && trim(r.user), 'Mỗi vai trò cần có tên và tài khoản Odoo');
         const password = trim(r.password) || (plain ? unseal(old?.password) : old?.password);
         return { name, user: trim(r.user), password: trim(r.password) && !plain ? seal(trim(r.password)) : password };
       });
       for (const r of out) {
         need(slug(r.name) && slug(r.name) !== slug(DEFAULT_ROLE), `Tên vai trò "${r.name}" không hợp lệ hoặc trùng "${DEFAULT_ROLE}" (tài khoản test chính)`);
-        need(r.password, `Nhập mật khẩu cho vai trò "${r.name}"`);
+        need(r.password, same ? `Nhập mật khẩu cho vai trò "${r.name}"` : `Đổi địa chỉ Odoo: nhập lại mật khẩu cho vai trò "${r.name}"`);
       }
       need(new Set(out.map((r) => slug(r.name))).size === out.length, 'Có 2 vai trò trùng tên');
       return out;
@@ -143,12 +173,15 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       save();
       return id;
     },
-    /** Đổi tên và cấu hình AI của dự án; ô API key để trống = giữ nguyên */
+    /** Đổi tên và cấu hình AI của dự án; ô API key để trống: cùng provider + origin baseUrl thì giữ nguyên, khác thì xoá */
     saveProject(id, { name, ai = {} }) {
       const p = must(id);
       need(trim(name), 'Nhập tên dự án');
       p.name = trim(name);
-      p.ai = { provider: trim(ai.provider), baseUrl: trim(ai.baseUrl), model: trim(ai.model), apiKey: trim(ai.apiKey) ? seal(trim(ai.apiKey)) : p.ai.apiKey };
+      const next = { provider: trim(ai.provider), baseUrl: trim(ai.baseUrl), model: trim(ai.model) };
+      const same = isSameAiTarget(p.ai, next);
+      const apiKey = trim(ai.apiKey) ? seal(trim(ai.apiKey)) : (same ? p.ai.apiKey : '');
+      p.ai = { ...next, apiKey };
       save();
     },
     /** Xoá dự án khỏi danh sách và khỏi quyền của mọi tài khoản; dữ liệu trên đĩa do nơi gọi xoá. Không xoá dự án cuối cùng */
@@ -163,12 +196,13 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       const p = must(pid);
       const e = p.envs.find((x) => x.id === b.id);
       need(trim(b.name) && trim(b.url) && trim(b.user), 'Điền đủ tên, địa chỉ và tài khoản test');
-      need(e || trim(b.password), 'Nhập mật khẩu cho môi trường mới');
+      const same = !e || sameOrigin(b.url, e.url);
+      need(same ? (e || trim(b.password)) : trim(b.password), same ? 'Nhập mật khẩu cho môi trường mới' : 'Đổi địa chỉ Odoo: nhập lại mật khẩu');
       need(!p.envs.some((x) => x !== e && x.name.toLowerCase() === trim(b.name).toLowerCase()), 'Đã có môi trường trùng tên này');
       // dữ liệu riêng cho bộ test mẫu (demo → thật): bỏ ô trống; dấu " làm hỏng cú pháp Gherkin
       const data = Object.fromEntries(Object.entries(b.data ?? {}).map(([k, v]) => [k, trim(v)]).filter(([, v]) => v));
       need(!Object.values(data).some((v) => /["\n]/.test(v)), 'Dữ liệu mẫu không được chứa dấu " hoặc xuống dòng');
-      const next = { id: e?.id ?? newId('e'), name: trim(b.name), url: trim(b.url), db: trim(b.db), user: trim(b.user), data, roles: this.parseRoles(b.roles, e), password: trim(b.password) ? seal(trim(b.password)) : e.password };
+      const next = { id: e?.id ?? newId('e'), name: trim(b.name), url: trim(b.url), db: trim(b.db), user: trim(b.user), data, roles: this.parseRoles(b.roles, e, false, same), password: trim(b.password) ? seal(trim(b.password)) : e.password };
       e ? Object.assign(e, next) : p.envs.push(next);
       save();
     },
