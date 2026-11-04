@@ -131,6 +131,9 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
   // tài khoản QC trong .env luôn có mặt; bản ghi không có mật khẩu mà không phải tài khoản đó (đã đổi WEB_USER) thì bỏ
   for (const [u, rec] of Object.entries(db.users)) if (!rec.hash && u !== qcUser) delete db.users[u];
   db.users[qcUser] ??= { projects: [] };
+  for (const u of new Set(reserved)) {
+    if (db.users[u]?.hash) console.warn(`tài khoản ${u} trong runs/projects.json trùng tài khoản .env, mật khẩu đã lưu của nó bị bỏ qua`);
+  }
 
   const project = (id) => db.projects.find((p) => p.id === id);
   const must = (id) => { const p = project(id); need(p, 'Không có dự án này'); return p; };
@@ -313,7 +316,7 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       return gone;
     },
     /** Đăng nhập bằng tài khoản do admin tạo */
-    verify(user, password) { const h = db.users[user]?.hash; return !!h && checkPw(password, h); },
+    verify(user, password) { if (reserved.includes(user)) return false; const h = db.users[user]?.hash; return !!h && checkPw(password, h); },
   };
 }
 const newId = (p) => p + randomBytes(4).toString('hex');

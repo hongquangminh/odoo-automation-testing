@@ -190,3 +190,25 @@ test('vai trò Odoo thêm: mã hoá mật khẩu, giữ mật khẩu cũ khi đ�
   assert.throws(() => store.saveEnv('default', { ...env, id: saved.id, roles: [{ name: 'Kho', user: 'kho' }] }), /mật khẩu cho vai trò "Kho"/);
   assert.throws(() => store.saveEnv('default', { ...env, id: saved.id, roles: [{ name: 'Kho' }] }), /tên và tài khoản/);
 });
+
+test('tài khoản trùng .env: bỏ qua mật khẩu đã lưu và cảnh báo (issue #132)', () => {
+  const root = legacyRoot();
+  const BOB_PW = rnd(), ALICE_PW = rnd();
+  const s1 = open(root, { reserved: [] });
+  s1.saveUser('bob', BOB_PW);
+  s1.saveUser('alice', ALICE_PW);
+  assert.ok(s1.verify('bob', BOB_PW));
+  assert.ok(s1.verify('alice', ALICE_PW));
+
+  const warns = [];
+  const origWarn = console.warn;
+  console.warn = (...args) => { warns.push(args.join(' ')); };
+  try {
+    const s2 = open(root, { reserved: ['bob'] });
+    assert.equal(s2.verify('bob', BOB_PW), false);
+    assert.equal(s2.verify('alice', ALICE_PW), true);
+    assert.ok(warns.some((w) => w.includes('tài khoản bob trong runs/projects.json trùng tài khoản .env, mật khẩu đã lưu của nó bị bỏ qua')));
+  } finally {
+    console.warn = origWarn;
+  }
+});
