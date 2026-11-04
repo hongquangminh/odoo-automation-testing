@@ -3,7 +3,7 @@ import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
 import { revokeSessions } from '../lib/auth.mjs';
 import { listCases } from '../lib/cases.mjs';
 import { busy, json, readBody } from '../lib/http.mjs';
-import { notJson, withScheme } from '../lib/odoo-labels.mjs';
+import { isRedirect, notJson, redirectError, withScheme } from '../lib/odoo-labels.mjs';
 import { Invalid, isSameAiTarget, sameOrigin, slug } from '../lib/projects.mjs';
 import { current } from '../lib/runner.mjs';
 import { purge } from '../lib/runs.mjs';
@@ -26,10 +26,12 @@ const SUPPORTED_ODOO = [17, 18, 19, 20];
 async function testOdoo(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
   try {
-    const r = await fetch(`${withScheme(s.odooUrl)}/web/session/authenticate`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
+    const base = withScheme(s.odooUrl);
+    const r = await fetch(`${base}/web/session/authenticate`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000), redirect: 'manual',
       body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: s.odooDb, login: s.odooUser, password: s.odooPassword } }),
     });
+    if (isRedirect(r)) return { ok: false, message: redirectError(r, base).message };
     const d = await r.json().catch(() => null);
     if (d?.result?.uid) {
       const major = d.result.server_version_info?.[0]; // authenticate trả cả phiên bản máy chủ

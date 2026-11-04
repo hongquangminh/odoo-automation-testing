@@ -26,16 +26,30 @@ export const notJson = (status) => new Error(status >= 500
   ? `Odoo đang không phản hồi (HTTP ${status}), máy chủ có thể đang tắt hoặc đang khởi động lại. Thử lại sau vài phút, nếu vẫn lỗi báo admin`
   : `Địa chỉ Odoo trả về trang web thay vì dữ liệu (HTTP ${status}). Admin kiểm tra địa chỉ trong ⚙ Cấu hình dự án`);
 
+export const isRedirect = (r) => (r.status >= 300 && r.status < 400) || r.type === 'opaqueredirect';
+
+export function redirectError(r, base) {
+  let dest = '';
+  const loc = r.headers?.get?.('location');
+  if (loc) {
+    try { dest = new URL(loc, base).origin; } catch {}
+  }
+  const code = (r.status >= 300 && r.status < 400) ? `HTTP ${r.status}` : 'HTTP 30x';
+  const hint = dest ? ` (ví dụ ${dest})` : ' (ví dụ https://…)';
+  return new Error(`Địa chỉ Odoo chuyển hướng sang nơi khác (${code}). Admin kiểm tra và nhập đúng địa chỉ cuối cùng${hint} trong ⚙ Cấu hình dự án`);
+}
+
 /** Odoo client theo cấu hình hiện tại; đăng nhập lại khi phiên hết hạn */
-function client(s) {
+export function client(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) throw new Error('Admin chưa cấu hình kết nối Odoo');
   const base = withScheme(s.odooUrl);
   const key = `${base}|${s.odooDb}|${s.odooUser}|${s.odooPassword}`;
   const login = () => cached(`session|${key}`, async () => {
     const r = await fetch(`${base}/web/session/authenticate`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000), redirect: 'manual',
       body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { db: s.odooDb, login: s.odooUser, password: s.odooPassword } }),
     });
+    if (isRedirect(r)) throw redirectError(r, base);
     const d = await r.json().catch(() => { throw notJson(r.status); });
     if (!d.result?.uid) throw new Error('Không đăng nhập được Odoo, admin kiểm tra trang Cấu hình');
     return { cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), context: d.result.user_context };
@@ -43,8 +57,9 @@ function client(s) {
   async function req(path, params, retry = true) {
     const { cookie } = await login();
     const r = await fetch(base + path, params
-      ? { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params }), signal: AbortSignal.timeout(20_000) }
-      : { headers: { cookie }, signal: AbortSignal.timeout(20_000) });
+      ? { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params }), signal: AbortSignal.timeout(20_000), redirect: 'manual' }
+      : { headers: { cookie }, signal: AbortSignal.timeout(20_000), redirect: 'manual' });
+    if (isRedirect(r)) throw redirectError(r, base);
     const d = await r.json().catch(() => null);
     const expired = !d || d.error?.code === 100;
     if (expired && retry) { cache.delete(`session|${key}`); return req(path, params, false); }
