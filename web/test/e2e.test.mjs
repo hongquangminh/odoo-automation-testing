@@ -536,6 +536,7 @@ test('Kết quả chạy: gắn ticket cho kịch bản lỗi, link dùng lại 
     assert.match(await page.textContent(tkBtn), /Sửa ticket/);
     assert.ok(!((await page.getAttribute(tkBtn, 'class')) || '').split(/\s+/).includes('link'));
     assert.ok(await page.getAttribute(tkBtn, 'title'));
+    assert.equal(await page.locator(`tr[data-detail="${ids[1]}"]`).getByRole('button', { name: /Sửa ticket/ }).count(), 1); // tên đọc cho screen reader khớp chữ trên nút
     // lần chạy khác, cùng môi trường + kịch bản: dùng lại link; tải lại trang vẫn còn
     await page.reload();
     await page.waitForSelector(`#r-${ids[0]}`);
