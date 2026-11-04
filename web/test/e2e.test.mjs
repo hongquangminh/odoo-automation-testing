@@ -1227,3 +1227,104 @@ test('GET /api/file?download=1: tải file ở dự án thứ 2 trở đi không
   assert.equal(resWithHeader.status, 200);
   assert.equal(await resWithHeader.text(), text2);
 });
+
+test('Issue #109: thu hồi phiên sau reset mật khẩu, xoá tài khoản; tạo lại cùng tên cookie cũ vẫn 401', async () => {
+  const u = 'audit-user-109';
+  const NEW_PW = randomBytes(9).toString('hex'); // hằng sinh ngẫu nhiên như TEST_PW để công cụ quét bí mật không bắt nhầm
+  const RECREATED_PW = randomBytes(9).toString('hex');
+
+  // 1. Admin tạo tài khoản u (own: true)
+  const createRes = await post('/api/admin/users', { user: u, password: TEST_PW, own: true });
+  assert.equal(createRes.status, 200);
+
+  // u đăng nhập và giữ cookie phiên cũ (cookieOld)
+  const loginRes1 = await fetch(`${BASE}/api/login`, {
+    method: 'POST',
+    body: JSON.stringify({ user: u, password: TEST_PW }),
+  });
+  assert.equal(loginRes1.status, 200);
+  const cookieOld = loginRes1.headers.get('set-cookie').split(';')[0];
+
+  // Cookie cũ gọi /api/state thành công
+  const stateOldBefore = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieOld } });
+  assert.equal(stateOldBefore.status, 200);
+
+  // 2. Admin đổi mật khẩu của u
+  const resetRes = await post('/api/admin/users', { user: u, password: NEW_PW, own: true });
+  assert.equal(resetRes.status, 200);
+
+  // Admin thực hiện thao tác không bị mất phiên
+  const adminState1 = await fetch(`${BASE}/api/state`, { headers: { cookie } });
+  assert.equal(adminState1.status, 200);
+
+  // Cookie cũ nhận 401 sau khi reset mật khẩu
+  const stateOldAfterReset = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieOld } });
+  assert.equal(stateOldAfterReset.status, 401);
+
+  // Đăng nhập bằng mật khẩu mới vẫn được
+  const loginRes2 = await fetch(`${BASE}/api/login`, {
+    method: 'POST',
+    body: JSON.stringify({ user: u, password: NEW_PW }),
+  });
+  assert.equal(loginRes2.status, 200);
+  const cookieNew = loginRes2.headers.get('set-cookie').split(';')[0];
+  const stateNew = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieNew } });
+  assert.equal(stateNew.status, 200);
+
+  // 3. Admin xoá tài khoản u
+  const delRes = await post('/api/admin/users/delete', { user: u });
+  assert.equal(delRes.status, 200);
+
+  // Admin thực hiện thao tác xoá không bị mất phiên
+  const adminState2 = await fetch(`${BASE}/api/state`, { headers: { cookie } });
+  assert.equal(adminState2.status, 200);
+
+  // Cả cookie cũ và cookie mới (của tài khoản đã bị xoá) đều nhận 401 ngay sau xoá
+  const stateOldAfterDel = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieOld } });
+  assert.equal(stateOldAfterDel.status, 401);
+  const stateNewAfterDel = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieNew } });
+  assert.equal(stateNewAfterDel.status, 401);
+
+  // 4. Admin tạo lại tài khoản cùng tên u (own: true, mật khẩu khác)
+  const recreateRes = await post('/api/admin/users', { user: u, password: RECREATED_PW, own: true });
+  assert.equal(recreateRes.status, 200);
+
+  // Đăng nhập tài khoản mới
+  const loginRes3 = await fetch(`${BASE}/api/login`, {
+    method: 'POST',
+    body: JSON.stringify({ user: u, password: RECREATED_PW }),
+  });
+  assert.equal(loginRes3.status, 200);
+  const cookieRecreated = loginRes3.headers.get('set-cookie').split(';')[0];
+  const stateRecreated = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieRecreated } });
+  assert.equal(stateRecreated.status, 200);
+  const pRecreatedId = (await stateRecreated.json()).project.id;
+
+  // Cookie cũ và cookie thứ 2 vẫn nhận 401
+  const stateOldOnRecreated = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieOld } });
+  assert.equal(stateOldOnRecreated.status, 401);
+  const stateNewOnRecreated = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieNew } });
+  assert.equal(stateNewOnRecreated.status, 401);
+
+  // Cookie cũ không xem hoặc sửa được dự án của tài khoản mới
+  const getProjOld = await fetch(`${BASE}/api/admin/project`, {
+    headers: { cookie: cookieOld, 'x-project': pRecreatedId },
+  });
+  assert.equal(getProjOld.status, 401);
+
+  const editProjOld = await fetch(`${BASE}/api/admin/project`, {
+    method: 'POST',
+    headers: { cookie: cookieOld, 'x-project': pRecreatedId },
+    body: JSON.stringify({ name: 'Dự án đã bị sửa' }),
+  });
+  assert.equal(editProjOld.status, 401);
+
+  // 5. Đăng xuất vẫn hoạt động đúng như cũ
+  const logoutRes = await fetch(`${BASE}/api/logout`, {
+    method: 'POST',
+    headers: { cookie: cookieRecreated },
+  });
+  assert.equal(logoutRes.status, 200);
+  const stateAfterLogout = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieRecreated } });
+  assert.equal(stateAfterLogout.status, 401);
+});

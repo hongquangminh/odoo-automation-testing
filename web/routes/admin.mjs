@@ -1,5 +1,6 @@
 // Cấu hình dự án, môi trường, lịch, thông báo, AI và tài khoản (trang Cấu hình, Tài khoản).
 import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
+import { revokeSessions } from '../lib/auth.mjs';
 import { listCases } from '../lib/cases.mjs';
 import { busy, json, readBody } from '../lib/http.mjs';
 import { notJson, withScheme } from '../lib/odoo-labels.mjs';
@@ -55,7 +56,7 @@ export async function handle({ req, res, p, session, role, project }) {
     // Trang Tài khoản hệ thống: không phụ thuộc dự án đang chọn nên đứng trước kiểm tra dự án
     const userRows = () => Object.entries(store.db.users).map(([user, u]) => ({ user, managed: !!u.hash, own: !!u.own, projects: u.projects.length }));
     if (req.method === 'GET' && p === '/api/admin/users') return json(res, { users: userRows() });
-    if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), json(res, { users: userRows() });
+    if (req.method === 'POST' && p === '/api/admin/users') return store.saveUser(body.user, body.password, body.own), body.password && revokeSessions(body.user), json(res, { users: userRows() });
     if (req.method === 'POST' && p === '/api/admin/users/role') {
       if (current.id) return busy(res);
       store.setRole(body.user, !!body.own);
@@ -64,6 +65,7 @@ export async function handle({ req, res, p, session, role, project }) {
     if (req.method === 'POST' && p === '/api/admin/users/delete') {
       if (current.id) return busy(res);
       store.deleteUser(body.user).forEach(purge);
+      revokeSessions(body.user);
       return json(res, { users: userRows() });
     }
     if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);

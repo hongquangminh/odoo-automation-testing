@@ -15,10 +15,15 @@ export const checkLogin = (user, password) => {
 // shortcut: phiên lưu trong bộ nhớ, server khởi động lại thì phải đăng nhập lại; cần giữ phiên qua deploy thì lưu ra file
 export const SESSIONS = new Map(); // token → { role, user, expires }
 export const SESSION_MS = 12 * 3600_000;
+export const revokeSessions = (user) => {
+  const u = String(user ?? '').trim();
+  for (const [token, s] of SESSIONS) if (s.user === u) SESSIONS.delete(token);
+};
 export const sessionOf = (req) => {
   const token = /(?:^|;\s*)qc_session=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
   const s = token && SESSIONS.get(token);
   if (!s || s.expires < Date.now()) return (token && SESSIONS.delete(token), null);
+  if (s.user !== WEB_USER && s.user !== ADMIN_USER && !store.db.users[s.user]) return (SESSIONS.delete(token), null);
   return { token, ...s };
 };
 export const cookie = (req, token, maxAge) => `qc_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
