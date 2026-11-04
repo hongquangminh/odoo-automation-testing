@@ -709,6 +709,7 @@ test('Nhập file: xem trước tên kịch bản, file lỗi bị bỏ, file tr
   assert.match((await xlsx('id:SO-1', 'id:SO-1')).join('\n'), /id\.xlsx .*@id:SO-1 bị trùng/);
   assert.deepEqual(await xlsx('id:SO-1', 'id:SO-2'), []);
   const page = await newPage();
+  await page.route('**/api/ai?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Ổn', issues: [] }) }));
   await page.goto(BASE + '/');
   await page.waitForSelector('#cases input[data-name]');
   await page.setInputFiles('#up', [{ name: 'xem-truoc.feature', mimeType: 'text/plain', buffer: Buffer.from(FEATURE('Xem trước')) }, { name: 'hong.feature', mimeType: 'text/plain', buffer: Buffer.from('không phải gherkin') }]);
@@ -812,6 +813,7 @@ test('Cấu hình: "Lưu rồi tiếp tục" lưu form đang sửa rồi mới c
 
 test('Soạn kịch bản: báo chưa lưu/đã lưu, hỏi trước khi ghi đè file trùng tên, mất mạng không mất nội dung', async () => {
   const page = await newPage();
+  await page.route('**/api/ai?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Ổn', issues: [] }) }));
   await page.goto(BASE + '/editor');
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
   assert.equal(await page.isHidden('#state'), true);
@@ -1026,6 +1028,7 @@ test('Kịch bản: nút Dừng ở banner đang chạy hỏi xác nhận rồi 
 
 test('Soạn kịch bản: đổi tên trong lúc kiểm tra file thì vẫn ghi đúng tên đã chụp; lỗi 500 khi kiểm tra thì không ghi', async () => {
   const page = await newPage();
+  await page.route('**/api/ai?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Ổn', issues: [] }) }));
   await page.goto(BASE + '/editor');
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
   await page.fill('#name', 'doi-ten-a.feature');
