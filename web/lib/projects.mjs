@@ -3,7 +3,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CHANNELS } from './schedule.mjs';
+import { CHANNELS, dueSlot } from './schedule.mjs';
 
 const FIELDS = Object.values(CHANNELS).flatMap((c) => c.fields);
 export const DEFAULT_PROJECT = 'default';
@@ -197,7 +197,7 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
     },
 
     /** Lịch chạy test tự động: chạy `tag` (trống = mọi kịch bản) trên môi trường `envId` lúc `time` (giờ VN) vào các thứ `days` (0 = Chủ nhật) */
-    saveSchedule(pid, b) {
+    saveSchedule(pid, b, now = Date.now()) {
       const p = must(pid);
       need(trim(b.name), 'Nhập tên lịch');
       need(p.envs.some((e) => e.id === b.envId), 'Chọn môi trường để chạy');
@@ -207,7 +207,10 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       p.schedules ??= [];
       const old = p.schedules.find((s) => s.id === b.id);
       const next = { id: old?.id ?? newId('s'), name: trim(b.name), envId: b.envId, tag: trim(b.tag), time: b.time, days, enabled: b.enabled !== false, onlyFail: !!b.onlyFail, lastKey: old?.lastKey, last: old?.last };
-      if (old && (old.time !== next.time || old.days.join() !== next.days.join())) next.lastKey = undefined; // đổi giờ thì cho chạy lại trong ngày
+      if (!old || old.time !== next.time || old.days.join() !== next.days.join()) {
+        const due = dueSlot({ ...next, enabled: true, lastKey: undefined }, now);
+        next.lastKey = due ? due.key : undefined; // khung giờ hôm nay đã qua thì hẹn sang lần kế tiếp, chưa qua thì cho chạy hôm nay
+      }
       old ? Object.assign(old, next) : p.schedules.push(next);
       save();
     },
