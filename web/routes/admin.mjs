@@ -23,7 +23,7 @@ const adminView = (p, listUsers) => ({
 /** Bản Odoo hỗ trợ chính thức (20: chưa phát hành bản ổn định, đang giả định giống 18/19; xem src/odoo-version.ts) */
 const SUPPORTED_ODOO = [17, 18, 19, 20];
 
-export async function testOdoo(s) {
+async function testOdoo(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
   try {
     const base = withScheme(s.odooUrl);

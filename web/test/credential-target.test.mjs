@@ -355,5 +355,12 @@ test('issue #131: Odoo redirect không chuyển tiếp mật khẩu/cookie sang 
       }
     );
     assert.equal(bRequests.length, 0, 'Server B không được nhận request nào chứa cookie phiên');
+
+    // nhánh POST JSON-RPC (có params) kèm cookie cũng không được đi theo redirect
+    await assert.rejects(
+      () => client({ odooUrl: mockRedirAUrl, odooDb: 'testdb_cookie_post', odooUser: 'testuser_cookie', odooPassword: FAKE_PASSWORD }).req('/web/action/load', { action_id: 1 }),
+      /Địa chỉ Odoo chuyển hướng sang nơi khác/,
+    );
+    assert.equal(bRequests.length, 0, 'Server B không được nhận POST nào chứa cookie phiên');
   });
 });
