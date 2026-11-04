@@ -313,7 +313,7 @@ function renderNotify() {
     <summary>${esc(c.name)} ${chanOn(c) ? badge('ok', 'Đã cấu hình') : ''}</summary>
     <p class="muted">${esc(c.help)}</p>
     <div class="grid2">${c.fields.map((f) => `<div><label for="n_${f.key}">${esc(f.label)}${f.optional ? ' <span class="muted">(không bắt buộc)</span>' : ''}${f.secret && v[f.key] ? ' <span class="muted">(đã lưu, để trống nếu không đổi)</span>' : ''}</label>
-      <input id="n_${f.key}" data-key="${f.key}" ${f.secret ? 'type="password"' : ''} autocomplete="off" placeholder="${esc(f.placeholder)}" value="${f.secret ? '' : esc(v[f.key])}"></div>`).join('')}</div>
+      <input id="n_${f.key}" data-key="${f.key}" ${f.https ? 'type="url"' : f.secret ? 'type="password"' : ''} autocomplete="off" placeholder="${esc(f.placeholder)}" value="${f.secret ? '' : esc(v[f.key])}"></div>`).join('')}</div>
     <label style="font-weight:normal"><input type="checkbox" data-clear="${c.id}"> Xoá cấu hình kênh này</label>
   </details>`).join('');
 }
