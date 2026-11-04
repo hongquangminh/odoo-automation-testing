@@ -621,6 +621,10 @@ test('Điện thoại 390px: nút và bảng không bị cắt ở Tài khoản 
   await page.evaluate(() => document.querySelector('.tabs').scrollTo(0, 0));
   await page.evaluate(() => document.querySelector('#tab-notify').click());
   await page.waitForFunction(() => { const r = document.querySelector('#tab-notify').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; });
+  // địa chỉ webhook hiện rõ để admin kiểm tra khi dán; token bot vẫn che
+  assert.equal(await page.getAttribute('#n_teamsUrl', 'type'), 'url');
+  assert.equal(await page.getAttribute('#n_webhookUrl', 'type'), 'url');
+  assert.equal(await page.getAttribute('#n_zaloToken', 'type'), 'password');
 });
 
 const code = async (path) => (await fetch(BASE + path, { headers: { cookie } })).status;
