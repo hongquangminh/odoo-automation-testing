@@ -229,14 +229,24 @@ test('So sánh run và chạy lại lỗi: API kiểm tra đúng dự án, môi 
 
 test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi hỏi xác nhận', async () => {
   const page = await newPage();
+  let compareCalls = 0;
+  await page.route('**/api/compare?**', (r) => { compareCalls++; return r.continue(); });
   await page.route('**/api/run?retry=**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"x","files":1,"cases":1,"gone":0}' }));
   await page.goto(BASE + '/results');
   await page.waitForSelector('#runs input[data-pick]');
-  assert.equal(await page.isDisabled('#compare'), true);
+  assert.equal(await page.getAttribute('#compare', 'aria-disabled'), 'true');
+  assert.match(await page.innerText('#compare'), /\(0\/2\)/);
+  await page.click('#compare', { force: true });
+  assert.match(await page.innerText('#msg'), /Vui lòng tick chọn 2 lần chạy để so sánh/);
+  assert.equal(compareCalls, 0);
   await page.check('[data-pick="20261101-000001"]');
+  assert.match(await page.innerText('#compare'), /\(1\/2\)/);
+  assert.equal(await page.getAttribute('#compare', 'aria-disabled'), 'true');
   await page.check('[data-pick="20261101-000002"]');
-  assert.equal(await page.isDisabled('#compare'), false);
+  assert.match(await page.innerText('#compare'), /\(2\/2\)/);
+  assert.equal(await page.getAttribute('#compare', 'aria-disabled'), 'false');
   await page.click('#compare');
+  assert.equal(compareCalls, 1);
   await page.waitForSelector('#cmp:not([hidden])');
   assert.match(await page.innerText('#cmp'), /Lỗi mới 1/);
   assert.match(await page.innerText('#cmp'), /Đã hết lỗi 1/);
@@ -259,6 +269,7 @@ test('Kết quả chạy: mất mạng khi So sánh hoặc Chạy lại thì bá
   await page.check('[data-pick="20261101-000002"]');
   await page.click('#compare');
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Không kết nối được máy chủ'));
+  assert.equal(await page.getAttribute('#compare', 'aria-disabled'), 'false');
   assert.equal(await page.isDisabled('#compare'), false); // mở lại để thử lại
   await page.click('[data-retry="20261101-000002"]');
   await page.click('#dlgYes');
