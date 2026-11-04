@@ -1,7 +1,7 @@
 // npm run test:web — Odoo giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { labelHint, labelWarnings, menuPaths, suggest } from '../lib/odoo-labels.mjs';
+import { client, labelHint, labelWarnings, menuPaths, suggest } from '../lib/odoo-labels.mjs';
 
 const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
 <field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>
@@ -122,6 +122,51 @@ test('không có Set-Cookie trong phản hồi đăng nhập: không văng TypeE
   try {
     await menuPaths({ odooUrl: 'no-cookie.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' });
     assert.equal(sentCookie, '');
+  } finally {
+    globalThis.fetch = prev;
+  }
+});
+
+test('Odoo trả chuyển hướng 3xx: báo lỗi tiếng Việt kèm origin đích, không đọc body', async () => {
+  const prev = globalThis.fetch;
+  let bodyRead = false;
+  globalThis.fetch = async () => ({
+    status: 307,
+    headers: new Headers([['location', 'https://odoo-new.corp:8069/web/session/authenticate?db=foo']]),
+    json: async () => { bodyRead = true; throw new Error('Không được đọc body'); },
+  });
+  try {
+    await assert.rejects(
+      () => client({ odooUrl: 'redir.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' }).req('/web/action/load'),
+      (err) => {
+        assert.match(err.message, /Địa chỉ Odoo chuyển hướng sang nơi khác \(HTTP 307\)/);
+        assert.match(err.message, /ví dụ https:\/\/odoo-new\.corp:8069\)/);
+        assert.equal(bodyRead, false);
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = prev;
+  }
+});
+
+test('Odoo trả opaqueredirect hoặc không có location: báo HTTP 30x và ví dụ https://…', async () => {
+  const prev = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    status: 0,
+    type: 'opaqueredirect',
+    headers: new Headers(),
+    json: async () => { throw new Error('Không được đọc body'); },
+  });
+  try {
+    await assert.rejects(
+      () => client({ odooUrl: 'opaque.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' }).req('/web/action/load'),
+      (err) => {
+        assert.match(err.message, /Địa chỉ Odoo chuyển hướng sang nơi khác \(HTTP 30x\)/);
+        assert.match(err.message, /ví dụ https:\/\/…\)/);
+        return true;
+      }
+    );
   } finally {
     globalThis.fetch = prev;
   }

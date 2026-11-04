@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { client, menuPaths } from '../lib/odoo-labels.mjs';
 
 const SRC = resolve(import.meta.dirname, '..', '..');
 const PORT = 19100 + (process.pid % 500);
@@ -246,5 +247,113 @@ test('issue #107: bảo vệ credential AI và Odoo khi đổi cấu hình/origi
     await (await callAi(projCookie, projId)).text();
     assert.ok(sysAiReqs.every((r) => !r.authorization || !r.authorization.includes(KEY_REG2)));
     assert.ok(ai1Reqs.every((r) => !r.authorization || !r.authorization.includes(KEY_REG2)));
+  });
+});
+
+test('issue #131: Odoo redirect không chuyển tiếp mật khẩu/cookie sang origin khác', async (t) => {
+  const loginRes = await fetch(`${BASE}/api/login`, {
+    method: 'POST',
+    body: JSON.stringify({ user: 'admin', password: 'adminpassword123' }),
+  });
+  const adminCookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+  const FAKE_PASSWORD = 'FAKE_PASSWORD_ISSUE_131';
+  const bRequests = [];
+  let redirA200Login = false;
+
+  const mockRedirB = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    bRequests.push({
+      method: req.method,
+      url: req.url,
+      headers: req.headers,
+      body: body ? (body.startsWith('{') ? JSON.parse(body) : body) : null,
+    });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ jsonrpc: '2.0', result: { uid: 1, name: 'Admin', server_version_info: [19], user_context: { lang: 'en_US' } } }));
+  });
+
+  await new Promise((ok) => mockRedirB.listen(0, '127.0.0.1', ok));
+  const mockRedirBUrl = `http://127.0.0.1:${mockRedirB.address().port}`;
+  const mockRedirBOrigin = new URL(mockRedirBUrl).origin;
+
+  const mockRedirA = http.createServer((req, res) => {
+    if (redirA200Login && req.url?.startsWith('/web/session/authenticate')) {
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'set-cookie': 'session_id=FAKE_SESSION_131; Path=/',
+      });
+      return res.end(JSON.stringify({ jsonrpc: '2.0', result: { uid: 1, name: 'Admin', server_version_info: [19], user_context: { lang: 'en_US' } } }));
+    }
+    res.writeHead(307, {
+      Location: `${mockRedirBUrl}${req.url}`,
+    });
+    res.end();
+  });
+
+  await new Promise((ok) => mockRedirA.listen(0, '127.0.0.1', ok));
+  const mockRedirAUrl = `http://127.0.0.1:${mockRedirA.address().port}`;
+
+  t.after(() => {
+    mockRedirA.close();
+    mockRedirB.close();
+  });
+
+  await t.test('(a) đăng nhập qua API nhãn / client() gặp 307: báo lỗi chuyển hướng và không gửi mật khẩu tới origin đích', async () => {
+    bRequests.length = 0;
+    await assert.rejects(
+      () => menuPaths({ odooUrl: mockRedirAUrl, odooDb: 'testdb', odooUser: 'testuser', odooPassword: FAKE_PASSWORD }),
+      (err) => {
+        assert.match(err.message, /Địa chỉ Odoo chuyển hướng sang nơi khác/);
+        assert.match(err.message, /HTTP 307/);
+        assert.ok(err.message.includes(mockRedirBOrigin), `Lỗi phải chứa origin đích ${mockRedirBOrigin}: ${err.message}`);
+        return true;
+      }
+    );
+    assert.equal(bRequests.length, 0, 'Server B không được nhận request nào từ API nhãn');
+
+    await assert.rejects(
+      () => client({ odooUrl: mockRedirAUrl, odooDb: 'testdb_direct', odooUser: 'testuser_direct', odooPassword: FAKE_PASSWORD }).req('/web/action/load'),
+      (err) => {
+        assert.match(err.message, /Địa chỉ Odoo chuyển hướng sang nơi khác/);
+        assert.match(err.message, /HTTP 307/);
+        assert.ok(err.message.includes(mockRedirBOrigin));
+        return true;
+      }
+    );
+    assert.equal(bRequests.length, 0, 'Server B không được nhận request nào từ client() trực tiếp');
+  });
+
+  await t.test('(b) Thử kết nối (testOdoo / route POST /api/admin/env/test) gặp 307: trả lỗi chuyển hướng và không gửi mật khẩu tới origin đích', async () => {
+    bRequests.length = 0;
+    const res = await post('/api/admin/env/test', {
+      url: mockRedirAUrl,
+      user: 'testuser',
+      password: FAKE_PASSWORD,
+      db: 'testdb',
+    }, { cookie: adminCookie, project: 'default' });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, false, 'testOdoo phải trả ok: false khi bị chuyển hướng');
+    assert.match(res.body.message, /Địa chỉ Odoo chuyển hướng sang nơi khác/);
+    assert.match(res.body.message, /HTTP 307/);
+    assert.ok(res.body.message.includes(mockRedirBOrigin), `Lỗi phải chứa origin đích ${mockRedirBOrigin}: ${res.body.message}`);
+    assert.equal(bRequests.length, 0, 'Server B không được nhận request nào khi Thử kết nối');
+  });
+
+  await t.test('(c) cookie phiên Odoo trong req() gặp 307: báo lỗi chuyển hướng và không gửi cookie tới origin đích', async () => {
+    bRequests.length = 0;
+    redirA200Login = true;
+    await assert.rejects(
+      () => menuPaths({ odooUrl: mockRedirAUrl, odooDb: 'testdb_cookie', odooUser: 'testuser_cookie', odooPassword: FAKE_PASSWORD }),
+      (err) => {
+        assert.match(err.message, /Địa chỉ Odoo chuyển hướng sang nơi khác/);
+        assert.match(err.message, /HTTP 307/);
+        assert.ok(err.message.includes(mockRedirBOrigin), `Lỗi phải chứa origin đích ${mockRedirBOrigin}: ${err.message}`);
+        return true;
+      }
+    );
+    assert.equal(bRequests.length, 0, 'Server B không được nhận request nào chứa cookie phiên');
   });
 });
