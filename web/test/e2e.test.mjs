@@ -501,7 +501,13 @@ test('Kết quả chạy: gắn ticket cho kịch bản lỗi, link dùng lại 
     const w = await page.evaluate(() => ({ table: document.querySelector('#runs').closest('table').getBoundingClientRect().width, detail: document.querySelector('tr.detail td').getBoundingClientRect().width, result: document.querySelector('#runs tr:not(.detail) td:nth-child(5)').getBoundingClientRect().width }));
     assert.ok(w.detail >= w.table - 2, JSON.stringify(w));
     assert.ok(w.result >= 170, JSON.stringify(w));
-    await page.click(`tr[data-detail="${ids[1]}"] [data-tk]`);
+    const tkBtn = `tr[data-detail="${ids[1]}"] [data-tk]`;
+    const btnCls = (await page.getAttribute(tkBtn, 'class')) || '';
+    assert.ok(!btnCls.split(/\s+/).includes('link'), `nút [data-tk] không được có class link (thực tế: "${btnCls}")`);
+    const btnTitle = await page.getAttribute(tkBtn, 'title');
+    assert.ok(btnTitle && btnTitle.trim().length > 0, 'nút [data-tk] phải có title khác rỗng');
+    assert.match(await page.textContent(tkBtn), /Gắn ticket/);
+    await page.click(tkBtn);
     const text = () => page.inputValue('#tkText');
     assert.match(await text(), /Lỗi kịch bản: Ticket A\n.*\nDự án: .*\nMôi trường: UAT\n/);
     assert.match(await text(), new RegExp(`Xem kết quả: ${BASE}/results\\?run=${ids[1]}`));
@@ -527,6 +533,9 @@ test('Kết quả chạy: gắn ticket cho kịch bản lỗi, link dùng lại 
     await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('href') === 'https://tracker.example.com/QC-9', `tr[data-detail="${ids[1]}"] .tk a`); // thông báo hiện trước khi bảng vẽ lại, nên chờ đúng dòng bảng
     assert.equal(await page.getAttribute(`tr[data-detail="${ids[1]}"] .tk a`, 'href'), 'https://tracker.example.com/QC-9');
     assert.equal(await page.getAttribute(`tr[data-detail="${ids[1]}"] .tk a`, 'rel'), 'noopener noreferrer');
+    assert.match(await page.textContent(tkBtn), /Sửa ticket/);
+    assert.ok(!((await page.getAttribute(tkBtn, 'class')) || '').split(/\s+/).includes('link'));
+    assert.ok(await page.getAttribute(tkBtn, 'title'));
     // lần chạy khác, cùng môi trường + kịch bản: dùng lại link; tải lại trang vẫn còn
     await page.reload();
     await page.waitForSelector(`#r-${ids[0]}`);
