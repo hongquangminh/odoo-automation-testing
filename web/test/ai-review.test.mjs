@@ -49,3 +49,35 @@ test('gọi AI bằng stream và ghép các đoạn SSE thành một trả lời
   assert.equal(r.summary, 'tốt');
   assert.equal(reqs[0].stream, true);
 });
+
+const BIG = (n) => `# language: vi\nTính năng: Dài\n\n${Array.from({ length: n }, (_, i) => `  # gốc ${i}\n  @tc-${i}\n  Kịch bản: TC ${i}\n    Biết mở menu "Sales > Orders"\n    Thì kiểm tra trạng thái là "${'x'.repeat(900)}"\n`).join('\n')}`;
+
+test('splitFeature: file ngắn giữ nguyên; file dài cắt theo kịch bản (kèm tag/ghi chú), mỗi phần có phần đầu file', async () => {
+  const { splitFeature } = await import('../lib/ai-review.mjs');
+  assert.equal(splitFeature(FEATURE).length, 1);
+  const parts = splitFeature(BIG(40));
+  assert.ok(parts.length >= 3 && parts.every((p) => p.text.length <= 20_000 && p.text.startsWith('# language: vi\nTính năng: Dài')));
+  assert.equal(parts.map((p) => p.text.match(/^\s*Kịch bản:/gm).length).reduce((a, b) => a + b), 40);
+  assert.ok(parts.every((p) => /^\s*# gốc/m.test(p.text.split('\n')[p.head])), 'phần bắt đầu từ dòng ghi chú/tag của kịch bản đầu');
+});
+
+test('aiReviewParts: gộp góp ý của các phần, quy dòng về file gốc, phần lỗi thành cảnh báo, bỏ đề xuất sửa', async () => {
+  const { aiReviewParts, splitFeature } = await import('../lib/ai-review.mjs');
+  const text = BIG(40);
+  const parts = splitFeature(text);
+  const lines = text.split('\n');
+  const review = async (t) => {
+    if (t === parts[1].text) throw new Error('hỏng');
+    const i = parts.findIndex((p) => p.text === t);
+    // góp ý ở dòng "Kịch bản:" đầu tiên của phần (số dòng tính trong phần)
+    const line = t.split('\n').findIndex((l) => /Kịch bản:/.test(l)) + 1;
+    return { summary: `ok ${i}`, issues: [{ line, level: 'gợi ý', message: `m${i}` }], suggestion: 'sửa' };
+  };
+  const r = await aiReviewParts(text, review);
+  assert.equal(r.suggestion, '');
+  assert.match(r.summary, /theo \d+ phần/);
+  const hit = r.issues.find((x) => x.message === 'm2');
+  assert.match(lines[hit.line - 1], /Kịch bản:/); // dòng quy về file gốc vẫn trỏ đúng kịch bản
+  assert.ok(r.issues.some((x) => /AI chưa kiểm tra được: hỏng/.test(x.message) && x.line === parts[1].start + 1));
+  await assert.rejects(aiReviewParts(text, async () => { throw new Error('x'); }), /x/);
+});

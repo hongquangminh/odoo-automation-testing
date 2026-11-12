@@ -224,6 +224,19 @@ test('Sinh AI: AI chạy lâu thì trang hỏi api/job đến khi xong, không g
   assert.match(await page.inputValue('#text'), /Tính năng: AI/);
 });
 
+test('AI kiểm tra: AI chạy lâu thì trang hỏi api/job đến khi có nhận xét', async () => {
+  const page = await newPage();
+  let polls = 0;
+  const j = (r, o) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
+  await page.route('**/api/ai?**', (r) => j(r, { pending: 'xyz' }));
+  await page.route('**/api/job?**', (r) => j(r, ++polls < 2 ? { pending: 'xyz' } : { summary: 'Kịch bản ổn', issues: [], suggestion: '', file: 'a.feature' }));
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases [data-ai]');
+  await page.click('#cases [data-ai] >> nth=0');
+  await page.waitForSelector('.ai:has-text("Kịch bản ổn")');
+  assert.equal(polls, 2);
+});
+
 test('/api/job: id lạ báo hết hạn', async () => {
   assert.match((await get('/api/job?id=khong-co')).body.errors[0], /hết hạn/);
 });
