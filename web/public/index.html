@@ -173,11 +173,13 @@ function scenarios(path, f) {
   return `<details data-case="${esc(path)}" ${caseOpen.has(path) ? 'open' : ''}><summary>${list.length} kịch bản${list.some(([, s]) => s.flaky) ? ' ⚠' : ''}</summary>
     ${list.map(([title, s]) => `<div class="sc-h"><span>${esc(title)}</span> <span>${dots(s.h)}${s.flaky ? ' ' + flakyMark : ''}</span></div>`).join('')}</details>`;
 }
+/** Tối đa 5 tag hiện ra, còn lại gộp "+N" (file sinh từ Excel có thể có hàng trăm tag, đẩy mất cột nút Sửa/Xóa) */
+const tagChips = (tags) => tags.slice(0, 5).map((t) => ` <span class="tag">@${esc(t)}</span>`).join('') + (tags.length > 5 ? ` <span class="tag" title="${esc(tags.slice(5).map((t) => '@' + t).join(' '))}">+${tags.length - 5}</span>` : '');
 function caseRow(c, st) {
   const f = st.hist[c.path];
   return `<tr>
     <td><input type="checkbox" data-name="${esc(c.path)}" ${checked.has(c.path) ? 'checked' : ''} aria-label="Chọn ${esc(c.path)}"></td>
-    <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}">${shown(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${c.tags.map((t) => `<span class="tag">@${esc(t)}</span>`).join('')}${scenarios(c.path, f)}</td>
+    <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}">${shown(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${tagChips(c.tags)}${scenarios(c.path, f)}</td>
     <td>${STATUS[lastOf(f)]}</td>
     <td>${dots(f?.h || [])}${f?.flaky ? ' ' + flakyMark : ''}</td>
     <td class="muted">${time(c.mtime)}</td>
