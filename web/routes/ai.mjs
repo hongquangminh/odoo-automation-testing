@@ -1,7 +1,7 @@
 // AI: kiểm tra kịch bản và sinh kịch bản từ tài liệu.
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { aiGenerate, readSource } from '../lib/ai-generate.mjs';
+import { aiGenerate, MAX_SOURCE, readSource, splitSource } from '../lib/ai-generate.mjs';
 import { aiReady, aiReview } from '../lib/ai-review.mjs';
 import { asGherkin } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
@@ -46,12 +46,18 @@ export async function handle({ req, res, p, q, project, conn, qc }) {
     if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
     const file = basename(String(q('name') || 'test-case.txt'));
     let source;
-    try { source = await readSource(file, await readBody(req)); } catch (e) { return json(res, { errors: [e.message] }, 400); }
+    const isPart = q('part'); // một phần do chính trang này cắt từ file dài: body đã là chữ
+    try { source = isPart ? (await readBody(req)).toString('utf8').trim() : await readSource(file, await readBody(req)); } catch (e) { return json(res, { errors: [e.message] }, 400); }
+    if (source.length > MAX_SOURCE) {
+      if (isPart) return json(res, { errors: [`Phần này quá dài (${source.length} ký tự, tối đa ${MAX_SOURCE})`] }, 400);
+      // file dài: chưa gọi AI, trả các phần để trang lần lượt sinh từng phần rồi ghép lại
+      return json(res, { parts: splitSource(file, source), file });
+    }
     return streamAi(res, 'sinh kịch bản', async () => {
       // chưa nối được Odoo thì vẫn sinh, chỉ thiếu danh sách menu thật
       const menus = await menuPaths(conn).catch(() => []);
       const labels = async (f) => ({ hint: await labelHint(conn, f), warnings: await labelWarnings(conn, f, file) });
-      return { ...(await aiGenerate({ source, name: file, ai, menus, roles: conn.odooRoles?.length > 1 ? conn.odooRoles.map(({ name, slug }) => ({ name, slug })) : [], labels })), file, menusKnown: menus.length > 0 };
+      return { ...(await aiGenerate({ source, name: file, part: isPart, ai, menus, roles: conn.odooRoles?.length > 1 ? conn.odooRoles.map(({ name, slug }) => ({ name, slug })) : [], labels })), file, menusKnown: menus.length > 0 };
     });
   }
 }
