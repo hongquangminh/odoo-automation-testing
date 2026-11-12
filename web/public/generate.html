@@ -41,7 +41,7 @@
 <input id="file" type="file" accept=".xlsx,.csv,.txt,.md">
 <label for="paste">Hoặc dán nội dung test case</label>
 <textarea id="paste" rows="8" placeholder="vd: TC-01 Tạo báo giá cho khách A, 2 sản phẩm B, xác nhận. Kết quả: đơn chuyển sang Sales Order."></textarea>
-<div class="row"><button id="gen" disabled>🤖 Sinh kịch bản</button><span class="muted" id="hint">AI có thể mất 1–3 phút với file dài.</span></div>
+<div class="row"><button id="gen" disabled>🤖 Sinh kịch bản</button><button id="stop" class="alt" hidden>Dừng</button><span class="muted" id="hint">AI có thể mất 1–3 phút với file dài. File rất dài được tự chia thành nhiều phần, sinh lần lượt rồi ghép lại.</span></div>
 <dialog id="dlg"><form method="dialog">
   <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
   <div class="acts"><button type="button" id="dlgNo" class="alt">Thôi</button><button type="submit" id="dlgYes" value="yes"></button></div>
@@ -51,7 +51,7 @@
   <div id="summary" class="box"></div>
   <div id="notes" class="box" hidden></div>
   <div id="warns" class="box warn" hidden></div>
-  <p id="todo" role="status" hidden></p>
+  <p><span id="todo" role="status" hidden></span> <button type="button" class="alt" id="seenAll" hidden>Đánh dấu đã xem tất cả</button></p>
   <label for="name">Lưu thành file</label>
   <input id="name" type="text" placeholder="vd: bao-gia.feature">
   <label for="text">Bản nháp (sửa được)</label>
@@ -78,12 +78,15 @@ function updateSave() {
   const left = document.querySelectorAll('[data-seen]:not(:checked)').length;
   $('#save').disabled = $('#edit').disabled = left > 0;
   $('#todo').hidden = left === 0;
+  $('#seenAll').hidden = left === 0 || document.querySelectorAll('[data-seen]').length < 8; // file dài sinh ra nhiều ghi chú
   $('#todo').textContent = `Còn ${left} mục chưa xem, tích từng mục sau khi bạn đã đọc để mở nút Lưu.`;
 }
 document.addEventListener('change', (e) => e.target.matches('[data-seen]') && updateSave());
+$('#seenAll').onclick = () => { document.querySelectorAll('[data-seen]').forEach((c) => (c.checked = true)); updateSave(); };
 $('#text').addEventListener('input', () => setState(false));
 $('#name').addEventListener('input', () => setState(false));
-addEventListener('beforeunload', (e) => { if (!saved) e.preventDefault(); });
+let working = false; // đang sinh (có thể nhiều phút), rời trang sẽ mất
+addEventListener('beforeunload', (e) => { if (!saved || working) e.preventDefault(); });
 let project = '';
 fetch('api/state').then((r) => r.json()).then((st) => {
   project = st.project?.id || '';
@@ -92,20 +95,72 @@ fetch('api/state').then((r) => r.json()).then((st) => {
   else $('#gen').disabled = false;
 });
 
+const HINT = $('#hint').textContent;
+/** Gọi api/generate; luôn trả object (lỗi mạng/HTML cũng thành { errors }) */
+async function generate(name, body, part) {
+  try {
+    const r = await fetch('api/generate?name=' + encodeURIComponent(name) + (part ? '&part=' + encodeURIComponent(part) : ''), { method: 'POST', body });
+    const text = await r.text();
+    try { return JSON.parse(text); } catch { return { errors: [`Máy chủ trả về trang lỗi (HTTP ${r.status}). Thử lại; nếu vẫn lỗi, đăng nhập lại hoặc báo admin.`] }; }
+  } catch (e) { return { errors: ['Không kết nối được máy chủ: ' + e.message] }; }
+}
+// phần đầu của bản nháp = tới dòng ghi chú/tag/"Kịch bản:" đầu tiên; các phần sau chỉ lấy từ đó
+const firstScenario = (lines) => {
+  let i = lines.findIndex((l) => /^\s*(Khung )?kịch bản/i.test(l));
+  if (i < 0) return lines.length;
+  while (i > 0 && /^\s*[@#]/.test(lines[i - 1])) i--;
+  return i;
+};
+const mergeFeatures = (features) => {
+  const first = features[0].split('\n');
+  return [first.slice(0, firstScenario(first)).join('\n').trimEnd(), ...features.map((f) => { const l = f.split('\n'); return l.slice(firstScenario(l)).join('\n').trim(); })].join('\n\n') + '\n';
+};
+/** File dài: sinh từng phần (3 phần cùng lúc, mỗi phần thử lại 1 lần), rồi ghép thành một bản nháp */
+async function generateParts(f, parts) {
+  const n = parts.length, got = new Array(n);
+  let next = 0, done = 0, stopped = false;
+  $('#stop').hidden = false; $('#stop').onclick = () => { stopped = true; $('#stop').disabled = true; $('#hint').textContent = 'Đang dừng sau các phần đang chạy…'; };
+  const tick = () => { if (!stopped) $('#hint').textContent = `🤖 File dài nên được chia ${n} phần, đã sinh ${done}/${n}. Giữ trang này mở, có thể mất vài phút.`; };
+  tick();
+  const worker = async () => {
+    while (!stopped && next < n) {
+      const i = next++, label = `${i + 1}/${n}${parts[i].label && ` (${parts[i].label})`}`;
+      let d = await generate(f.name, parts[i].text, label);
+      if (d.errors) d = await generate(f.name, parts[i].text, label);
+      got[i] = d; done++; tick();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  $('#stop').hidden = true; $('#stop').disabled = false;
+  const ok = got.filter((d) => d && !d.errors);
+  if (!ok.length) throw new Error((got.find((d) => d?.errors)?.errors ?? ['Đã dừng trước khi có phần nào xong']).join('\n'));
+  const feature = mergeFeatures(ok.map((d) => d.feature));
+  const notes = ok.flatMap((d) => d.notes);
+  parts.forEach((p, i) => {
+    const why = got[i]?.errors ? `AI lỗi (${got[i].errors.join(' ')})` : !got[i] && 'chưa sinh vì đã dừng';
+    if (why) notes.push(`Phần ${i + 1}/${n}${p.label && ` (${p.label})`}: ${why}. Các test case này chưa có trong bản nháp; dán riêng chúng vào ô nội dung để sinh lại.`);
+  });
+  let warnings;
+  try {
+    const c = await (await fetch('api/check?path=' + encodeURIComponent(f.name), { method: 'POST', body: feature })).json();
+    warnings = c.errors?.length ? c.errors : (c.warnings ?? []).filter((w) => !w.startsWith('Không kiểm tra được'));
+  } catch { warnings = ['Chưa kiểm tra được bản ghép. Mở trong trình soạn thảo để kiểm tra trước khi chạy.']; }
+  const scenarios = (feature.match(/^\s*Kịch bản:/gm) || []).length;
+  return { summary: `Đã sinh ${ok.length}/${n} phần, được ${scenarios} kịch bản từ file ${f.name}.`, notes, warnings, feature, file: f.name, menusKnown: ok.every((d) => d.menusKnown) };
+}
+
 $('#gen').onclick = async () => {
   const f = $('#file').files[0];
   const text = $('#paste').value.trim();
   if (!f && !text) return msg('Chọn file hoặc dán nội dung test case trước');
   if (!$('#out').hidden && !saved && !await ask({ title: 'Thay bản nháp đang có?', text: 'Bản nháp hiện tại chưa lưu. Sinh lại sẽ thay nó bằng bản mới, nội dung bạn đã sửa sẽ mất.', ok: 'Sinh lại, bỏ bản nháp' })) return;
   msg('');
-  $('#gen').disabled = true;
+  $('#gen').disabled = true; working = true;
   $('#hint').textContent = '🤖 AI đang đọc test case và đối chiếu menu trên Odoo…';
   const name = f ? f.name : 'dan-noi-dung.txt';
   try {
-    const r = await fetch('api/generate?name=' + encodeURIComponent(name), { method: 'POST', body: f || text });
-    const body = await r.text();
-    let d;
-    try { d = JSON.parse(body); } catch { d = { errors: [`Máy chủ trả về trang lỗi (HTTP ${r.status}). Thử lại; nếu vẫn lỗi, đăng nhập lại hoặc báo admin.`] }; }
+    let d = await generate(name, f || text);
+    if (d.parts) d = await generateParts(f ?? { name }, d.parts);
     if (d.errors) return msg(d.errors.join('\n'));
     $('#summary').innerHTML = `<b>🤖 ${esc(d.summary)}</b>${d.menusKnown ? '' : '<p class="muted">Chưa đọc được menu từ Odoo (kiểm tra môi trường trong Cấu hình) nên AI không đối chiếu được tên menu.</p>'}`;
     $('#notes').hidden = !d.notes.length;
@@ -118,10 +173,10 @@ $('#gen').onclick = async () => {
     $('#name').value = d.file.replace(/\.[^.]+$/, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() + '.feature';
     $('#out').hidden = false;
   } catch (e) {
-    msg('Không kết nối được máy chủ: ' + e.message);
+    msg(e.message);
   } finally {
-    $('#gen').disabled = false;
-    $('#hint').textContent = 'AI có thể mất 1–3 phút với file dài.';
+    $('#gen').disabled = false; working = false; $('#stop').hidden = true;
+    $('#hint').textContent = HINT;
   }
 };
 

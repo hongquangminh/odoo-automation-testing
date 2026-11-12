@@ -4,7 +4,10 @@ import ExcelJS from 'exceljs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { complete, ENGINE } from './ai-review.mjs';
 
-const MAX_SOURCE = 80_000;
+export const MAX_SOURCE = 80_000;
+// mỗi lượt gọi AI chỉ nhận chừng này để câu trả lời (Gherkin kèm ghi chú gốc) không vượt giới hạn token
+const PART_CHARS = 20_000;
+const PART_ROWS = 20;
 const MAX_MENUS = 800;
 
 const SYSTEM = `Bạn là QC lead chuyển test case do QC viết bằng lời (Excel, văn bản) thành kịch bản test tự động Odoo 19 bằng Gherkin tiếng Việt.
@@ -20,6 +23,7 @@ Quy tắc chuyển đổi:
 - Nếu có "Vai trò Odoo khai báo trên môi trường" và test case nói rõ chạy bằng người dùng/vai trò nào (vd Sales, Kế toán), thêm tag @vai-tro-<slug> (slug đúng như danh sách) vào dòng tag của kịch bản đó; chỉ dùng vai trò có trong danh sách. Test case kiểm tra quyền (vai trò X không được thấy/làm Y) dùng bước "Thì kiểm tra không thấy chữ ...". Kịch bản đổi vai trò giữa chừng dùng bước "đăng nhập với vai trò ...".
 - Mỗi kịch bản chạy độc lập từ đầu nên phải tự mở menu. Thêm tag @smoke cho kịch bản luồng chính đơn giản nhất của mỗi nhóm nếu tài liệu có.
 - Đầu file: "# language: vi" rồi "Tính năng: ..." (đặt theo nội dung tài liệu).
+- Nếu đề bài ghi tài liệu là "phần i/n" của một file lớn: chỉ sinh các test case có trong phần này (các phần khác được sinh riêng rồi ghép lại), vẫn có đủ đầu file.
 Trả lời bằng tiếng Việt cho summary và notes. "feature" là toàn bộ nội dung file .feature.`;
 
 const SCHEMA = {
@@ -35,17 +39,39 @@ const SCHEMA = {
 
 const TEXT_TYPES = /\.(csv|txt|md|feature|tsv)$/i;
 
-/** File QC tải lên → chữ để gửi cho AI. Excel: mỗi sheet một đoạn, mỗi dòng các ô cách nhau " | ". */
+// Cột chỉ ghi kết quả/người test, không giúp AI viết kịch bản; bỏ để file dài đỡ vượt giới hạn
+const NOISE_COL = /^(người|nhân viên)\s*(kiểm thử|thực hiện|hướng dẫn|test)|^kết quả kiểm thử|^ngày\b|phản hồi|ghi chú|^tester|^(test )?result|^status|^phasing/i;
+const cellText = (c) => {
+  const v = c?.result ?? c?.text ?? (c?.richText ? c.richText.map((t) => t.text).join('') : c);
+  return String(v ?? '').trim().replace(/\s*\n\s*/g, ' / ');
+};
+
+/** Sheet dạng bảng test case = có hàng tiêu đề chứa cột "Bước" và "Kết quả mong muốn"; trả về chỉ số hàng tiêu đề */
+const headerIndex = (rows) => rows.slice(0, 15).findIndex((r) => r.some((c) => /^(bước|steps?)\b/i.test(c)) && r.some((c) => /^(kết quả mong|expected)/i.test(c)));
+
+/** Excel → chữ: mỗi sheet một đoạn, ô cách nhau " | ". Có sheet bảng test case thì chỉ lấy các sheet đó (bỏ dashboard, ghi chú, ...) và bỏ cột kết quả/người test. */
+function xlsxText(wb) {
+  const sheets = wb.worksheets.filter((ws) => ws.state === 'visible').map((ws) => {
+    const rows = [];
+    ws.eachRow((row) => rows.push(row.values.slice(1).map(cellText)));
+    return { name: ws.name, rows };
+  });
+  const tables = sheets.map((s) => ({ ...s, head: headerIndex(s.rows) })).filter((s) => s.head >= 0);
+  const out = (name, rows) => `## Sheet: ${name}\n${rows.map((r) => r.join(' | ').replace(/(\s*\|)+\s*$/, '')).filter(Boolean).join('\n')}`;
+  if (!tables.length) return sheets.map((s) => out(s.name, s.rows)).join('\n\n');
+  return tables.map(({ name, rows, head }) => {
+    const keep = rows[head].map((h, i) => !!h && !NOISE_COL.test(h.replace(/\*$/, '').trim()) && i).filter((i) => i !== false);
+    return out(name, rows.slice(head).map((r) => keep.map((i) => r[i] ?? '')));
+  }).join('\n\n');
+}
+
+/** File QC tải lên → chữ để gửi cho AI. */
 export async function readSource(name, buf) {
   let text;
   if (/\.xlsx$/i.test(name)) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf);
-    text = wb.worksheets.filter((ws) => ws.state === 'visible').map((ws) => {
-      const rows = [];
-      ws.eachRow((row) => rows.push(row.values.slice(1).map((c) => String(c?.result ?? c?.text ?? c ?? '').trim().replace(/\s*\n\s*/g, ' / ')).join(' | ')));
-      return `## Sheet: ${ws.name}\n${rows.join('\n')}`;
-    }).join('\n\n');
+    text = xlsxText(wb);
   } else if (TEXT_TYPES.test(name)) {
     text = buf.toString('utf8');
   } else {
@@ -53,8 +79,38 @@ export async function readSource(name, buf) {
   }
   text = text.trim();
   if (!text) throw Object.assign(new Error('File không có nội dung để đọc'), { status: 400 });
-  if (text.length > MAX_SOURCE) throw Object.assign(new Error(`File quá dài (${text.length} ký tự, tối đa ${MAX_SOURCE}). Tách thành nhiều file nhỏ rồi sinh từng file.`), { status: 400 });
   return text;
+}
+
+/**
+ * Chữ quá dài → các phần ≤ PART_CHARS để sinh từng phần. Bảng (Excel/CSV): cắt theo hàng, phần nào cũng lặp lại tên sheet và hàng tiêu đề;
+ * văn bản thường: cắt theo đoạn (cách nhau dòng trống) để không cắt đôi một test case.
+ * @returns {{label: string, text: string}[]} label = mã đầu → mã cuối của phần (cột đầu tiên), rỗng với văn bản thường
+ */
+export function splitSource(name, text) {
+  const blocks = text.startsWith('## Sheet: ')
+    ? text.split(/\n+(?=## Sheet: )/).map((b) => { const [title, header, ...rows] = b.split('\n'); return { head: [title, header], rows }; })
+    : /\.(csv|tsv)$/i.test(name) ? [{ head: [text.slice(0, text.indexOf('\n'))], rows: text.slice(text.indexOf('\n') + 1).split('\n') }]
+    : [{ head: [], rows: text.split(/\n\s*\n/), loose: true }];
+  const parts = [];
+  for (const { head, rows, loose } of blocks) {
+    const sep = loose ? '\n\n' : '\n';
+    const base = head.join('\n').length;
+    let cur = [];
+    const flush = () => {
+      if (!cur.length) return;
+      const codes = cur.map((r) => r.split(' | ')[0].slice(0, 40)).filter((c) => /\d/.test(c)); // bỏ hàng tên nhóm như "A | Master Data"
+      const [a, b] = [codes[0], codes.at(-1)];
+      parts.push({ label: loose || !a ? '' : a === b ? a : `${a} → ${b}`, text: [...head, cur.join(sep)].filter(Boolean).join('\n') });
+      cur = [];
+    };
+    for (const row of rows.flatMap((r) => r.match(new RegExp(`[\\s\\S]{1,${PART_CHARS}}`, 'g')) ?? [])) {
+      if (cur.length && (base + cur.join(sep).length + row.length > PART_CHARS || (!loose && cur.length >= PART_ROWS))) flush();
+      cur.push(row);
+    }
+    flush();
+  }
+  return parts;
 }
 
 /** Lấy object JSON AI trả về (chịu rào ```json và chữ dẫn); phải có "feature" */
@@ -65,7 +121,7 @@ function parse(raw) {
     if (typeof r.feature === 'string' && r.feature.trim()) return { summary: String(r.summary ?? ''), notes: (Array.isArray(r.notes) ? r.notes : []).map(String), feature: r.feature.trim() + '\n' };
   } catch { /* rơi xuống lỗi chung */ }
   console.error('AI sinh kịch bản trả lời không đọc được, nội dung gốc:', JSON.stringify(raw));
-  throw new Error('AI không trả về kịch bản đọc được, thử lại hoặc đổi model. Nếu file có hơn khoảng 30 test case, tách thành nhiều file nhỏ rồi sinh từng file');
+  throw new Error('AI không trả về kịch bản đọc được, thử lại hoặc đổi model');
 }
 
 // bddgen bỏ cả file nếu mọi kịch bản đều @fixme/@skip nên QC bấm chạy sẽ báo "không có test"
@@ -80,14 +136,14 @@ export function onlySkipped(feature) {
 }
 
 /**
- * @param {{ source: string, name: string, ai: object, menus?: string[], roles?: {name: string, slug: string}[], labels: (feature: string) => Promise<{hint: string, warnings: string[]}> }} o
+ * @param {{ source: string, name: string, part?: string, ai: object, menus?: string[], roles?: {name: string, slug: string}[], labels: (feature: string) => Promise<{hint: string, warnings: string[]}> }} o
  * labels: nhãn thật đọc từ Odoo cho các menu mà bản nháp dùng, để AI sửa một lần nếu có chỗ sai
  * @returns {Promise<{summary: string, notes: string[], feature: string, warnings: string[]}>}
  */
-export async function aiGenerate({ source, name, ai, menus = [], roles = [], labels }) {
+export async function aiGenerate({ source, name, part, ai, menus = [], roles = [], labels }) {
   const menuText = menus.length ? `\n\nDanh sách menu có thật trên Odoo:\n${menus.slice(0, MAX_MENUS).join('\n')}` : '';
   const roleText = roles.length ? `\n\nVai trò Odoo khai báo trên môi trường (tên → slug):\n${roles.map((r) => `${r.name} → ${r.slug}`).join('\n')}` : '';
-  const user = `Tài liệu test case (${name}):\n\n${source}${menuText}${roleText}`;
+  const user = `Tài liệu test case (${name}${part ? `, phần ${part}` : ''}):\n\n${source}${menuText}${roleText}`;
   let r = parse(await complete(ai, SYSTEM, SCHEMA, user));
   const problems = async (f) => [...checkFeature(f, name), ...(await labels(f)).warnings.filter((w) => !w.startsWith('Không kiểm tra được'))];
   let found = await problems(r.feature);

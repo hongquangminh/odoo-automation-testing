@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { createServer } from 'node:http';
-import { aiGenerate, onlySkipped, readSource } from '../lib/ai-generate.mjs';
+import { aiGenerate, onlySkipped, readSource, splitSource } from '../lib/ai-generate.mjs';
 
 test('đọc Excel: mỗi sheet một đoạn, ô cách nhau " | ", bỏ sheet ẩn', async () => {
   const wb = new ExcelJS.Workbook();
@@ -48,4 +48,33 @@ test('aiGenerate: bản nháp sai cú pháp được gửi lại một lần kè
   } finally {
     srv.close();
   }
+});
+
+test('đọc Excel test case: chỉ lấy sheet bảng test case, bỏ cột kết quả/người test và hàng trên tiêu đề', async () => {
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet('Dashboard').addRows([['Tổng', 'Đạt'], [2, 1]]);
+  wb.addWorksheet('Case').addRows([
+    ['Kết quả', 'Tổng'],
+    ['ID', 'Bước thực hiện*', 'Kết quả mong muốn*', 'Người kiểm thử*', 'Kết quả kiểm thử*', 'Ngày kiểm thử*', 'Ghi chú'],
+    ['TC-1', 'Mở đơn\nBấm Confirm', 'Đơn xác nhận', 'An', 'Passed', '2026-01-01', 'ok'],
+  ]);
+  const text = await readSource('a.xlsx', Buffer.from(await wb.xlsx.writeBuffer()));
+  assert.equal(text, '## Sheet: Case\nID | Bước thực hiện* | Kết quả mong muốn*\nTC-1 | Mở đơn / Bấm Confirm | Đơn xác nhận');
+});
+
+test('splitSource: cắt theo hàng, mỗi phần lặp lại tên sheet + tiêu đề, nhãn là mã đầu → mã cuối', () => {
+  const rows = Array.from({ length: 45 }, (_, i) => `TC-${i + 1} | x`);
+  const text = ['## Sheet: S', 'ID | Bước', 'A | Nhóm', ...rows].join('\n');
+  const parts = splitSource('a.xlsx', text);
+  assert.deepEqual(parts.map((p) => p.label), ['TC-1 → TC-19', 'TC-20 → TC-39', 'TC-40 → TC-45']);
+  for (const p of parts) assert.match(p.text, /^## Sheet: S\nID \| Bước\n/);
+  assert.equal(parts.flatMap((p) => p.text.match(/^TC-\d+/gm)).length, 45);
+});
+
+test('splitSource: văn bản thường cắt ở dòng trống, không cắt đôi test case; đoạn quá dài bị cắt cứng', () => {
+  const tc = (i) => `TC-${i}\nBước 1\n${'x'.repeat(9000)}`;
+  const parts = splitSource('a.txt', [1, 2, 3, 4, 5].map(tc).join('\n\n'));
+  assert.equal(parts.length, 3);
+  assert.ok(parts.every((p) => p.label === '' && /^TC-\d\nBước 1/.test(p.text)));
+  assert.ok(splitSource('a.txt', 'y'.repeat(50_000)).every((p) => p.text.length <= 20_000));
 });
