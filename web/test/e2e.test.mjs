@@ -196,58 +196,53 @@ test('Sinh AI: phải tích đã xem cảnh báo mới lưu được, ghi đè h
   assert.equal(runs, 0);
 });
 
-test('Sinh AI: file dài được chia phần, sinh lần lượt, ghép thành một bản nháp; phần lỗi ghi thành ghi chú', async () => {
+test('Sinh AI: việc chạy nền, trang hỏi api/job và hiện tiến độ, nút Dừng gửi lệnh dừng', async () => {
   const page = await newPage();
-  const asked = [];
-  await page.route('**/api/generate?**', (r) => {
-    const part = new URL(r.request().url()).searchParams.get('part');
-    asked.push(part);
-    const j = (o) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
-    if (!part) return j({ parts: [1, 2, 3].map((i) => ({ label: `TC-${i}`, text: `TC-${i} nội dung` })), file: 'dai.csv' });
-    const i = part[0];
-    if (i === '3') return j({ errors: ['AI lỗi giả'] });
-    return j({ summary: 's', notes: [`ghi chú ${i}`], warnings: [], feature: `# language: vi\nTính năng: Dài\n\n  # nguồn ${i}\n  @smoke\n  Kịch bản: TC-${i}\n    * mở menu "Sales > Orders"\n`, file: 'dai.csv', menusKnown: true });
-  });
-  await page.goto(BASE + '/generate');
-  await page.setInputFiles('#file', { name: 'dai.csv', mimeType: 'text/csv', buffer: Buffer.from('x') });
-  await page.click('#gen');
-  await page.waitForSelector('#out:not([hidden])');
-  assert.match(await page.innerText('#summary'), /Đã sinh 2\/3 phần, được 2 kịch bản/);
-  const text = await page.inputValue('#text');
-  assert.equal(text.match(/^Tính năng:/gm).length, 1);
-  assert.equal(text.match(/^\s*Kịch bản:/gm).length, 2);
-  assert.ok(text.indexOf('# nguồn 1') < text.indexOf('Kịch bản: TC-1') && text.indexOf('Kịch bản: TC-1') < text.indexOf('# nguồn 2'));
-  assert.match(await page.innerText('#notes'), /Phần 3\/3 \(TC-3\): AI lỗi/);
-  assert.equal(asked.filter((a) => a?.startsWith('3/3')).length, 2); // thử lại một lần
-});
-
-test('/api/generate: file dài chưa gọi AI mà trả các phần; phần gửi lại (part) phải nhỏ hơn giới hạn', async () => {
-  const ExcelJS = (await import('exceljs')).default;
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Case');
-  ws.addRow(['ID', 'Bước thực hiện', 'Kết quả mong muốn', 'Người kiểm thử']);
-  for (let i = 1; i <= 100; i++) ws.addRow([`TC-${i}`, 'b'.repeat(900), 'k', 'ai đó']);
-  const post = (q, body) => fetch(`${BASE}/api/generate?${q}`, { method: 'POST', headers: { cookie }, body });
-  const r = await (await post('name=a.xlsx', Buffer.from(await wb.xlsx.writeBuffer()))).json();
-  assert.equal(r.parts.length, 5);
-  assert.equal(r.parts[0].label, 'TC-1 → TC-20');
-  assert.ok(!r.parts[0].text.includes('ai đó'));
-  const big = await post('name=a.xlsx&part=1/1', 'x'.repeat(80_001));
-  assert.equal(big.status, 400);
-});
-
-test('Sinh AI: AI chạy lâu thì trang hỏi api/job đến khi xong, không giữ một request dài', async () => {
-  const page = await newPage();
-  let polls = 0;
+  let polls = 0, stopped = 0;
   const j = (r, o) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
-  await page.route('**/api/generate?**', (r) => j(r, { pending: 'abc' }));
-  await page.route('**/api/job?**', (r) => j(r, ++polls < 3 ? { pending: 'abc' } : { summary: 'Sinh 1 kịch bản', notes: [], warnings: [], feature: FEATURE('AI'), file: 'bao-gia.txt', menusKnown: true }));
+  await page.route('**/api/generate?**', (r) => j(r, { pending: 'abc', done: 0, total: 3 }));
+  await page.route('**/api/job/stop?**', (r) => (stopped++, j(r, { ok: true })));
+  await page.route('**/api/job?**', async (r) => {
+    if (++polls === 2) { assert.match(await page.innerText('#hint'), /chia 3 phần, đã sinh 1\/3/); await page.click('#stop'); }
+    return j(r, polls < 3 ? { pending: 'abc', done: 1, total: 3 } : { summary: 'Sinh 1 kịch bản', notes: [], warnings: [], feature: FEATURE('AI'), file: 'bao-gia.txt', menusKnown: true });
+  });
   await page.goto(BASE + '/generate');
   await page.fill('#paste', 'TC-01');
   await page.click('#gen');
   await page.waitForSelector('#out:not([hidden])');
   assert.equal(polls, 3);
+  assert.equal(stopped, 1);
   assert.match(await page.inputValue('#text'), /Tính năng: AI/);
+});
+
+test('Sinh AI: mở kết quả một việc đã chạy bằng ?job=', async () => {
+  const page = await newPage();
+  await page.route('**/api/job?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Đã sinh', notes: [], warnings: [], feature: FEATURE('Từ việc cũ'), file: 'cu.xlsx', menusKnown: true }) }));
+  await page.goto(BASE + '/generate?job=abc');
+  await page.waitForSelector('#out:not([hidden])');
+  assert.match(await page.inputValue('#text'), /Từ việc cũ/);
+  assert.match(await page.innerText('#source'), /cu\.xlsx.*Việc AI/);
+});
+
+test('Việc AI: liệt kê lịch sử, mở nhận xét của việc kiểm tra, việc sinh dẫn sang trang sinh', async () => {
+  const page = await newPage();
+  const j = (r, o) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
+  const base = { by: 'an', startedAt: '2026-11-12T01:00:00.000Z', finishedAt: '2026-11-12T01:03:05.000Z', done: 1, total: 1 };
+  await page.route('**/api/jobs', (r) => j(r, { jobs: [
+    { ...base, id: 'g1', kind: 'generate', file: 'uat.xlsx', status: 'done', summary: 'Đã sinh' },
+    { ...base, id: 'r1', kind: 'review', file: 'a.feature', path: 'features/default/a.feature', status: 'done', summary: 'ổn' },
+    { ...base, id: 'e1', kind: 'review', file: 'b.feature', status: 'error', summary: 'AI lỗi giả' },
+    { ...base, id: 'x1', kind: 'generate', file: 'dai.xlsx', status: 'running', done: 2, total: 5, finishedAt: undefined, summary: '' },
+  ] }));
+  await page.route('**/api/job?**', (r) => j(r, { summary: 'Kịch bản ổn', issues: [], suggestion: '', file: 'a.feature' }));
+  await page.goto(BASE + '/ai-jobs');
+  await page.waitForSelector('#rows tr');
+  assert.equal(await page.locator('#rows tr[id^=j-]').count(), 4);
+  assert.match(await page.innerText('#j-x1'), /Đang chạy 2\/5 phần/);
+  assert.match(await page.innerText('#j-g1'), /Xong · 3 phút 5 giây/);
+  assert.equal(await page.getAttribute('#j-g1 a', 'href'), 'generate?job=g1');
+  await page.click('[data-view=r1]');
+  await page.waitForSelector('.ai:has-text("Kịch bản ổn")');
 });
 
 test('AI kiểm tra: AI chạy lâu thì trang hỏi api/job đến khi có nhận xét', async () => {
@@ -279,8 +274,8 @@ test('AI kiểm tra ở trang Kịch bản: dùng bản đề xuất mở trình
   page.on('dialog', (d) => d.accept()); // rời trang khi chưa lưu
 });
 
-test('/api/job: id lạ báo hết hạn', async () => {
-  assert.match((await get('/api/job?id=khong-co')).body.errors[0], /hết hạn/);
+test('/api/job: id lạ báo không tìm thấy', async () => {
+  assert.match((await get('/api/job?id=khong-co')).body.errors[0], /Không tìm thấy/);
 });
 
 const aiDraft = async (page) => {

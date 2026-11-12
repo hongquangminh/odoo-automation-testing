@@ -9,18 +9,27 @@ function renderAi(el, r, onApply) {
     <p class="muted">AI chỉ góp ý để tham khảo, có thể sai. Vẫn chạy được bình thường.</p></div>`;
   el.querySelector('.apply')?.addEventListener('click', () => onApply(r.suggestion));
 }
-async function askAi(el, url, body, onApply) {
-  el.innerHTML = '<div class="ai">🤖 AI đang đọc kịch bản… File dài có thể mất vài phút, giữ trang này mở.</div>';
-  let opts = { method: 'POST', body };
+/** Hỏi api/job đến khi việc AI xong (mỗi request ngắn để Cloudflare không cắt 524); onWait(d) mỗi lần còn chạy, d có { pending: id, done, total }. Luôn trả object (lỗi mạng/HTML cũng thành { errors }) */
+async function pollAi(url, opts, onWait = () => {}) {
   try {
-    for (;;) { // AI chạy nền; hỏi api/job đến khi xong để mỗi request ngắn, Cloudflare không cắt 524
+    for (;;) {
       const r = await fetch(url, opts);
       const text = await r.text();
       // trang HTML (lỗi từ proxy/Cloudflare, hết phiên...) thì báo bằng lời thay vì lỗi JSON khó hiểu
       let data;
-      try { data = JSON.parse(text); } catch { data = { errors: [`Máy chủ trả về trang lỗi (HTTP ${r.status}) thay vì kết quả AI. Thử lại; nếu vẫn lỗi, đăng nhập lại hoặc báo admin.`] }; }
-      if (data.pending) { url = 'api/job?id=' + encodeURIComponent(data.pending); opts = {}; continue; }
-      return renderAi(el, data, onApply);
+      try { data = JSON.parse(text); } catch { return { errors: [`Máy chủ trả về trang lỗi (HTTP ${r.status}) thay vì kết quả AI. Thử lại; nếu vẫn lỗi, đăng nhập lại hoặc báo admin.`] }; }
+      if (!data.pending) return data;
+      onWait(data);
+      url = 'api/job?id=' + encodeURIComponent(data.pending); opts = {};
     }
-  } catch (e) { renderAi(el, { errors: ['Không kết nối được máy chủ: ' + e.message] }); }
+  } catch (e) { return { errors: ['Không kết nối được máy chủ: ' + e.message] }; }
+}
+async function askAi(el, url, body, onApply) {
+  el.innerHTML = '<div class="ai">🤖 AI đang đọc kịch bản…</div>';
+  const data = await pollAi(url, { method: 'POST', body }, (d) => {
+    el.innerHTML = `<div class="ai">🤖 AI đang đọc kịch bản${d.total > 1 ? `, đã xong ${d.done}/${d.total} phần` : ''}… Có thể đóng trang, kết quả xem lại ở mục <a href="ai-jobs?job=${encodeURIComponent(d.pending)}">Việc AI</a>.
+      ${d.total > 1 ? `<button type="button" class="alt" data-stop="${encodeURIComponent(d.pending)}">Dừng</button>` : ''}</div>`;
+    el.querySelector('[data-stop]')?.addEventListener('click', (e) => { e.target.disabled = true; fetch('api/job/stop?id=' + e.target.dataset.stop, { method: 'POST' }); });
+  });
+  renderAi(el, data, onApply);
 }

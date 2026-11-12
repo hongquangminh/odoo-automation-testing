@@ -159,3 +159,43 @@ export async function aiGenerate({ source, name, part, ai, menus = [], roles = [
   const warnings = onlySkipped(r.feature) ? [...found, 'Mọi kịch bản đều đang bị bỏ qua (@fixme) nên bấm chạy file này sẽ báo không có test nào. Thêm ít nhất một kịch bản chạy được.'] : found;
   return { ...r, warnings };
 }
+
+/** Ghép bản nháp các phần thành một file: đầu file (language + Tính năng) lấy ở phần đầu, kịch bản của mọi phần nối tiếp nhau */
+export function mergeFeatures(features) {
+  const split = (f) => { const l = f.split('\n'); let i = l.findIndex((x) => /^\s*(Khung )?kịch bản/i.test(x)); if (i < 0) return [l, []]; while (i > 0 && /^\s*[@#]/.test(l[i - 1])) i--; return [l.slice(0, i), l.slice(i)]; };
+  return [split(features[0])[0].join('\n').trimEnd(), ...features.map((f) => split(f)[1].join('\n').replace(/^\n+/, '').trimEnd())].join('\n\n') + '\n';
+}
+
+/**
+ * Sinh kịch bản cho cả file, dài đến đâu cũng được: vượt MAX_SOURCE thì chia phần (3 phần cùng lúc, mỗi phần thử lại 1 lần), ghép lại rồi kiểm tra cả bản ghép.
+ * progress(done, total) báo tiến độ; stopped() true thì thôi nhận phần mới và trả những phần đã xong.
+ * @returns {Promise<{summary: string, notes: string[], feature: string, warnings: string[]}>}
+ */
+export async function aiGenerateAll({ source, name, ai, menus, roles, labels, progress = () => {}, stopped = () => false }) {
+  if (source.length <= MAX_SOURCE) return aiGenerate({ source, name, ai, menus, roles, labels });
+  const parts = splitSource(name, source), n = parts.length, got = new Array(n);
+  let next = 0, done = 0;
+  progress(0, n);
+  const worker = async () => {
+    while (!stopped() && next < n) {
+      const i = next++, p = `${i + 1}/${n}${parts[i].label && ` (${parts[i].label})`}`;
+      const run = () => aiGenerate({ source: parts[i].text, name, part: p, ai, menus, roles, labels }).then((r) => ({ r }), (e) => ({ error: e.message }));
+      got[i] = await run();
+      if (got[i].error) got[i] = await run();
+      progress(++done, n);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  const ok = got.filter((g) => g?.r).map((g) => g.r);
+  if (!ok.length) throw new Error(got.find((g) => g?.error)?.error ?? 'Đã dừng trước khi có phần nào xong');
+  const feature = mergeFeatures(ok.map((r) => r.feature));
+  const notes = ok.flatMap((r) => r.notes);
+  parts.forEach((p, i) => {
+    const why = got[i]?.error ? `AI lỗi (${got[i].error})` : !got[i] && 'chưa sinh vì đã dừng';
+    if (why) notes.push(`Phần ${i + 1}/${n}${p.label && ` (${p.label})`}: ${why}. Các test case này chưa có trong bản nháp; dán riêng chúng vào ô nội dung để sinh lại.`);
+  });
+  const syntax = checkFeature(feature, name);
+  const warnings = syntax.length ? syntax : (await labels(feature)).warnings.filter((w) => !w.startsWith('Không kiểm tra được'));
+  const scenarios = (feature.match(/^\s*Kịch bản:/gm) || []).length;
+  return { summary: `Đã sinh ${ok.length}/${n} phần, được ${scenarios} kịch bản từ file ${name}.`, notes, warnings, feature };
+}

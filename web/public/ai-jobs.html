@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Việc AI</title>
+<style>
+  :root { --brand: #714b67; --ok: #1e7e34; --bad: #c0392b; --muted: #666; --line: #ddd; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1000px; padding: 16px; color: #222; background: #fff; }
+  h1 { color: var(--brand); font-size: 22px; }
+  button { background: var(--brand); color: #fff; border: 0; border-radius: 4px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+  button.alt { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .status { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; background: #edf7f0; color: var(--ok); }
+  .status.bad { background: #fff0f0; color: var(--bad); } .status.run { background: #fff6e0; color: #7a5200; }
+  .ai { background: #fff4d6; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 8px 0; border-radius: 4px; }
+  .ai.bad { border-color: var(--bad); color: var(--bad); }
+  .ai pre { white-space: pre-wrap; background: #fff; padding: 8px; border: 1px solid var(--line); font-size: 13px; }
+  .ai ul { margin: 6px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<script src="nav.js"></script>
+<script src="ai.js"></script>
+<h1>Việc AI</h1>
+<p>Mỗi lần bấm <b>Sinh kịch bản</b> hoặc <b>AI kiểm tra</b> là một việc chạy trên máy chủ: đóng trang vẫn chạy tiếp, kết quả giữ 14 ngày để mở lại tại đây. Việc chạy lâu sẽ báo qua kênh thông báo của dự án (nếu admin đã cấu hình).</p>
+<div id="msg" class="muted" role="status"></div>
+<table>
+  <thead><tr><th>Bắt đầu</th><th>Việc</th><th>File</th><th>Người chạy</th><th>Trạng thái</th><th></th></tr></thead>
+  <tbody id="rows"><tr><td colspan="6" class="muted">Đang tải…</td></tr></tbody>
+</table>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const KIND = { generate: 'Sinh kịch bản', review: 'AI kiểm tra' };
+const time = (t) => (t ? new Date(t).toLocaleString('vi-VN') : '');
+const mins = (j) => { const s = Math.round(((j.finishedAt ? Date.parse(j.finishedAt) : Date.now()) - Date.parse(j.startedAt)) / 1000); return s < 60 ? `${s} giây` : `${Math.floor(s / 60)} phút ${s % 60} giây`; };
+let jobs = [];
+const open = new Set(); // việc AI kiểm tra đang mở kết quả
+const results = new Map(); // id → kết quả đã tải
+const status = (j) => (j.status === 'running' ? `<span class="status run">Đang chạy${j.total > 1 ? ` ${j.done}/${j.total} phần` : ''}</span>`
+  : j.status === 'done' ? `<span class="status">Xong · ${mins(j)}</span>` : `<span class="status bad" title="${esc(j.summary)}">Lỗi</span>`);
+function actions(j) {
+  if (j.status === 'running') return `<button type="button" class="alt" data-stop="${j.id}">Dừng</button>`;
+  if (j.status !== 'done') return `<span class="muted">${esc(j.summary)}</span>`;
+  return j.kind === 'generate' ? `<a href="generate?job=${j.id}">Mở bản nháp</a>` : `<button type="button" class="alt" data-view="${j.id}">${open.has(j.id) ? 'Ẩn' : 'Xem nhận xét'}</button>`;
+}
+function render() {
+  $('#rows').innerHTML = jobs.map((j) => `<tr id="j-${j.id}"><td>${time(j.startedAt)}</td><td>${KIND[j.kind] ?? j.kind}</td><td>${esc(j.file)}</td><td>${esc(j.by)}</td><td>${status(j)}</td><td>${actions(j)}</td></tr>
+    ${open.has(j.id) ? `<tr><td colspan="6"><div id="r-${j.id}"></div></td></tr>` : ''}`).join('') || '<tr><td colspan="6" class="muted">Chưa có việc AI nào.</td></tr>';
+  for (const id of open) {
+    const j = jobs.find((x) => x.id === id), el = $('#r-' + id);
+    if (j && el && results.has(id)) renderAi(el, results.get(id), j.path && j.path.endsWith('.feature') ? applyIn(j.path) : undefined);
+  }
+}
+/** Nút trên bản đề xuất: mở trình soạn thảo với bản đề xuất (chưa lưu) như ở trang Kịch bản */
+function applyIn(path) {
+  const go = (text) => { try { sessionStorage.setItem('qc-ai-apply', JSON.stringify({ path, text })); } catch { return; } location.href = 'editor?path=' + encodeURIComponent(path); };
+  go.label = 'Mở bản đề xuất trong trình soạn thảo để xem và lưu';
+  return go;
+}
+async function load() {
+  try {
+    jobs = (await (await fetch('api/jobs')).json()).jobs ?? [];
+    $('#msg').textContent = '';
+    render();
+  } catch (e) { $('#msg').textContent = 'Không kết nối được máy chủ: ' + e.message; }
+}
+$('#rows').addEventListener('click', async (e) => {
+  const id = e.target.dataset.view || e.target.dataset.stop;
+  if (e.target.dataset.stop) { e.target.disabled = true; await fetch('api/job/stop?id=' + id, { method: 'POST' }); return load(); }
+  if (!e.target.dataset.view) return;
+  if (open.has(id)) open.delete(id); else {
+    open.add(id);
+    if (!results.has(id)) results.set(id, await (await fetch('api/job?id=' + id)).json());
+  }
+  render();
+});
+load();
+setInterval(() => { if (jobs.some((j) => j.status === 'running')) load(); }, 5000);
+// link từ thông báo: ?job=<id> → mở luôn kết quả (sinh kịch bản thì chuyển sang trang sinh)
+const want = new URLSearchParams(location.search).get('job');
+if (want) fetch('api/jobs').then((r) => r.json()).then(async ({ jobs: l }) => {
+  const j = l.find((x) => x.id === want);
+  if (j?.kind === 'generate') location.replace('generate?job=' + want);
+  else if (j) { open.add(want); results.set(want, await (await fetch('api/job?id=' + want)).json()); jobs = l; render(); $('#j-' + want)?.scrollIntoView(); }
+});
+</script>
+</body>
+</html>
