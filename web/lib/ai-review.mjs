@@ -204,9 +204,8 @@ const PART_SCENARIOS = 15;
  * Kịch bản dài (file sinh từ Excel hàng trăm test case) vượt giới hạn một lần gọi AI: cắt theo kịch bản, mỗi phần kèm phần đầu file (Tính năng/Bối cảnh).
  * @returns {{text: string, head: number, start: number}[]} head = số dòng phần đầu, start = dòng (từ 0) của phần trong file gốc; file ngắn thì 1 phần nguyên
  */
-export function splitFeature(text) {
-  const lines = text.split('\n');
-  // dòng bắt đầu một kịch bản = dòng "Kịch bản:" kèm các dòng tag/ghi chú ngay phía trên
+/** Số dòng (từ 0) bắt đầu mỗi kịch bản: dòng "Kịch bản:" kèm các dòng tag/ghi chú ngay phía trên */
+const scenarioStarts = (lines) => {
   const starts = [];
   lines.forEach((l, i) => {
     if (!/^\s*(Khung )?kịch bản/i.test(l)) return;
@@ -214,6 +213,12 @@ export function splitFeature(text) {
     while (s > 0 && /^\s*[@#]/.test(lines[s - 1])) s--;
     starts.push(s);
   });
+  return starts;
+};
+
+export function splitFeature(text) {
+  const lines = text.split('\n');
+  const starts = scenarioStarts(lines);
   if (text.length <= PART_CHARS || starts.length < 2) return [{ text, head: 0, start: 0 }];
   const head = lines.slice(0, starts[0]);
   const parts = [];
@@ -229,10 +234,11 @@ export function splitFeature(text) {
 }
 
 /**
- * Kiểm tra từng phần (3 phần cùng lúc) rồi gộp: dòng được quy về số dòng của file gốc, không đề xuất bản sửa cho cả file.
+ * Kiểm tra từng phần (3 phần cùng lúc) rồi gộp: dòng được quy về số dòng của file gốc. Bản đề xuất của cả file được ghép từ bản đề xuất từng phần;
+ * phần nào AI không sửa, hoặc bản sửa làm đổi số kịch bản, thì giữ nguyên phần gốc (tránh "Dùng bản đề xuất" làm mất kịch bản).
  * @param {(partText: string) => Promise<{summary: string, issues: {line: number, level: string, message: string}[]}>} review
  */
-export async function aiReviewParts(text, review) {
+export async function aiReviewParts(text, review, name = 'kịch bản') {
   const parts = splitFeature(text);
   if (parts.length === 1) return review(text);
   const got = new Array(parts.length);
@@ -248,9 +254,19 @@ export async function aiReviewParts(text, review) {
   const issues = parts.flatMap((p, i) => (got[i].error
     ? [{ line: p.start + 1, level: 'cảnh báo', message: `Phần này (từ dòng ${p.start + 1}) AI chưa kiểm tra được: ${got[i].error}. Bấm AI kiểm tra lại.` }]
     : got[i].issues.map((x) => ({ ...x, line: x.line > p.head ? p.start + (x.line - p.head) : x.line }))));
+  const heads = parts[0].text.split('\n').slice(0, parts[0].head);
+  const bodies = parts.map((p, i) => {
+    const orig = p.text.split('\n').slice(p.head);
+    const sg = got[i].suggestion?.split('\n') ?? [];
+    const at = scenarioStarts(sg);
+    return at.length && at.length === scenarioStarts(orig).length ? sg.slice(at[0]) : orig;
+  });
+  const merged = [...heads, ...bodies.flat()].join('\n');
+  const changed = merged.trim() !== text.trim() && checkFeature(merged, name).length === 0;
+  const fixed = bodies.filter((b, i) => b.join('\n') !== parts[i].text.split('\n').slice(parts[i].head).join('\n')).length;
   return {
-    summary: `File dài nên được kiểm tra theo ${parts.length} phần, AI không đề xuất bản sửa cho cả file. ${got.filter((g) => !g.error).map((g) => g.summary).filter(Boolean).slice(0, 3).join(' ')}`.trim(),
+    summary: `File dài nên được kiểm tra theo ${parts.length} phần. ${changed ? `AI đề xuất sửa ở ${fixed}/${parts.length} phần, bản đề xuất đã ghép lại cả file (phần không sửa giữ nguyên). ` : 'AI không đề xuất bản sửa. '}${got.filter((g) => !g.error).map((g) => g.summary).filter(Boolean).slice(0, 3).join(' ')}`.trim(),
     issues,
-    suggestion: '',
+    suggestion: changed ? merged : '',
   };
 }

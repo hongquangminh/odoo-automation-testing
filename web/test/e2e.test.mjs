@@ -263,6 +263,22 @@ test('AI kiểm tra: AI chạy lâu thì trang hỏi api/job đến khi có nh�
   assert.equal(polls, 2);
 });
 
+test('AI kiểm tra ở trang Kịch bản: dùng bản đề xuất mở trình soạn thảo với bản mới, chưa lưu', async () => {
+  const page = await newPage();
+  const SUG = FEATURE('Bản AI đề xuất');
+  await page.route('**/api/ai?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Có chỗ sửa', issues: [], suggestion: SUG, file: 'a.feature' }) }));
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases [data-ai]');
+  await page.click('#cases [data-ai] >> nth=0');
+  await page.click('.ai summary');
+  await page.click('.ai .apply');
+  await page.waitForURL(/editor\?path=/);
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Bản AI đề xuất'));
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.match(await page.innerText('#msg'), /AI đề xuất, chưa lưu/);
+  page.on('dialog', (d) => d.accept()); // rời trang khi chưa lưu
+});
+
 test('/api/job: id lạ báo hết hạn', async () => {
   assert.match((await get('/api/job?id=khong-co')).body.errors[0], /hết hạn/);
 });
