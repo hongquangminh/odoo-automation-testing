@@ -206,7 +206,10 @@ tr.failed > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
   #cases > tr > td { display: block; padding: 0; border: 0; background: none; min-width: 0; text-align: left; }
   #cases > tr > td:only-child { grid-column: 1 / -1; }
   /* kịch bản: [ô chọn] [tên file] / [kết quả] [10 lần chạy] / [sửa lần cuối] / [AI kiểm tra · Sửa · Xóa] */
-  #cases > tr > td:nth-child(2) { grid-column: 2 / -1; word-break: break-word; }
+  #cases > tr > td:nth-child(2) { grid-column: 2 / -1; overflow-wrap: anywhere; }
+  /* điện thoại: bỏ thư mục trước tên file (đã có tiêu đề nhóm) và gộp hàng trăm tag thành "N tag" */
+  #cases .dir, #cases .tag.t { display: none; }
+  #cases .tag.tag-n { display: inline-block; }
   #cases > tr > td:nth-child(3) { grid-column: 2; white-space: nowrap; }
   #cases > tr > td:nth-child(4) { grid-column: 3; }
   #cases > tr > td:nth-child(5) { grid-column: 2 / -1; font-size: 12px; }

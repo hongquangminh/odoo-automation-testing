@@ -23,6 +23,7 @@
   .ai ul { margin: 6px 0; padding-left: 20px; }
   tr.group td { font-weight: 600; }
   tr.group button { background: none; padding: 0; font-weight: 600; }
+  .tag-n { display: none; }
   .tag { background: #eee; border-radius: 10px; padding: 0 8px; font-size: 12px; margin-left: 4px; white-space: nowrap; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 2px; background: var(--ok); }
   .dot.failed { background: var(--bad); } .dot.flaky { background: #e0a800; }
@@ -104,6 +105,7 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const shown = (p) => esc(p.replace(/^(testcases|features)\/[^/]+\//, '$1/')); // bỏ thư mục dự án cho gọn
+const dirName = (p) => { const s = shown(p), i = s.lastIndexOf('/') + 1; return `<span class="dir">${s.slice(0, i)}</span>${s.slice(i)}`; }; // thư mục thu gọn được trên điện thoại
 const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
 const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
 const checked = new Set();
@@ -174,14 +176,14 @@ function scenarios(path, f) {
     ${list.map(([title, s]) => `<div class="sc-h"><span>${esc(title)}</span> <span>${dots(s.h)}${s.flaky ? ' ' + flakyMark : ''}</span></div>`).join('')}</details>`;
 }
 /** Tối đa 5 tag hiện ra, còn lại gộp "+N" (file sinh từ Excel có thể có hàng trăm tag, đẩy mất cột nút Sửa/Xóa) */
-const tagChips = (tags) => tags.slice(0, 5).map((t) => ` <span class="tag">@${esc(t)}</span>`).join('') + (tags.length > 5 ? ` <span class="tag" title="${esc(tags.slice(5).map((t) => '@' + t).join(' '))}">+${tags.length - 5}</span>` : '');
+const tagChips = (tags) => (tags.length ? ` <span class="tag tag-n">${tags.length} tag</span>` : '') + tags.slice(0, 5).map((t) => ` <span class="tag t">@${esc(t)}</span>`).join('') + (tags.length > 5 ? ` <span class="tag t" title="${esc(tags.slice(5).map((t) => '@' + t).join(' '))}">+${tags.length - 5}</span>` : '');
 function caseRow(c, st) {
   const f = st.hist[c.path];
   return `<tr>
     <td><input type="checkbox" data-name="${esc(c.path)}" ${checked.has(c.path) ? 'checked' : ''} aria-label="Chọn ${esc(c.path)}"></td>
-    <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}">${shown(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${tagChips(c.tags)}${scenarios(c.path, f)}</td>
+    <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}" title="${esc(c.path)}">${dirName(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${tagChips(c.tags)}${scenarios(c.path, f)}</td>
     <td>${STATUS[lastOf(f)]}</td>
-    <td>${dots(f?.h || [])}${f?.flaky ? ' ' + flakyMark : ''}</td>
+    <td>${f?.h.length ? dots(f.h) : ''}${f?.flaky ? ' ' + flakyMark : ''}</td>
     <td class="muted">${time(c.mtime)}</td>
     <td>${st.aiEnabled ? `<button class="link ai-btn" data-ai="${esc(c.path)}">AI kiểm tra</button> · ` : ''}${c.path.endsWith('.feature') ? `<a href="editor?path=${encodeURIComponent(c.path)}">Sửa</a> · ` : ''}<button class="link" data-del="${esc(c.path)}" ${st.running ? 'disabled' : ''}>Xóa</button></td></tr>`;
 }

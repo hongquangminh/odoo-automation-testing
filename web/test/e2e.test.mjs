@@ -77,11 +77,20 @@ test('Danh sách kịch bản: file có hàng trăm tag chỉ hiện vài tag + 
   await page.goto(BASE + '/');
   const row = page.locator('#cases tr', { hasText: 'nhieu-tag.feature' });
   await row.waitFor();
-  assert.equal(await row.locator('.tag').count(), 6);
-  assert.equal((await row.locator('.tag').last().innerText()), '+35');
+  assert.equal(await row.locator('.tag.t').count(), 6);
+  assert.equal((await row.locator('.tag.t').last().innerText()), '+35');
   const box = await row.locator('a', { hasText: 'Sửa' }).boundingBox();
-  await fetch(`${BASE}/api/delete?path=${path}`, { method: 'POST', headers: { cookie } }); // không làm lệch số file của test khác
   assert.ok(box && box.x + box.width <= 1280, 'nút Sửa phải nằm trong khung nhìn');
+  assert.equal(await row.locator('.tag-n').isVisible(), false); // tổng số tag chỉ hiện trên điện thoại
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(BASE + '/');
+  const m = page.locator('#cases tr', { hasText: 'nhieu-tag.feature' });
+  await m.waitFor();
+  assert.equal(await m.locator('.tag.t').first().isVisible(), false);
+  assert.equal(await m.locator('.tag-n').innerText(), '40 tag');
+  assert.equal(await m.locator('.dir').first().isVisible(), false);
+  assert.equal(await m.locator('a', { hasText: 'Sửa' }).first().isVisible(), true);
+  await fetch(`${BASE}/api/delete?path=${path}`, { method: 'POST', headers: { cookie } }); // không làm lệch số file của test khác
 });
 
 test('Chọn tất cả sau khi lọc chỉ chạy file đang hiển thị', async () => {
