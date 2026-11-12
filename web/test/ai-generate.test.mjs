@@ -78,3 +78,13 @@ test('splitSource: văn bản thường cắt ở dòng trống, không cắt đ
   assert.ok(parts.every((p) => p.label === '' && /^TC-\d\nBước 1/.test(p.text)));
   assert.ok(splitSource('a.txt', 'y'.repeat(50_000)).every((p) => p.text.length <= 20_000));
 });
+
+test('đọc Excel: sheet Tổng hợp chép lại các sheet nhóm thì bỏ dòng trùng, sheet chỉ toàn trùng bị bỏ hẳn', async () => {
+  const wb = new ExcelJS.Workbook();
+  const head = ['ID', 'Bước', 'Kết quả mong muốn'];
+  wb.addWorksheet('A').addRows([head, ['TC-1', 'a', 'x']]);
+  wb.addWorksheet('B').addRows([head, ['TC-2', 'b', 'y']]);
+  wb.addWorksheet('Tổng hợp').addRows([head, ['TC-1', 'a', 'x'], ['TC-2', 'b', 'y']]);
+  const text = await readSource('a.xlsx', Buffer.from(await wb.xlsx.writeBuffer()));
+  assert.equal(text, '## Sheet: A\nID | Bước | Kết quả mong muốn\nTC-1 | a | x\n\n## Sheet: B\nID | Bước | Kết quả mong muốn\nTC-2 | b | y');
+});

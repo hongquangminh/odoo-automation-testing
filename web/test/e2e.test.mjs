@@ -210,6 +210,24 @@ test('/api/generate: file dài chưa gọi AI mà trả các phần; phần gử
   assert.equal(big.status, 400);
 });
 
+test('Sinh AI: AI chạy lâu thì trang hỏi api/job đến khi xong, không giữ một request dài', async () => {
+  const page = await newPage();
+  let polls = 0;
+  const j = (r, o) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
+  await page.route('**/api/generate?**', (r) => j(r, { pending: 'abc' }));
+  await page.route('**/api/job?**', (r) => j(r, ++polls < 3 ? { pending: 'abc' } : { summary: 'Sinh 1 kịch bản', notes: [], warnings: [], feature: FEATURE('AI'), file: 'bao-gia.txt', menusKnown: true }));
+  await page.goto(BASE + '/generate');
+  await page.fill('#paste', 'TC-01');
+  await page.click('#gen');
+  await page.waitForSelector('#out:not([hidden])');
+  assert.equal(polls, 3);
+  assert.match(await page.inputValue('#text'), /Tính năng: AI/);
+});
+
+test('/api/job: id lạ báo hết hạn', async () => {
+  assert.match((await get('/api/job?id=khong-co')).body.errors[0], /hết hạn/);
+});
+
 const aiDraft = async (page) => {
   await page.route('**/api/generate?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Sinh 1 kịch bản', notes: [], warnings: [], feature: FEATURE('AI'), file: 'bao-gia.txt', menusKnown: true }) }));
   await page.goto(BASE + '/generate');

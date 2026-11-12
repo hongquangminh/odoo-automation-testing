@@ -59,10 +59,12 @@ function xlsxText(wb) {
   const tables = sheets.map((s) => ({ ...s, head: headerIndex(s.rows) })).filter((s) => s.head >= 0);
   const out = (name, rows) => `## Sheet: ${name}\n${rows.map((r) => r.join(' | ').replace(/(\s*\|)+\s*$/, '')).filter(Boolean).join('\n')}`;
   if (!tables.length) return sheets.map((s) => out(s.name, s.rows)).join('\n\n');
+  const seen = new Set(); // sheet "Tổng hợp" thường chép lại các sheet theo nhóm: dòng y hệt dòng đã có thì bỏ, khỏi sinh trùng
   return tables.map(({ name, rows, head }) => {
     const keep = rows[head].map((h, i) => !!h && !NOISE_COL.test(h.replace(/\*$/, '').trim()) && i).filter((i) => i !== false);
-    return out(name, rows.slice(head).map((r) => keep.map((i) => r[i] ?? '')));
-  }).join('\n\n');
+    const fresh = rows.slice(head + 1).map((r) => keep.map((i) => r[i] ?? '')).filter((r) => { const k = r.join('|'); return !k.replace(/\|/g, '') || !seen.has(k) && seen.add(k); });
+    return fresh.length ? out(name, [keep.map((i) => rows[head][i]), ...fresh]) : '';
+  }).filter(Boolean).join('\n\n');
 }
 
 /** File QC tải lên → chữ để gửi cho AI. */

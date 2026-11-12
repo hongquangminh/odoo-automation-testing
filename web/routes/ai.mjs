@@ -1,4 +1,5 @@
 // AI: kiểm tra kịch bản và sinh kịch bản từ tài liệu.
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { aiGenerate, MAX_SOURCE, readSource, splitSource } from '../lib/ai-generate.mjs';
@@ -26,7 +27,33 @@ async function streamAi(res, what, work) {
   }
 }
 
+// Sinh kịch bản: AI chạy nền, mỗi request giữ tối đa WAIT_MS rồi trả { pending: id } để trang hỏi lại (api/job?id=).
+// Cloudflare 524 khi một request mở quá 100 giây dù đã có dấu cách giữ kết nối (qc.m4x.id.vn đi qua Cloudflare Tunnel).
+const WAIT_MS = 25_000;
+const jobs = new Map(); // id → Promise<kết quả>; shortcut: mất khi server khởi động lại, trang báo hết hạn và QC bấm sinh lại
+const within = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, WAIT_MS))]);
+async function startAi(res, what, work) {
+  const job = work().catch((e) => {
+    console.error(e);
+    return { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI ${what} lỗi: ${e.message}`] };
+  });
+  const r = await within(job);
+  if (r) return json(res, r);
+  const id = randomUUID();
+  jobs.set(id, job);
+  setTimeout(() => jobs.delete(id), 30 * 60_000).unref(); // QC bỏ trang giữa chừng thì không giữ mãi
+  return json(res, { pending: id });
+}
+
 export async function handle({ req, res, p, q, project, conn, qc }) {
+  if (req.method === 'GET' && p === '/api/job') {
+    const id = q('id');
+    if (!jobs.has(id)) return json(res, { errors: ['Phiên sinh đã hết hạn (máy chủ vừa khởi động lại hoặc quá 30 phút). Bấm sinh lại.'] });
+    const r = await within(jobs.get(id));
+    if (!r) return json(res, { pending: id });
+    jobs.delete(id);
+    return json(res, r);
+  }
   if (req.method === 'POST' && p === '/api/ai') {
     const ai = aiOf(project);
     if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI kiểm tra: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
@@ -53,7 +80,7 @@ export async function handle({ req, res, p, q, project, conn, qc }) {
       // file dài: chưa gọi AI, trả các phần để trang lần lượt sinh từng phần rồi ghép lại
       return json(res, { parts: splitSource(file, source), file });
     }
-    return streamAi(res, 'sinh kịch bản', async () => {
+    return startAi(res, 'sinh kịch bản', async () => {
       // chưa nối được Odoo thì vẫn sinh, chỉ thiếu danh sách menu thật
       const menus = await menuPaths(conn).catch(() => []);
       const labels = async (f) => ({ hint: await labelHint(conn, f), warnings: await labelWarnings(conn, f, file) });
