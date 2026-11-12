@@ -200,6 +200,11 @@ tr.failed > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
   body > .bar { margin-top: 12px; }
   .panel table { display: block; overflow: visible; border: 0; border-radius: 0; box-shadow: none; margin: 0; }
   .panel table thead { display: none; }
+  /* 4 ô số liệu: lưới 2x2 đều cột; bộ lọc: ô tìm kiếm full bề ngang, các ô còn lại 2 cột đều nhau */
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; }
+  .toolbar:has(> #q) { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .toolbar:has(> #q) > input[type=search] { grid-column: 1 / -1; width: 100%; }
+  .toolbar:has(> #q) > select, .toolbar:has(> #q) > button { width: 100%; min-width: 0; }
   #cases { display: block; }
   #cases > tr { display: grid; gap: 2px 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); grid-template-columns: 24px auto 1fr; align-items: center; }
   #cases > tr:last-child { border-bottom: 0; }
