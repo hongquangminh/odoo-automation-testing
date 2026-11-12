@@ -1,0 +1,79 @@
+// npm run test:web — việc AI chạy nền, lịch sử, sinh kịch bản file dài
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+process.env.WEB_PASSWORD ??= 'x';
+process.env.QC_AI_JOBS_DIR = mkdtempSync(join(tmpdir(), 'qc-jobs-'));
+const { startJob, getJob, listJobs, stopJob, waitJob } = await import('../lib/ai-jobs.mjs');
+const { aiGenerateAll, mergeFeatures, splitSource } = await import('../lib/ai-generate.mjs');
+
+test('việc AI: lưu kết quả và tiến độ, chỉ thấy trong đúng dự án, lỗi thành { errors }', async () => {
+  const ok = startJob({ kind: 'review', projectId: 'p1', by: 'an', file: 'a.feature', work: async ({ progress }) => { progress(1, 2); await new Promise((r) => setTimeout(r, 20)); progress(2, 2); return { summary: 'ổn' }; } });
+  assert.equal(getJob(ok.id, 'p1').status, 'running');
+  assert.equal(getJob(ok.id, 'p2'), undefined);
+  assert.deepEqual(await ok.done, { summary: 'ổn' });
+  assert.deepEqual([getJob(ok.id, 'p1').status, getJob(ok.id, 'p1').done, getJob(ok.id, 'p1').result], ['done', 2, { summary: 'ổn' }]);
+  const bad = startJob({ kind: 'generate', projectId: 'p1', by: 'bình', file: 'b.xlsx', work: async () => { throw new Error('hỏng'); } });
+  assert.match((await bad.done).errors[0], /hỏng/);
+  assert.equal(getJob(bad.id, 'p1').status, 'error');
+  const list = listJobs('p1');
+  assert.equal(list.length, 2);
+  assert.ok(list.every((j) => !('result' in j)) && list.find((j) => j.id === bad.id).summary.includes('hỏng'));
+  assert.deepEqual(listJobs('p2'), []);
+  assert.equal(getJob('../../etc/passwd', 'p1'), undefined);
+});
+
+test('việc AI: Dừng báo cho việc đang chạy; waitJob hết hạn thì trả undefined', async () => {
+  let sawStop;
+  const j = startJob({ kind: 'review', projectId: 'p3', by: 'an', file: 'c', work: async ({ stopped }) => { while (!stopped()) await new Promise((r) => setTimeout(r, 5)); sawStop = true; return { summary: 'dừng' }; } });
+  assert.equal(await waitJob(j.id, 30), undefined);
+  assert.equal(stopJob(j.id), true);
+  await j.done;
+  assert.equal(sawStop, true);
+  assert.equal(stopJob(j.id), false);
+});
+
+test('mergeFeatures: giữ đầu file của phần đầu, nối kịch bản (kèm tag/ghi chú) của mọi phần', () => {
+  const f = (i) => `# language: vi\nTính năng: Phần ${i}\n\n  # gốc ${i}\n  @tc-${i}\n  Kịch bản: TC ${i}\n    Biết lưu\n`;
+  const m = mergeFeatures([f(1), f(2), f(3)]);
+  assert.equal(m.match(/^Tính năng:/gm).length, 1);
+  assert.match(m, /^# language: vi\nTính năng: Phần 1\n\n  # gốc 1\n  @tc-1\n  Kịch bản: TC 1\n    Biết lưu\n\n  # gốc 2/);
+  assert.deepEqual(m.match(/Kịch bản: TC \d/g), ['Kịch bản: TC 1', 'Kịch bản: TC 2', 'Kịch bản: TC 3']);
+});
+
+test('aiGenerateAll: file dài tự chia phần, báo tiến độ, phần lỗi thành ghi chú, ghép một bản nháp', async () => {
+  const rows = Array.from({ length: 45 }, (_, i) => `TC-${i + 1} | ${'x'.repeat(2000)}`);
+  const source = ['## Sheet: S', 'ID | Bước', ...rows].join('\n');
+  const parts = splitSource('a.xlsx', source);
+  assert.ok(parts.length >= 3 && source.length > 80_000);
+  let calls = 0;
+  const srv = createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    calls++;
+    const prompt = JSON.parse(body).messages.at(-1).content;
+    const n = prompt.match(/phần (\d+)\//)?.[1];
+    if (n === '3') return res.writeHead(500).end('lỗi giả');
+    const feature = `# language: vi\nTính năng: Dài\n\n  Kịch bản: TC phần ${n}\n    Biết mở menu "Sales > Orders"\n`;
+    res.setHeader('content-type', 'application/json').end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: 's', notes: [`ghi chú ${n}`], feature }) } }] }));
+  }).listen(0);
+  try {
+    const ai = { provider: 'custom', baseUrl: `http://127.0.0.1:${srv.address().port}`, model: 'm' };
+    const seen = [];
+    const r = await aiGenerateAll({ source, name: 'a.xlsx', ai, menus: ['Sales > Orders'], roles: [], labels: async () => ({ hint: '', warnings: [] }), progress: (d, t) => seen.push([d, t]) });
+    assert.equal(r.feature.match(/^Tính năng:/gm).length, 1);
+    assert.equal(r.feature.match(/^\s*Kịch bản:/gm).length, parts.length - 1);
+    assert.ok(r.notes.some((x) => /^Phần 3\//.test(x) && /AI lỗi/.test(x)));
+    assert.match(r.summary, new RegExp(`${parts.length - 1}/${parts.length} phần`));
+    assert.deepEqual(seen.at(-1), [parts.length, parts.length]);
+    assert.ok(calls >= parts.length + 1); // phần 3 thử lại một lần
+    // dừng giữa chừng: chưa phần nào xong thì báo lỗi rõ ràng
+    await assert.rejects(aiGenerateAll({ source, name: 'a.xlsx', ai, menus: [], roles: [], labels: async () => ({ hint: '', warnings: [] }), stopped: () => true }), /Đã dừng/);
+  } finally {
+    srv.close();
+  }
+});

@@ -238,26 +238,28 @@ export function splitFeature(text) {
  * phần nào AI không sửa, hoặc bản sửa làm đổi số kịch bản, thì giữ nguyên phần gốc (tránh "Dùng bản đề xuất" làm mất kịch bản).
  * @param {(partText: string) => Promise<{summary: string, issues: {line: number, level: string, message: string}[]}>} review
  */
-export async function aiReviewParts(text, review, name = 'kịch bản') {
+export async function aiReviewParts(text, review, name = 'kịch bản', { progress = () => {}, stopped = () => false } = {}) {
   const parts = splitFeature(text);
   if (parts.length === 1) return review(text);
   const got = new Array(parts.length);
-  let next = 0;
+  let next = 0, done = 0;
+  progress(0, parts.length);
   const worker = async () => {
-    while (next < parts.length) {
+    while (!stopped() && next < parts.length) {
       const i = next++;
       try { got[i] = await review(parts[i].text); } catch (e) { got[i] = { error: e.message }; }
+      progress(++done, parts.length);
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  if (got.every((g) => g.error)) throw new Error(got[0].error);
-  const issues = parts.flatMap((p, i) => (got[i].error
-    ? [{ line: p.start + 1, level: 'cảnh báo', message: `Phần này (từ dòng ${p.start + 1}) AI chưa kiểm tra được: ${got[i].error}. Bấm AI kiểm tra lại.` }]
+  if (!got.some((g) => g && !g.error)) throw new Error(got.find((g) => g?.error)?.error ?? 'Đã dừng trước khi có phần nào xong');
+  const issues = parts.flatMap((p, i) => (!got[i] || got[i].error
+    ? [{ line: p.start + 1, level: 'cảnh báo', message: `Phần này (từ dòng ${p.start + 1}) AI chưa kiểm tra được: ${got[i]?.error ?? 'đã dừng trước khi tới phần này'}. Bấm AI kiểm tra lại.` }]
     : got[i].issues.map((x) => ({ ...x, line: x.line > p.head ? p.start + (x.line - p.head) : x.line }))));
   const heads = parts[0].text.split('\n').slice(0, parts[0].head);
   const bodies = parts.map((p, i) => {
     const orig = p.text.split('\n').slice(p.head);
-    const sg = got[i].suggestion?.split('\n') ?? [];
+    const sg = got[i]?.suggestion?.split('\n') ?? [];
     const at = scenarioStarts(sg);
     return at.length && at.length === scenarioStarts(orig).length ? sg.slice(at[0]) : orig;
   });
@@ -265,7 +267,7 @@ export async function aiReviewParts(text, review, name = 'kịch bản') {
   const changed = merged.trim() !== text.trim() && checkFeature(merged, name).length === 0;
   const fixed = bodies.filter((b, i) => b.join('\n') !== parts[i].text.split('\n').slice(parts[i].head).join('\n')).length;
   return {
-    summary: `File dài nên được kiểm tra theo ${parts.length} phần. ${changed ? `AI đề xuất sửa ở ${fixed}/${parts.length} phần, bản đề xuất đã ghép lại cả file (phần không sửa giữ nguyên). ` : 'AI không đề xuất bản sửa. '}${got.filter((g) => !g.error).map((g) => g.summary).filter(Boolean).slice(0, 3).join(' ')}`.trim(),
+    summary: `File dài nên được kiểm tra theo ${parts.length} phần. ${changed ? `AI đề xuất sửa ở ${fixed}/${parts.length} phần, bản đề xuất đã ghép lại cả file (phần không sửa giữ nguyên). ` : 'AI không đề xuất bản sửa. '}${got.filter((g) => g && !g.error).map((g) => g.summary).filter(Boolean).slice(0, 3).join(' ')}`.trim(),
     issues,
     suggestion: changed ? merged : '',
   };
