@@ -67,6 +67,23 @@ test('/api/run-detail: lần chạy cũ hơn 50 lần vẫn xem được; id l�
 
 const newPage = async () => { browser ??= await chromium.launch(); return (await browser.newContext({ extraHTTPHeaders: { cookie } })).newPage(); };
 
+test('Danh sách kịch bản: file có hàng trăm tag chỉ hiện vài tag + "+N", nút Sửa vẫn thấy trong khung nhìn', async () => {
+  const path = 'features/default/ban-hang/nhieu-tag.feature';
+  const many = Array.from({ length: 40 }, (_, i) => `  @tc-${i}\n  Kịch bản: TC ${i}\n    * mở menu "Sales > Orders"\n`).join('\n');
+  const saved = await fetch(`${BASE}/api/save?path=${path}`, { method: 'POST', headers: { cookie }, body: `# language: vi\nTính năng: Nhiều tag\n\n${many}` });
+  assert.equal(saved.status, 200);
+  const page = await newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(BASE + '/');
+  const row = page.locator('#cases tr', { hasText: 'nhieu-tag.feature' });
+  await row.waitFor();
+  assert.equal(await row.locator('.tag').count(), 6);
+  assert.equal((await row.locator('.tag').last().innerText()), '+35');
+  const box = await row.locator('a', { hasText: 'Sửa' }).boundingBox();
+  await fetch(`${BASE}/api/delete?path=${path}`, { method: 'POST', headers: { cookie } }); // không làm lệch số file của test khác
+  assert.ok(box && box.x + box.width <= 1280, 'nút Sửa phải nằm trong khung nhìn');
+});
+
 test('Chọn tất cả sau khi lọc chỉ chạy file đang hiển thị', async () => {
   const page = await newPage();
   let requested;
