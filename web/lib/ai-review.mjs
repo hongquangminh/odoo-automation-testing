@@ -196,3 +196,61 @@ function parseJson(raw) {
   if (text.trim()) return { summary: text.trim().slice(0, 2000), issues: [], suggestion: '' };
   throw new Error('AI không trả về nội dung nào, thử lại hoặc đổi model (model dạng "reasoning" có thể cần nhiều token hơn)');
 }
+
+const PART_CHARS = 20_000;
+const PART_SCENARIOS = 15;
+
+/**
+ * Kịch bản dài (file sinh từ Excel hàng trăm test case) vượt giới hạn một lần gọi AI: cắt theo kịch bản, mỗi phần kèm phần đầu file (Tính năng/Bối cảnh).
+ * @returns {{text: string, head: number, start: number}[]} head = số dòng phần đầu, start = dòng (từ 0) của phần trong file gốc; file ngắn thì 1 phần nguyên
+ */
+export function splitFeature(text) {
+  const lines = text.split('\n');
+  // dòng bắt đầu một kịch bản = dòng "Kịch bản:" kèm các dòng tag/ghi chú ngay phía trên
+  const starts = [];
+  lines.forEach((l, i) => {
+    if (!/^\s*(Khung )?kịch bản/i.test(l)) return;
+    let s = i;
+    while (s > 0 && /^\s*[@#]/.test(lines[s - 1])) s--;
+    starts.push(s);
+  });
+  if (text.length <= PART_CHARS || starts.length < 2) return [{ text, head: 0, start: 0 }];
+  const head = lines.slice(0, starts[0]);
+  const parts = [];
+  let from = 0, n = 0;
+  const flush = (to) => { parts.push({ text: [...head, ...lines.slice(starts[from], to)].join('\n'), head: head.length, start: starts[from] }); };
+  starts.forEach((s, k) => {
+    const size = (to) => head.join('\n').length + lines.slice(starts[from], to).join('\n').length;
+    if (n && (n >= PART_SCENARIOS || size(s) > PART_CHARS)) { flush(s); from = k; n = 0; }
+    n++;
+  });
+  flush(lines.length);
+  return parts;
+}
+
+/**
+ * Kiểm tra từng phần (3 phần cùng lúc) rồi gộp: dòng được quy về số dòng của file gốc, không đề xuất bản sửa cho cả file.
+ * @param {(partText: string) => Promise<{summary: string, issues: {line: number, level: string, message: string}[]}>} review
+ */
+export async function aiReviewParts(text, review) {
+  const parts = splitFeature(text);
+  if (parts.length === 1) return review(text);
+  const got = new Array(parts.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < parts.length) {
+      const i = next++;
+      try { got[i] = await review(parts[i].text); } catch (e) { got[i] = { error: e.message }; }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (got.every((g) => g.error)) throw new Error(got[0].error);
+  const issues = parts.flatMap((p, i) => (got[i].error
+    ? [{ line: p.start + 1, level: 'cảnh báo', message: `Phần này (từ dòng ${p.start + 1}) AI chưa kiểm tra được: ${got[i].error}. Bấm AI kiểm tra lại.` }]
+    : got[i].issues.map((x) => ({ ...x, line: x.line > p.head ? p.start + (x.line - p.head) : x.line }))));
+  return {
+    summary: `File dài nên được kiểm tra theo ${parts.length} phần, AI không đề xuất bản sửa cho cả file. ${got.filter((g) => !g.error).map((g) => g.summary).filter(Boolean).slice(0, 3).join(' ')}`.trim(),
+    issues,
+    suggestion: '',
+  };
+}

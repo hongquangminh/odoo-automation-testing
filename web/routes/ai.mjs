@@ -3,31 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { aiGenerate, MAX_SOURCE, readSource, splitSource } from '../lib/ai-generate.mjs';
-import { aiReady, aiReview } from '../lib/ai-review.mjs';
+import { aiReady, aiReview, aiReviewParts } from '../lib/ai-review.mjs';
 import { asGherkin } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
 import { json, readBody } from '../lib/http.mjs';
 import { labelHint, labelWarnings, menuPaths } from '../lib/odoo-labels.mjs';
 import { aiOf } from '../lib/store.mjs';
 
-/**
- * Chạy việc AI rồi trả JSON. AI có thể mất hơn 100 giây; Cloudflare cắt (524, trang HTML) nếu chưa có phản hồi nào. Gửi header ngay và dấu cách giữ kết nối,
- * rồi JSON ở cuối (khoảng trắng đầu JSON vẫn hợp lệ). Vì đã gửi 200 nên lỗi nằm trong { errors } như các API khác.
- */
-async function streamAi(res, what, work) {
-  res.writeHead(200, { 'content-type': 'application/json' }).flushHeaders();
-  const keepAlive = setInterval(() => res.write(' '), 15_000);
-  try {
-    res.end(JSON.stringify(await work()));
-  } catch (e) {
-    console.error(e);
-    res.end(JSON.stringify({ errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI ${what} lỗi: ${e.message}`] }));
-  } finally {
-    clearInterval(keepAlive);
-  }
-}
-
-// Sinh kịch bản: AI chạy nền, mỗi request giữ tối đa WAIT_MS rồi trả { pending: id } để trang hỏi lại (api/job?id=).
+// AI kiểm tra và sinh kịch bản: AI chạy nền, mỗi request giữ tối đa WAIT_MS rồi trả { pending: id } để trang hỏi lại (api/job?id=).
 // Cloudflare 524 khi một request mở quá 100 giây dù đã có dấu cách giữ kết nối (qc.m4x.id.vn đi qua Cloudflare Tunnel).
 const WAIT_MS = 25_000;
 const jobs = new Map(); // id → Promise<kết quả>; shortcut: mất khi server khởi động lại, trang báo hết hạn và QC bấm sinh lại
@@ -48,7 +31,7 @@ async function startAi(res, what, work) {
 export async function handle({ req, res, p, q, project, conn, qc }) {
   if (req.method === 'GET' && p === '/api/job') {
     const id = q('id');
-    if (!jobs.has(id)) return json(res, { errors: ['Phiên sinh đã hết hạn (máy chủ vừa khởi động lại hoặc quá 30 phút). Bấm sinh lại.'] });
+    if (!jobs.has(id)) return json(res, { errors: ['Phiên AI đã hết hạn (máy chủ vừa khởi động lại hoặc quá 30 phút). Bấm chạy lại.'] });
     const r = await within(jobs.get(id));
     if (!r) return json(res, { pending: id });
     jobs.delete(id);
@@ -62,10 +45,10 @@ export async function handle({ req, res, p, q, project, conn, qc }) {
     const body = (await readBody(req)).toString('utf8');
     if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
     const file = basename(path || q('path') || 'kịch bản');
-    return streamAi(res, 'kiểm tra', async () => {
+    return startAi(res, 'kiểm tra', async () => {
       const text = body || asGherkin(path);
       const check = (t) => labelWarnings(conn, t, file);
-      return { ...(await aiReview(text, file, ai, { hint: await labelHint(conn, text), warnings: await check(text), verify: check })), file };
+      return { ...(await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check }))), file };
     });
   }
   if (req.method === 'POST' && p === '/api/generate') {
