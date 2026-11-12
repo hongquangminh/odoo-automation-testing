@@ -214,7 +214,15 @@ $('#run').onclick = async () => {
 
 if (path) {
   $('#name').value = path.replace(/^features\/[^/]+\//, '');
-  fetch('api/file?path=' + encodeURIComponent(path)).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => ($('#text').value = t), () => msg('Không mở được file ' + path));
+  fetch('api/file?path=' + encodeURIComponent(path)).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => {
+    $('#text').value = t;
+    // bản đề xuất của AI chuyển từ trang Kịch bản: hiện như bản đang soạn, chưa lưu, QC xem lại rồi mới Lưu
+    try {
+      const a = JSON.parse(sessionStorage.getItem('qc-ai-apply') || 'null');
+      sessionStorage.removeItem('qc-ai-apply');
+      if (a?.path === path && typeof a.text === 'string') { $('#text').value = a.text; setState(true); msg('Đây là bản AI đề xuất, chưa lưu. Xem lại rồi bấm Lưu để giữ; muốn bỏ thì tải lại trang.', 'info'); }
+    } catch { /* không có thì mở file như bình thường */ }
+  }, () => msg('Không mở được file ' + path));
 } else {
   $('#text').value = NEW;
 }

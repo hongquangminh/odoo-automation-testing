@@ -61,7 +61,7 @@ test('splitFeature: file ngắn giữ nguyên; file dài cắt theo kịch bản
   assert.ok(parts.every((p) => /^\s*# gốc/m.test(p.text.split('\n')[p.head])), 'phần bắt đầu từ dòng ghi chú/tag của kịch bản đầu');
 });
 
-test('aiReviewParts: gộp góp ý của các phần, quy dòng về file gốc, phần lỗi thành cảnh báo, bỏ đề xuất sửa', async () => {
+test('aiReviewParts: gộp góp ý của các phần, quy dòng về file gốc, phần lỗi thành cảnh báo', async () => {
   const { aiReviewParts, splitFeature } = await import('../lib/ai-review.mjs');
   const text = BIG(40);
   const parts = splitFeature(text);
@@ -71,7 +71,7 @@ test('aiReviewParts: gộp góp ý của các phần, quy dòng về file gốc,
     const i = parts.findIndex((p) => p.text === t);
     // góp ý ở dòng "Kịch bản:" đầu tiên của phần (số dòng tính trong phần)
     const line = t.split('\n').findIndex((l) => /Kịch bản:/.test(l)) + 1;
-    return { summary: `ok ${i}`, issues: [{ line, level: 'gợi ý', message: `m${i}` }], suggestion: 'sửa' };
+    return { summary: `ok ${i}`, issues: [{ line, level: 'gợi ý', message: `m${i}` }], suggestion: 'sửa' }; // đề xuất không phải kịch bản → bỏ
   };
   const r = await aiReviewParts(text, review);
   assert.equal(r.suggestion, '');
@@ -80,4 +80,23 @@ test('aiReviewParts: gộp góp ý của các phần, quy dòng về file gốc,
   assert.match(lines[hit.line - 1], /Kịch bản:/); // dòng quy về file gốc vẫn trỏ đúng kịch bản
   assert.ok(r.issues.some((x) => /AI chưa kiểm tra được: hỏng/.test(x.message) && x.line === parts[1].start + 1));
   await assert.rejects(aiReviewParts(text, async () => { throw new Error('x'); }), /x/);
+});
+
+test('aiReviewParts: ghép bản đề xuất từng phần; phần làm mất kịch bản hoặc sai cú pháp thì giữ nguyên phần gốc', async () => {
+  const { aiReviewParts, splitFeature } = await import('../lib/ai-review.mjs');
+  const text = BIG(40);
+  const parts = splitFeature(text);
+  const review = async (t) => {
+    const i = parts.findIndex((p) => p.text === t);
+    if (i === 0) return { summary: 'a', issues: [], suggestion: t.replace('  @tc-0\n', '  @tc-0 @smoke\n') }; // sửa hợp lệ
+    if (i === 1) return { summary: 'b', issues: [], suggestion: t.split('\n').slice(0, -6).join('\n') }; // làm mất 1 kịch bản
+    return { summary: 'c', issues: [], suggestion: '' };
+  };
+  const r = await aiReviewParts(text, review);
+  assert.match(r.suggestion, /@tc-0 @smoke/);
+  assert.equal(r.suggestion.match(/^\s*Kịch bản:/gm).length, 40);
+  assert.equal(r.suggestion.replace('@tc-0 @smoke', '@tc-0').trimEnd(), text.trimEnd()); // ngoài chỗ sửa hợp lệ, mọi thứ giữ nguyên
+  assert.match(r.summary, /đề xuất sửa ở 1\//);
+  const none = await aiReviewParts(text, async () => ({ summary: 'x', issues: [], suggestion: '' }));
+  assert.equal(none.suggestion, '');
 });

@@ -48,7 +48,7 @@ export async function handle({ req, res, p, q, project, conn, qc }) {
     return startAi(res, 'kiểm tra', async () => {
       const text = body || asGherkin(path);
       const check = (t) => labelWarnings(conn, t, file);
-      return { ...(await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check }))), file };
+      return { ...(await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check }), file)), file };
     });
   }
   if (req.method === 'POST' && p === '/api/generate') {
