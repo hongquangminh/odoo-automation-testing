@@ -337,6 +337,42 @@ test('Soạn kịch bản: cảnh báo nhãn có gợi ý nhãn gần giống, c
   assert.match(text, /bấm nút "Cancl"/);
 });
 
+test('Soạn kịch bản: giá trị giữ chỗ gom theo ô, chọn giá trị thật từ Odoo rồi áp dụng cho mọi dòng của nhóm', async () => {
+  const page = await newPage();
+  let checks = 0;
+  const lines = ['# language: vi', 'Tính năng: A', '  Kịch bản: a', '    Biết mở menu "Sales > Orders"', '    Khi nhập "Customer" là "<QC điền khách>"', '    Và nhập "Customer" là "<QC điền khách>"', '    Và lưu'];
+  await page.route('**/api/check**', (r) => {
+    const body = r.request().postData();
+    const left = body.includes('<QC điền khách>');
+    checks++;
+    r.fulfill({ json: { errors: [], fixes: [], warnings: left ? ['a (5): còn giá trị giữ chỗ "<QC điền khách>" ở ô "Customer" (2 dòng: 5, 6). QC cần điền giá trị thật'] : [], placeholders: left ? [{ label: 'ô "Customer"', value: '<QC điền khách>', kind: 'Nhập', lines: [5, 6] }] : [], counts: { placeholder: left ? 2 : 0, data: 0, popup: 0, other: 0, pos: 3 } } });
+  });
+  let sugPos;
+  await page.route('**/api/suggest**', (r) => { sugPos = new URL(r.request().url()).searchParams.get('pos'); r.fulfill({ json: { kind: 'value', items: ['Azure Interior', 'Deco Addict'] } }); });
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#text', lines.join('\n'));
+  await page.click('#check');
+  await page.waitForSelector('#fixes .ph');
+  const m = await page.innerText('#msg');
+  assert.match(m, /2 dòng còn giá trị giữ chỗ \(1 nhóm/);
+  assert.match(m, /bỏ qua 3 bước trong màn hình bán hàng POS/);
+  assert.doesNotMatch(m, /QC cần điền giá trị thật/); // đã có khung điền riêng
+  await page.focus('#fixes [data-ph-in="0"]');
+  await page.waitForFunction(() => document.querySelectorAll('#phl-0 option').length === 2);
+  assert.equal(Number(sugPos), lines.slice(0, 4).join('\n').length + 1 + lines[4].indexOf('"<QC') + 1); // con trỏ ngay sau dấu " mở của dòng đầu nhóm
+  await page.click('#fixes [data-ph="0"]'); // chưa nhập gì: không áp dụng
+  assert.match(await page.innerText('#msg'), /Nhập giá trị thật/);
+  await page.fill('#fixes [data-ph-in="0"]', 'Azure Interior');
+  await page.click('#fixes [data-ph="0"]');
+  await page.waitForFunction(() => !document.querySelector('#fixes .ph'));
+  const text = await page.inputValue('#text');
+  assert.equal((text.match(/là "Azure Interior"/g) || []).length, 2);
+  assert.doesNotMatch(text, /QC điền/);
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(checks, 2);
+});
+
 test('/api/job: id lạ báo không tìm thấy', async () => {
   assert.match((await get('/api/job?id=khong-co')).body.errors[0], /Không tìm thấy/);
 });

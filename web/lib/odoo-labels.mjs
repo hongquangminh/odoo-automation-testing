@@ -130,11 +130,11 @@ async function values(odoo, field, typed) {
 
 const products = async (odoo, typed) => (await odoo.kw('product.product', 'name_search', { name: typed, limit: 20 })).map((x) => x[1]);
 
-/** Bước Gherkin → { name, args } nếu là hành động có trong SLOTS. Đủ dấu "" mới khớp. */
-function parseStep(line) {
+/** Bước Gherkin → { name, args } nếu là hành động có trong SLOTS (all = mọi hành động trong keywords.json). Đủ dấu "" mới khớp. */
+function parseStep(line, all = false) {
   const body = line.replace(/^\s*(Biết|Khi|Thì|Và|Nhưng|\*)\s+/, '');
   for (const [name, pattern] of Object.entries(keywords)) {
-    if (!SLOTS[name]) continue;
+    if (!all && !SLOTS[name]) continue;
     const re = new RegExp(`^${pattern.split('{string}').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('"([^"]*)"')}$`, 'i');
     const m = re.exec(body.trim());
     if (m) return { name, args: m.slice(1) };
@@ -205,48 +205,73 @@ export function nearest(list, target) {
 /** Cảnh báo nhãn trong kịch bản không thấy trên Odoo (không chặn lưu/chạy, vì nút trong cửa sổ bật lên không có trên form) */
 export const labelWarnings = async (s, text, name) => (await scanLabels(s, text, name)).warnings;
 
+/** Giá trị giữ chỗ AI/QC để lại chờ điền ("<QC điền kho>", "[QC điền kho]", "Kho cần QC điền"): không phải dữ liệu Odoo nên không đối chiếu với Odoo */
+export const isPlaceholder = (v) => /QC điền/i.test(v) || /^<[^<>]+>$/.test(v) || /^\[[^\]]+\]$/.test(v);
+
 /**
- * Như labelWarnings, kèm gợi ý sửa: nhãn không thấy mà có đúng một nhãn gần giống trên Odoo thì đề nghị đổi (soft = có thể là nút/ô trong cửa sổ bật lên nên chỉ sửa từng dòng).
- * @returns {Promise<{warnings: string[], fixes: {line: number, old: string, text: string, why: string, soft: true}[]}>}
+ * Như labelWarnings, kèm gợi ý sửa và phân loại:
+ * - fixes: nhãn không thấy mà có đúng một nhãn gần giống trên Odoo thì đề nghị đổi (soft = có thể là nút/ô trong cửa sổ bật lên nên chỉ sửa từng dòng).
+ * - placeholders: giá trị giữ chỗ gom theo (hành động, ô, giá trị) để QC điền một lần cho mọi dòng; mỗi nhóm có một dòng trong warnings.
+ * - bước nút/ô/trạng thái trong màn hình bán hàng POS (sau "mở quầy", hoặc form pos.*) không đối chiếu với form Odoo, chỉ đếm vào counts.pos.
+ * @returns {Promise<{warnings: string[], fixes: {line: number, old: string, text: string, why: string, soft: true}[], placeholders: {label: string, value: string, lines: number[]}[], counts: {placeholder: number, data: number, popup: number, other: number, pos: number}}>}
  */
 export async function scanLabels(s, text, name = 'kịch bản') {
   try {
     const odoo = client(s);
     const lines = text.split('\n');
-    const out = [], fixes = [];
+    const out = [], fixes = [], groups = new Map(), counts = { placeholder: 0, data: 0, popup: 0, other: 0, pos: 0 };
+    const warn = (kind, msg) => { counts[kind]++; out.push(msg); };
     const suggestFix = (i, from, list) => {
       const to = nearest(list, from);
       if (to) fixes.push({ line: i + 1, old: lines[i].trim(), text: lines[i].replace(`"${from}"`, () => `"${to}"`), why: 'nhãn gần giống nhất có trên Odoo', soft: true });
     };
+    let pos = false; // đang ở màn hình bán hàng POS (sau "mở quầy", tới khi mở menu khác)
     for (const [i, line] of lines.entries()) {
-      const st = parseStep(line);
-      if (!st) continue;
+      if (/^\s*(Khung )?kịch bản/i.test(line)) pos = false; // mỗi kịch bản chạy độc lập từ đầu
+      const any = parseStep(line, true);
+      if (!any) continue;
       // Excel được chuyển sang Gherkin nên số dòng không khớp file gốc; ghi kèm nội dung bước
       const at = name.endsWith('.xlsx') ? `${name}, bước "${line.replace(/^\s*\*\s*/, '')}"` : `${name} (${i + 1})`;
+      pos = any.name === 'Mở quầy' || (pos && !['Mở menu', 'Đóng quầy'].includes(any.name));
+      const ph = any.args.findIndex(isPlaceholder);
+      if (ph >= 0) {
+        const value = any.args[ph], label = ph === 1 && any.args[0] ? `ô "${any.args[0]}"` : any.name.toLowerCase();
+        const key = `${label}|${value}`;
+        if (!groups.has(key)) groups.set(key, { label, value, kind: any.name, lines: [] });
+        groups.get(key).lines.push(i + 1);
+        counts.placeholder++;
+        continue;
+      }
+      const st = parseStep(line);
+      if (!st) continue;
       if (st.name === 'Mở menu') {
-        if (!(await findMenu(odoo, st.args[0]))) { out.push(`${at}: không thấy menu "${st.args[0]}" trên Odoo. Viết đúng chữ trên thanh menu, dạng "App > Mục > Menu"`); suggestFix(i, st.args[0], [...(await menus(odoo)).keys()]); }
+        if (!(await findMenu(odoo, st.args[0]))) { warn('other', `${at}: không thấy menu "${st.args[0]}" trên Odoo. Viết đúng chữ trên thanh menu, dạng "App > Mục > Menu"`); suggestFix(i, st.args[0], [...(await menus(odoo)).keys()]); }
         continue;
       }
       if (st.name === 'Thêm dòng sản phẩm') {
-        if (!(await products(odoo, st.args[0])).some((x) => fold(x).includes(fold(st.args[0])))) out.push(`${at}: Odoo chưa có sản phẩm "${st.args[0]}" để thêm dòng`);
+        if (!(await products(odoo, st.args[0])).some((x) => fold(x).includes(fold(st.args[0])))) warn('data', `${at}: Odoo chưa có sản phẩm "${st.args[0]}" để thêm dòng`);
         continue;
       }
+      if (pos) { counts.pos++; continue; }
       const id = await findMenu(odoo, menuAbove(lines, i) || '');
       const f = id && await form(odoo, id);
       if (!f) continue;
+      if (f.model.startsWith('pos.')) { counts.pos++; continue; } // menu POS mở ra form cấu hình/đơn, còn bước thật chạy trong màn hình bán hàng
       const [a, b] = st.args;
-      if (st.name === 'Bấm nút' && !has([...f.buttons], a)) { out.push(`${at}: form ${f.model} không có nút "${a}". Nếu nút nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`); suggestFix(i, a, [...f.buttons]); }
-      if (st.name === 'Kiểm tra trạng thái' && f.states.length && !has(f.states, a)) { out.push(`${at}: trạng thái "${a}" không có, các trạng thái: ${f.states.join(', ')}`); suggestFix(i, a, f.states); }
+      if (st.name === 'Bấm nút' && !has([...f.buttons], a)) { warn('popup', `${at}: form ${f.model} không có nút "${a}". Nếu nút nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`); suggestFix(i, a, [...f.buttons]); }
+      if (st.name === 'Kiểm tra trạng thái' && f.states.length && !has(f.states, a)) { warn('other', `${at}: trạng thái "${a}" không có, các trạng thái: ${f.states.join(', ')}`); suggestFix(i, a, f.states); }
       if (st.name === 'Nhập' || st.name === 'Kiểm tra trường') {
         const field = findLabel(f.fields, a);
-        if (!field) { out.push(`${at}: form ${f.model} không có ô "${a}". Nếu ô nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`); suggestFix(i, a, [...f.fields.keys()]); }
-        else if (st.name === 'Nhập' && field.type === 'many2one' && !(await values(odoo, field, b)).some((x) => fold(x).includes(fold(b)))) out.push(`${at}: Odoo chưa có "${b}" để chọn cho ô "${a}"`);
+        if (!field) { warn('popup', `${at}: form ${f.model} không có ô "${a}". Nếu ô nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`); suggestFix(i, a, [...f.fields.keys()]); }
+        else if (st.name === 'Nhập' && field.type === 'many2one' && !(await values(odoo, field, b)).some((x) => fold(x).includes(fold(b)))) warn('data', `${at}: Odoo chưa có "${b}" để chọn cho ô "${a}"`);
       }
     }
-    return { warnings: out, fixes };
+    const placeholders = [...groups.values()];
+    for (const g of placeholders) out.push(`${name} (${g.lines[0]}): còn giá trị giữ chỗ "${g.value}" ở ${g.label} (${g.lines.length} dòng: ${g.lines.join(', ')}). QC cần điền giá trị thật`);
+    return { warnings: out, fixes, placeholders, counts };
   } catch (e) {
     // templates.html tách dòng này khỏi danh sách nhãn lệch bằng tiền tố "Không kiểm tra được"
-    return { warnings: [`Không kiểm tra được nhãn với Odoo: ${e.cause?.code || e.message}`], fixes: [] };
+    return { warnings: [`Không kiểm tra được nhãn với Odoo: ${e.cause?.code || e.message}`], fixes: [], placeholders: [], counts: {} };
   }
 }
 
