@@ -299,6 +299,27 @@ test('AI kiểm tra ở trang Soạn: tick từng chỗ AI sửa, chỉ chỗ đ
   assert.equal(await page.innerText('#state'), '● Chưa lưu');
 });
 
+test('Soạn kịch bản: Kiểm tra cú pháp gợi ý sửa nhanh, bấm Sửa tất cả thì hết lỗi, chưa lưu', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#text', '# language: vi\nTính năng: A\n  Kịch bản: a\n    Biết mở menu “Sales > Orders”\n    Khi bấm nút New\n');
+  await page.click('#check');
+  await page.waitForSelector('#fixes [data-fix=all]');
+  assert.equal(await page.locator('#fixes li').count(), 2);
+  await page.fill('#text', await page.inputValue('#text') + '\n'); // sửa tay thì gợi ý (theo số dòng cũ) biến mất
+  assert.equal(await page.locator('#fixes li').count(), 0);
+  await page.click('#check');
+  await page.waitForSelector('#fixes [data-fix=all]');
+  await page.click('#fixes [data-fix=all]');
+  await page.waitForFunction(() => !document.querySelector('#msg').textContent.includes('Có lỗi'));
+  const text = await page.inputValue('#text');
+  assert.match(text, /mở menu "Sales > Orders"/);
+  assert.match(text, /bấm nút "New"/);
+  assert.equal(await page.locator('#fixes li').count(), 0);
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+});
+
 test('/api/job: id lạ báo không tìm thấy', async () => {
   assert.match((await get('/api/job?id=khong-co')).body.errors[0], /Không tìm thấy/);
 });

@@ -1,5 +1,5 @@
 // Kịch bản: tải về, kiểm tra, gợi ý, tải lên, bộ mẫu, lưu, xoá, gắn ticket.
-import { checkFeature } from '../../scripts/check-feature.mjs';
+import { checkFeature, quickFixes } from '../../scripts/check-feature.mjs';
 import { existsSync, unlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { convert, qcPath, save } from '../lib/cases.mjs';
@@ -20,7 +20,7 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
     const text = (await readBody(req)).toString('utf8');
     const name = basename(q('path') || 'kịch bản');
     const errors = checkFeature(text, name);
-    return json(res, { errors, warnings: errors.length ? [] : await labelWarnings(conn, text, name) });
+    return json(res, { errors, fixes: errors.length ? quickFixes(text, name) : [], warnings: errors.length ? [] : await labelWarnings(conn, text, name) });
   }
   if (req.method === 'POST' && p === '/api/suggest') {
     return json(res, await suggest(conn, (await readBody(req)).toString('utf8'), Number(q('pos'))));
