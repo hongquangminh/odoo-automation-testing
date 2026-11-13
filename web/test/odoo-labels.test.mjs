@@ -1,7 +1,7 @@
 // npm run test:web — Odoo giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { client, labelHint, labelWarnings, menuPaths, suggest } from '../lib/odoo-labels.mjs';
+import { client, labelHint, labelWarnings, menuPaths, nearest, scanLabels, suggest } from '../lib/odoo-labels.mjs';
 
 const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
 <field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>
@@ -46,6 +46,24 @@ test('cảnh báo nhãn không có trên Odoo', async () => {
   assert.match(w[0], /a\.feature \(3\).*nút "Hidden"/);
   assert.match(w[1], /chưa có "Không có"/);
   assert.match(w[2], /menu "Sales > Nope"/);
+});
+
+test('nearest: chỉ đề nghị khi có đúng một nhãn gần giống, không đoán bừa', () => {
+  assert.equal(nearest(['Confirm', 'Cancel', 'Send by Email'], 'Confirn'), 'Confirm');
+  assert.equal(nearest(['Sales > Orders > Quotations', 'Sales > Orders > Orders'], 'Orders > Quotations'), 'Sales > Orders > Quotations'); // thiếu App ở đầu
+  assert.equal(nearest(['Confirm', 'Cancel'], 'Create Draft'), undefined); // xa: có thể là nút trong cửa sổ bật lên
+  assert.equal(nearest(['Cat', 'Car'], 'Cap'), undefined); // hòa
+});
+
+test('gợi ý sửa nhãn: đổi sang nhãn gần giống có trên Odoo, soft, chỉ thay đúng chữ trong dấu ""', async () => {
+  const t = 'Kịch bản: A\n    Biết mở menu "Sales > Orders > Quotations"\n    Khi bấm nút "Confirn"\n    Và nhập "Custmer" là "An"\n    Thì kiểm tra trạng thái là "Quotaton"\n    Và bấm nút "Create Draft"\n';
+  const { warnings, fixes } = await scanLabels(s, t, 'a.feature');
+  assert.equal(warnings.length, 4);
+  assert.deepEqual(fixes.map((f) => [f.line, f.text.trim(), f.soft]), [
+    [3, 'Khi bấm nút "Confirm"', true], [4, 'Và nhập "Customer" là "An"', true], [5, 'Thì kiểm tra trạng thái là "Quotation"', true],
+  ]); // "Create Draft" quá xa nên không đoán
+  assert.equal((await scanLabels(s, 'Biết mở menu "Orders > Quotations"', 'a.feature')).fixes[0].text, 'Biết mở menu "Sales > Orders > Quotations"');
+  assert.deepEqual((await scanLabels({ ...s, odooUrl: '' }, t)).fixes, []);
 });
 
 test('cảnh báo sản phẩm chưa có khi thêm dòng sản phẩm', async () => {

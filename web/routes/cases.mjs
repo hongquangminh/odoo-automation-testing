@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { convert, qcPath, save } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
 import { busy, json, readBody, send, sendFile } from '../lib/http.mjs';
-import { labelWarnings, suggest } from '../lib/odoo-labels.mjs';
+import { scanLabels, suggest } from '../lib/odoo-labels.mjs';
 import { current } from '../lib/runner.mjs';
 import { store } from '../lib/store.mjs';
 import { loadData, loadTemplates, pickTemplate } from '../lib/templates.mjs';
@@ -20,7 +20,8 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
     const text = (await readBody(req)).toString('utf8');
     const name = basename(q('path') || 'kịch bản');
     const errors = checkFeature(text, name);
-    return json(res, { errors, fixes: errors.length ? quickFixes(text, name) : [], warnings: errors.length ? [] : await labelWarnings(conn, text, name) });
+    const labels = errors.length ? { warnings: [], fixes: quickFixes(text, name) } : await scanLabels(conn, text, name);
+    return json(res, { errors, ...labels });
   }
   if (req.method === 'POST' && p === '/api/suggest') {
     return json(res, await suggest(conn, (await readBody(req)).toString('utf8'), Number(q('pos'))));
