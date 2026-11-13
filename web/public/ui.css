@@ -246,6 +246,13 @@ body.login input { padding: 10px 12px; }
 body.login button { margin-top: 24px; padding: 11px; }
 body.login #msg:empty { display: none; }
 
+/* AI kiểm tra: duyệt từng chỗ sửa */
+.ai .pick { margin: 6px 0; }
+.ai .pick summary label { cursor: pointer; }
+.ai .diff { font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 6px; overflow-wrap: anywhere; }
+.ai .diff .add { background: #e6f4ea; color: var(--ok); }
+.ai .diff .del { background: #fdecea; color: var(--bad); text-decoration: line-through; }
+
 /* ---- Trình duyệt cũ (iPad/iPhone iOS ≤ 14.0): compat.js bù phần JS, đây là phần CSS ---- */
 dialog:not([open]) { display: none; } /* Safari < 15.4 không biết <dialog>: không có dòng này hộp thoại ẩn lại hiện ngay giữa trang */
 html.no-dialog dialog { position: fixed; top: 50%; left: 0; right: 0; margin: 0 auto; transform: translateY(-50%); width: -webkit-fit-content; width: fit-content; max-width: calc(100vw - 32px); z-index: 1000; padding: 20px; background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); -webkit-overflow-scrolling: touch; }

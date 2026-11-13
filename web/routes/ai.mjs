@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { aiGenerateAll, readSource } from '../lib/ai-generate.mjs';
 import { getJob, listJobs, startJob, stopJob, waitJob } from '../lib/ai-jobs.mjs';
-import { aiReady, aiReview, aiReviewParts } from '../lib/ai-review.mjs';
+import { aiReady, aiReview, aiReviewParts, diffScenarios } from '../lib/ai-review.mjs';
 import { asGherkin } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
 import { json, readBody } from '../lib/http.mjs';
@@ -59,7 +59,8 @@ export async function handle({ req, res, p, q, project, session, conn, qc }) {
     return startAi(res, { kind: 'review', project, session, file, path: path || undefined, work: async (h) => {
       const text = body || asGherkin(path);
       const check = (t) => labelWarnings(conn, t, file);
-      return { ...(await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check }), file, h)), file };
+      const r = await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check }), file, h);
+      return { ...r, file, changes: r.suggestion ? diffScenarios(text, r.suggestion) : undefined };
     } });
   }
   if (req.method === 'POST' && p === '/api/generate') {

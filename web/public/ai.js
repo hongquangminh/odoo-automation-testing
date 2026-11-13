@@ -1,13 +1,48 @@
 // Hiển thị kết quả "AI kiểm tra" (dùng chung cho trang chính và trang soạn Gherkin)
+const aiEsc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** So từng dòng hai đoạn kịch bản: dòng bị bỏ gạch đỏ, dòng AI thêm tô xanh */
+function aiDiff(a, b) {
+  const x = a.trimEnd().split('\n'), y = b.trimEnd().split('\n');
+  const t = Array.from({ length: x.length + 1 }, () => new Array(y.length + 1).fill(0));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) t[i][j] = x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const out = [];
+  for (let i = 0, j = 0; i < x.length || j < y.length;) {
+    if (i < x.length && j < y.length && x[i] === y[j]) out.push(`<div>  ${aiEsc(x[i++])}</div>`), j++;
+    else if (i < x.length && (j === y.length || t[i + 1][j] >= t[i][j + 1])) out.push(`<div class="del">- ${aiEsc(x[i++])}</div>`);
+    else out.push(`<div class="add">+ ${aiEsc(y[j++])}</div>`);
+  }
+  return out.join('');
+}
+/** Phần "duyệt từng chỗ sửa": mỗi kịch bản AI sửa là một ô tick (mặc định nhận hết) kèm so sánh trước/sau */
+function aiPickHtml(changes, onApply) {
+  const name = (b) => /^\s*(?:Khung )?kịch bản[^:]*:\s*(.*)$/mi.exec(b)?.[1] || 'Kịch bản không tên';
+  const n = changes.filter((c) => c.after !== undefined).length;
+  return `<details><summary>Xem và chọn chỗ AI đề xuất sửa (${n})</summary>
+    ${changes.map((c, i) => c.after === undefined ? '' : `<details class="pick"><summary><label><input type="checkbox" data-i="${i}" checked> ${i === 0 ? 'Phần đầu file (Tính năng, Bối cảnh)' : aiEsc(name(c.before))}</label></summary><div class="diff">${aiDiff(c.before, c.after)}</div></details>`).join('')}
+    ${onApply ? `<p><button type="button" class="apply"></button> <button type="button" class="alt pick-all"></button></p>` : ''}</details>`;
+}
 function renderAi(el, r, onApply) {
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const esc = aiEsc;
   if (r.errors) { el.innerHTML = `<div class="ai bad">${r.errors.map(esc).join('<br>')}</div>`; return; }
   const icon = { 'lỗi': '✘', 'cảnh báo': '⚠', 'gợi ý': '💡' };
   el.innerHTML = `<div class="ai"><b>🤖 AI nhận xét${r.file ? ` (${esc(r.file)})` : ''}:</b> ${esc(r.summary)}
     ${r.issues.length ? `<ul>${r.issues.map((i) => `<li>${icon[i.level] || ''} ${i.line ? `Dòng ${i.line}: ` : ''}${esc(i.message)}</li>`).join('')}</ul>` : '<p>Không thấy vấn đề.</p>'}
-    ${r.suggestion ? `<details><summary>Xem bản AI đề xuất sửa</summary><pre>${esc(r.suggestion)}</pre>${onApply ? `<button type="button" class="apply">${esc(onApply.label || 'Dùng bản đề xuất')}</button>` : ''}</details>` : ''}
+    ${r.suggestion && r.changes ? aiPickHtml(r.changes, onApply) : r.suggestion ? `<details><summary>Xem bản AI đề xuất sửa</summary><pre>${esc(r.suggestion)}</pre>${onApply ? `<button type="button" class="apply">${esc(onApply.label || 'Dùng bản đề xuất')}</button>` : ''}</details>` : ''}
     <p class="muted">AI chỉ góp ý để tham khảo, có thể sai. Vẫn chạy được bình thường.</p></div>`;
-  el.querySelector('.apply')?.addEventListener('click', () => onApply(r.suggestion));
+  if (r.changes) {
+    const boxes = [...el.querySelectorAll('.pick input')], btn = el.querySelector('.apply'), all = el.querySelector('.pick-all');
+    const sync = () => {
+      const k = boxes.filter((b) => b.checked).length;
+      if (!btn) return;
+      btn.disabled = !k;
+      btn.textContent = `${onApply.label || 'Áp dụng'} (${k}/${boxes.length} chỗ đã chọn)`;
+      all.textContent = k === boxes.length ? 'Bỏ chọn hết' : 'Chọn hết';
+    };
+    boxes.forEach((b) => b.addEventListener('change', sync));
+    all?.addEventListener('click', () => { const on = boxes.some((b) => !b.checked); boxes.forEach((b) => { b.checked = on; }); sync(); });
+    btn?.addEventListener('click', () => onApply(r.changes.map((c, i) => (c.after !== undefined && boxes.find((b) => +b.dataset.i === i)?.checked ? c.after : c.before)).join('')));
+    sync();
+  } else el.querySelector('.apply')?.addEventListener('click', () => onApply(r.suggestion));
 }
 /** Hỏi api/job đến khi việc AI xong (mỗi request ngắn để Cloudflare không cắt 524); onWait(d) mỗi lần còn chạy, d có { pending: id, done, total }. Luôn trả object (lỗi mạng/HTML cũng thành { errors }) */
 async function pollAi(url, opts, onWait = () => {}) {

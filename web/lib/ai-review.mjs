@@ -216,6 +216,25 @@ const scenarioStarts = (lines) => {
   return starts;
 };
 
+/**
+ * Chia bản gốc và bản đề xuất thành "phần đầu file" + từng kịch bản (nối lại bằng chuỗi rỗng ra đúng văn bản) để QC nhận/bỏ từng chỗ AI sửa.
+ * Chỉ làm được khi hai bản có cùng số kịch bản; không có chỗ nào khác nhau hoặc khác số kịch bản thì trả undefined (giao diện quay về "dùng cả bản").
+ * @returns {{before: string, after?: string}[] | undefined} phần tử 0 là phần đầu file; after chỉ có ở chỗ AI sửa
+ */
+export function diffScenarios(original, suggestion) {
+  const blocks = (text) => {
+    const l = text.split('\n'), s = scenarioStarts(l);
+    if (!s.length) return null;
+    const cut = [...s, l.length];
+    const head = s[0] ? l.slice(0, s[0]).join('\n') + '\n' : '';
+    return [head, ...s.map((x, i) => l.slice(x, cut[i + 1]).join('\n') + (cut[i + 1] < l.length ? '\n' : ''))];
+  };
+  const a = blocks(original), b = blocks(suggestion);
+  if (!a || !b || a.length !== b.length) return undefined;
+  const items = a.map((before, i) => (b[i] === before ? { before } : { before, after: b[i] }));
+  return items.some((x) => x.after !== undefined) ? items : undefined;
+}
+
 export function splitFeature(text) {
   const lines = text.split('\n');
   const starts = scenarioStarts(lines);

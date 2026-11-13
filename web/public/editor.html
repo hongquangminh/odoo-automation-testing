@@ -21,6 +21,8 @@
   #msg { white-space: pre-line; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 4px; display: none; margin: 12px 0; }
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
   #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
+  #fixes:empty { display: none; } #fixes { margin: -4px 0 12px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+  #fixes li { margin: 6px 0; overflow-wrap: anywhere; } #fixes ul { padding-left: 18px; margin: 6px 0; } #fixes .del { color: var(--bad); text-decoration: line-through; } #fixes .add { color: var(--ok); }
   label { font-weight: 600; display: block; margin: 8px 0 4px; }
   .ai { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
   .ai.bad { border-color: var(--bad); color: var(--bad); }
@@ -42,6 +44,7 @@
     <label for="text">Nội dung</label>
     <textarea id="text" spellcheck="false"></textarea>
     <div id="msg" role="status"></div>
+    <div id="fixes"></div>
     <div id="ai"></div>
     <div class="row">
       <button id="check" class="alt">Kiểm tra cú pháp</button>
@@ -65,7 +68,7 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; };
+const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; $('#fixes').innerHTML = ''; };
 const path = new URLSearchParams(location.search).get('path');
 const NEW = `# language: vi
 Tính năng: Tên tính năng
@@ -161,9 +164,23 @@ $('#add').addEventListener('keydown', (e) => {
   e.target.value = '';
 });
 
+/** Sửa nhanh: mỗi gợi ý thay (hoặc chèn) một dòng; áp từ dưới lên để số dòng của các gợi ý còn lại không lệch, rồi kiểm tra lại */
+function applyFixes(fixes) {
+  const lines = $('#text').value.split('\n');
+  [...fixes].sort((a, b) => b.line - a.line).forEach((f) => lines.splice(f.line - 1, f.insert ? 0 : 1, f.text));
+  $('#text').value = lines.join('\n');
+  setState(true);
+  check();
+}
+function showFixes(fixes) {
+  const box = $('#fixes');
+  box.innerHTML = `<b>Sửa nhanh (không dùng AI)</b><ul>${fixes.map((f, i) => `<li>Dòng ${f.line}: ${f.insert ? '' : `<span class="del">${esc(f.old)}</span> → `}<span class="add">${esc(f.text.trim())}</span> <span class="muted">(${esc(f.why)})</span> <button type="button" class="alt" data-fix="${i}">Sửa</button></li>`).join('')}</ul>${fixes.length > 1 ? '<button type="button" class="alt" data-fix="all">Sửa tất cả</button> ' : ''}<span class="muted">Chưa lưu cho tới khi bấm Lưu. Còn lỗi khác thì bấm Kiểm tra cú pháp lại để xem tiếp.</span>`;
+  box.onclick = (e) => { const k = e.target.dataset?.fix; if (k) applyFixes(k === 'all' ? fixes : [fixes[+k]]); };
+}
+$('#text').addEventListener('input', () => { $('#fixes').innerHTML = ''; }); // gợi ý theo số dòng của bản đã kiểm tra, sửa tay rồi thì hết đúng
 async function check() {
-  const { errors, warnings = [] } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
-  if (errors.length) msg('Có lỗi:\n' + errors.join('\n'));
+  const { errors, fixes = [], warnings = [] } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
+  if (errors.length) { msg('Có lỗi:\n' + errors.join('\n')); if (fixes.length) showFixes(fixes); }
   else msg(warnings.length ? 'Cú pháp đúng, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Cú pháp đúng, mọi bước đều hợp lệ và khớp nhãn trên Odoo.', warnings.length ? 'warn' : 'info');
   return !errors.length;
 }
@@ -200,7 +217,7 @@ window.qcGuard = async () => {
 };
 let aiEnabled = false;
 fetch('api/state').then((r) => r.json()).then((st) => { project = st.project?.id || ''; aiEnabled = st.aiEnabled; $('#aibtn').hidden = !aiEnabled; });
-const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => { $('#text').value = t; setState(true); msg('Đã thay bằng bản AI đề xuất. Bấm Lưu để giữ.', 'info'); });
+const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => { $('#text').value = t; setState(true); msg('Đã áp dụng bản AI đề xuất vào ô soạn. Bấm Lưu để giữ.', 'info'); });
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
 $('#save').onclick = async () => { if (await save() && aiEnabled) aiCheck(); };
