@@ -2,6 +2,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import { extname } from 'node:path';
 import { BOOT } from './config.mjs';
+import { COMPAT, lowerHtml } from './legacy.mjs';
 
 export const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.feature': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 export const send = (res, code, body, type = 'text/plain; charset=utf-8', download) => res.writeHead(code, { 'content-type': type, ...(download && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(download)}` }) }).end(body);
@@ -22,5 +23,5 @@ export const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);
 
-/** Chèn giao diện chung (ui.css) sau <style> của trang để đè lên kiểu riêng; ?v= để Cloudflare không giữ bản CSS cũ */
-export const withUi = (html) => html.replace('</head>', `<link rel="stylesheet" href="ui.css?v=${BOOT}">\n</head>`);
+/** Chèn compat.js + giao diện chung (ui.css) sau <style> của trang để đè lên kiểu riêng; ?v= để Cloudflare không giữ bản CSS cũ. Script inline được hạ cú pháp cho Safari cũ (legacy.mjs) */
+export const withUi = (html) => lowerHtml(html).replace('</head>', () => `${COMPAT}\n<link rel="stylesheet" href="ui.css?v=${BOOT}">\n</head>`);

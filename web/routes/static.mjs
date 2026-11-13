@@ -4,12 +4,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { BOOT, ROOT, RUNS } from '../lib/config.mjs';
 import { MIME, send, sendFile, withUi } from '../lib/http.mjs';
+import { lowerJs } from '../lib/legacy.mjs';
 
 export async function handle({ req, res, p }) {
   const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/ai-jobs': 'ai-jobs.html', '/settings': 'settings.html', '/accounts': 'accounts.html', '/huong-dan': '../../docs/qc/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
   if (req.method === 'GET' && pages[p]) {
     // Cloudflare tự cache file .js nên nav.js/ai.js bản cũ còn hiện sau khi deploy: thêm ?v=<lần khởi động> vào link script để mỗi lần deploy là URL mới, và no-store để không cache nữa
-    const text = withUi(readFileSync(join(ROOT, 'web', 'public', pages[p]), 'utf8')).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
+    const raw = readFileSync(join(ROOT, 'web', 'public', pages[p]), 'utf8');
+    const text = (extname(pages[p]) === '.js' ? lowerJs(raw) : withUi(raw)).replace(/src="(nav|ai)\.js"/g, `src="$1.js?v=${BOOT}"`);
     return res.writeHead(200, { 'content-type': MIME[extname(pages[p])], 'cache-control': 'no-store' }).end(text);
   }
   if (req.method === 'GET' && /^\/huong-dan\/img\/[\w-]+\.png$/.test(p)) { // ảnh trong trang hướng dẫn
