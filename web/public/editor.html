@@ -22,6 +22,7 @@
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
   #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
   #fixes:empty { display: none; } #fixes { margin: -4px 0 12px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+  #fixes .ph { margin: 8px 0; } #fixes input[type=text] { width: min(100%, 320px); }
   #fixes li { margin: 6px 0; overflow-wrap: anywhere; } #fixes ul { padding-left: 18px; margin: 6px 0; } #fixes .del { color: var(--bad); text-decoration: line-through; } #fixes .add { color: var(--ok); }
   label { font-weight: 600; display: block; margin: 8px 0 4px; }
   .ai { background: #f6f1f5; border-left: 4px solid var(--brand); padding: 8px 12px; margin: 12px 0; border-radius: 4px; }
@@ -172,17 +173,56 @@ function applyFixes(fixes) {
   setState(true);
   check();
 }
-function showFixes(fixes) {
-  const box = $('#fixes'), hard = fixes.filter((f) => !f.soft);
-  box.innerHTML = `<b>Sửa nhanh (không dùng AI)</b><ul>${fixes.map((f, i) => `<li>Dòng ${f.line}: ${f.insert ? '' : `<span class="del">${esc(f.old)}</span> → `}<span class="add">${esc(f.text.trim())}</span> <span class="muted">(${esc(f.why)})</span> <button type="button" class="alt" data-fix="${i}">Sửa</button></li>`).join('')}</ul>${hard.length > 1 ? `<button type="button" class="alt" data-fix="all">Sửa tất cả${hard.length < fixes.length ? ' (trừ gợi ý nhãn)' : ''}</button> ` : ''}<span class="muted">${fixes.some((f) => f.soft) ? 'Gợi ý nhãn chỉ để bạn xem rồi bấm từng dòng: nút hoặc ô nằm trong cửa sổ bật lên không có trên form chính nên có thể không cần sửa. ' : ''}Chưa lưu cho tới khi bấm Lưu.</span>`;
-  box.onclick = (e) => { const k = e.target.dataset?.fix; if (k) applyFixes(k === 'all' ? hard : [fixes[+k]]); };
+/** Điền giá trị thật cho một nhóm giá trị giữ chỗ: thay ở mọi dòng của nhóm, rồi kiểm tra lại */
+function applyPlaceholder(g, value) {
+  const lines = $('#text').value.split('\n');
+  g.lines.forEach((n) => { lines[n - 1] = lines[n - 1].split(`"${g.value}"`).join(`"${value}"`); });
+  $('#text').value = lines.join('\n');
+  setState(true);
+  check();
 }
+/** Gợi ý giá trị thật của Odoo cho ô giữ chỗ (gọi api/suggest với con trỏ ngay sau dấu " mở của dòng đầu nhóm) */
+async function fillPlaceholderList(g, list) {
+  const text = $('#text').value, ls = text.split('\n'), n = g.lines[0] - 1, at = ls[n].indexOf(`"${g.value}"`);
+  if (at < 0 || list.dataset.loaded) return;
+  list.dataset.loaded = '1';
+  const r = await post('api/suggest?pos=' + (ls.slice(0, n).join('\n').length + (n ? 1 : 0) + at + 1), text).catch(() => ({ items: [] }));
+  list.innerHTML = (r.items || []).map((t) => `<option value="${esc(t)}">`).join('');
+}
+function showHelp(fixes, placeholders) {
+  const box = $('#fixes'), hard = fixes.filter((f) => !f.soft);
+  const fixHtml = !fixes.length ? '' : `<b>Sửa nhanh (không dùng AI)</b><ul>${fixes.map((f, i) => `<li>Dòng ${f.line}: ${f.insert ? '' : `<span class="del">${esc(f.old)}</span> → `}<span class="add">${esc(f.text.trim())}</span> <span class="muted">(${esc(f.why)})</span> <button type="button" class="alt" data-fix="${i}">Sửa</button></li>`).join('')}</ul>${hard.length > 1 ? `<button type="button" class="alt" data-fix="all">Sửa tất cả${hard.length < fixes.length ? ' (trừ gợi ý nhãn)' : ''}</button> ` : ''}<span class="muted">${fixes.some((f) => f.soft) ? 'Gợi ý nhãn chỉ để bạn xem rồi bấm từng dòng: nút hoặc ô nằm trong cửa sổ bật lên không có trên form chính nên có thể không cần sửa. ' : ''}Chưa lưu cho tới khi bấm Lưu.</span>`;
+  const phHtml = !placeholders.length ? '' : `<b>Cần QC điền giá trị thật (${placeholders.length} nhóm)</b><p class="muted">Kịch bản còn giá trị giữ chỗ do AI hoặc file Excel để lại. Chọn giá trị có thật trên Odoo hoặc gõ tay, bấm Áp dụng để thay ở mọi dòng của nhóm.</p>${placeholders.map((g, i) => `<div class="ph"><div>${esc(g.label)}: <code>${esc(g.value)}</code> <span class="muted">· ${g.lines.length} dòng (${esc(g.lines.slice(0, 6).join(', '))}${g.lines.length > 6 ? '…' : ''})</span></div><input type="text" list="phl-${i}" data-ph-in="${i}" placeholder="Chọn hoặc gõ giá trị thật"><datalist id="phl-${i}"></datalist> <button type="button" class="alt" data-ph="${i}">Áp dụng cho ${g.lines.length} dòng</button></div>`).join('')}`;
+  box.innerHTML = fixHtml + phHtml;
+  help = { fixes, hard, placeholders };
+}
+let help = { fixes: [], hard: [], placeholders: [] }; // gợi ý của lần kiểm tra gần nhất, các nút trong #fixes đọc từ đây
+$('#fixes').addEventListener('click', (e) => {
+  const k = e.target.dataset?.fix, p = e.target.dataset?.ph;
+  if (k) applyFixes(k === 'all' ? help.hard : [help.fixes[+k]]);
+  if (p !== undefined) {
+    const v = $(`#fixes [data-ph-in="${p}"]`).value.trim();
+    if (!v || v.includes('"')) { $('#msg').textContent = 'Nhập giá trị thật (không chứa dấu ") rồi bấm Áp dụng.'; $('#msg').className = 'err'; return; } // không dùng msg() vì nó xóa khung này
+    applyPlaceholder(help.placeholders[+p], v);
+  }
+});
+$('#fixes').addEventListener('focusin', (e) => { const i = e.target.dataset?.phIn; if (i !== undefined) fillPlaceholderList(help.placeholders[+i], e.target.list); });
 $('#text').addEventListener('input', () => { $('#fixes').innerHTML = ''; }); // gợi ý theo số dòng của bản đã kiểm tra, sửa tay rồi thì hết đúng
 async function check() {
-  const { errors, fixes = [], warnings = [] } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
-  if (errors.length) { msg('Có lỗi:\n' + errors.join('\n')); if (fixes.length) showFixes(fixes); }
-  else { msg(warnings.length ? 'Cú pháp đúng, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Cú pháp đúng, mọi bước đều hợp lệ và khớp nhãn trên Odoo.', warnings.length ? 'warn' : 'info'); if (fixes.length) showFixes(fixes); }
-  return !errors.length;
+  const { errors, fixes = [], warnings = [], placeholders = [], counts = {} } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
+  if (errors.length) { msg('Có lỗi:\n' + errors.join('\n')); if (fixes.length) showHelp(fixes, []); return false; }
+  // mỗi nhóm giá trị giữ chỗ đã có khung điền riêng nên không lặp lại trong danh sách cảnh báo
+  const rest = warnings.filter((w) => !w.endsWith('QC cần điền giá trị thật'));
+  const parts = [];
+  if (counts.placeholder) parts.push(`${counts.placeholder} dòng còn giá trị giữ chỗ (${placeholders.length} nhóm, điền ở khung bên dưới)`);
+  if (counts.data) parts.push(`${counts.data} dòng thiếu dữ liệu trên Odoo`);
+  if (counts.popup) parts.push(`${counts.popup} nút/ô có thể nằm trong cửa sổ bật lên`);
+  if (counts.other) parts.push(`${counts.other} cảnh báo khác`);
+  const sum = [parts.length && `Tổng hợp: ${parts.join(', ')}.`, counts.pos && `Đã bỏ qua ${counts.pos} bước trong màn hình bán hàng POS (không đối chiếu được với form Odoo).`].filter(Boolean).join(' ');
+  const head = rest.length ? 'Cú pháp đúng, nhưng có nhãn không thấy trên Odoo:' : placeholders.length ? 'Cú pháp đúng, nhưng còn giá trị giữ chỗ chưa điền.' : 'Cú pháp đúng, mọi bước đều hợp lệ và khớp nhãn trên Odoo.';
+  msg([head, sum, rest.length && '⚠ ' + rest.join('\n⚠ ')].filter(Boolean).join('\n'), warnings.length ? 'warn' : 'info');
+  if (fixes.length || placeholders.length) showHelp(fixes, placeholders);
+  return true;
 }
 let saving = false;
 async function save() {

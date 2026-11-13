@@ -1,7 +1,7 @@
 // npm run test:web — Odoo giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { client, labelHint, labelWarnings, menuPaths, nearest, scanLabels, suggest } from '../lib/odoo-labels.mjs';
+import { client, isPlaceholder, labelHint, labelWarnings, menuPaths, nearest, scanLabels, suggest } from '../lib/odoo-labels.mjs';
 
 const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
 <field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>
@@ -64,6 +64,21 @@ test('gợi ý sửa nhãn: đổi sang nhãn gần giống có trên Odoo, soft
   ]); // "Create Draft" quá xa nên không đoán
   assert.equal((await scanLabels(s, 'Biết mở menu "Orders > Quotations"', 'a.feature')).fixes[0].text, 'Biết mở menu "Sales > Orders > Quotations"');
   assert.deepEqual((await scanLabels({ ...s, odooUrl: '' }, t)).fixes, []);
+});
+
+test('giá trị giữ chỗ "QC điền": gom theo ô, không đối chiếu với Odoo; bước trong màn hình POS không bị đối chiếu với form', async () => {
+  ['<QC điền kho>', '[QC điền kho nhận]', 'Kho hàng cần QC điền', '<chi nhánh>'].forEach((v) => assert.equal(isPlaceholder(v), true, v));
+  ['Công ty An Phát', '[A1] Bàn ủi', 'KCL/Kho kinh doanh', '6428'].forEach((v) => assert.equal(isPlaceholder(v), false, v));
+  const step = (kw, t) => `    ${kw} ${t}\n`;
+  const t = 'Kịch bản: A\n' + step('Biết', 'mở menu "Sales > Orders > Quotations"') + step('Khi', 'nhập "Customer" là "<QC điền khách>"') + step('Và', 'nhập "Customer" là "<QC điền khách>"')
+    + step('Và', 'thêm dòng sản phẩm "[QC điền sản phẩm]" số lượng "1"') + step('Khi', 'bấm nút "Hidden"') + step('Và', 'nhập "Customer" là "Không có"')
+    + 'Kịch bản: B\n' + step('Biết', 'mở menu "Sales > Orders > Quotations"') + step('Khi', 'mở quầy "Quầy 1"') + step('Và', 'bấm nút "Payment"') + step('Thì', 'kiểm tra trường "Customer" là "x"')
+    + step('Và', 'đóng quầy') + step('Và', 'bấm nút "Hidden"');
+  const r = await scanLabels(s, t, 'a.feature');
+  assert.deepEqual(r.placeholders.map((g) => [g.label, g.value, g.lines]), [['ô "Customer"', '<QC điền khách>', [3, 4]], ['thêm dòng sản phẩm', '[QC điền sản phẩm]', [5]]]);
+  assert.deepEqual(r.counts, { placeholder: 3, data: 1, popup: 2, other: 0, pos: 2 }); // data = "Không có"; popup = Hidden ở A và sau "đóng quầy" ở B
+  assert.equal(r.warnings.filter((w) => /giá trị giữ chỗ/.test(w)).length, 2);
+  assert.equal(r.warnings.some((w) => /Payment/.test(w)), false);
 });
 
 test('cảnh báo sản phẩm chưa có khi thêm dòng sản phẩm', async () => {
