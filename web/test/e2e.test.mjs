@@ -320,6 +320,23 @@ test('Soạn kịch bản: Kiểm tra cú pháp gợi ý sửa nhanh, bấm Sử
   assert.equal(await page.innerText('#state'), '● Chưa lưu');
 });
 
+test('Soạn kịch bản: cảnh báo nhãn có gợi ý nhãn gần giống, chỉ sửa từng dòng (không có Sửa tất cả)', async () => {
+  const page = await newPage();
+  const fx = (line, from, to) => ({ line, old: `Khi bấm nút "${from}"`, text: `    Khi bấm nút "${to}"`, why: 'nhãn gần giống nhất có trên Odoo', soft: true });
+  await page.route('**/api/check**', (r) => r.fulfill({ json: { errors: [], warnings: ['a: form sale.order không có nút "Confirn"'], fixes: [fx(5, 'Confirn', 'Confirm'), fx(6, 'Cancl', 'Cancel')] } }));
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#text', '# language: vi\nTính năng: A\n  Kịch bản: a\n    Biết lưu\n    Khi bấm nút "Confirn"\n    Khi bấm nút "Cancl"\n');
+  await page.click('#check');
+  await page.waitForSelector('#fixes [data-fix="0"]');
+  assert.equal(await page.locator('#fixes [data-fix=all]').count(), 0);
+  assert.match(await page.innerText('#fixes'), /cửa sổ bật lên/);
+  await page.click('#fixes [data-fix="0"]');
+  const text = await page.inputValue('#text');
+  assert.match(text, /bấm nút "Confirm"/);
+  assert.match(text, /bấm nút "Cancl"/);
+});
+
 test('/api/job: id lạ báo không tìm thấy', async () => {
   assert.match((await get('/api/job?id=khong-co')).body.errors[0], /Không tìm thấy/);
 });

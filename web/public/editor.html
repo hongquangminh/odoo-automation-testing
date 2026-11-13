@@ -173,15 +173,15 @@ function applyFixes(fixes) {
   check();
 }
 function showFixes(fixes) {
-  const box = $('#fixes');
-  box.innerHTML = `<b>Sửa nhanh (không dùng AI)</b><ul>${fixes.map((f, i) => `<li>Dòng ${f.line}: ${f.insert ? '' : `<span class="del">${esc(f.old)}</span> → `}<span class="add">${esc(f.text.trim())}</span> <span class="muted">(${esc(f.why)})</span> <button type="button" class="alt" data-fix="${i}">Sửa</button></li>`).join('')}</ul>${fixes.length > 1 ? '<button type="button" class="alt" data-fix="all">Sửa tất cả</button> ' : ''}<span class="muted">Chưa lưu cho tới khi bấm Lưu. Còn lỗi khác thì bấm Kiểm tra cú pháp lại để xem tiếp.</span>`;
-  box.onclick = (e) => { const k = e.target.dataset?.fix; if (k) applyFixes(k === 'all' ? fixes : [fixes[+k]]); };
+  const box = $('#fixes'), hard = fixes.filter((f) => !f.soft);
+  box.innerHTML = `<b>Sửa nhanh (không dùng AI)</b><ul>${fixes.map((f, i) => `<li>Dòng ${f.line}: ${f.insert ? '' : `<span class="del">${esc(f.old)}</span> → `}<span class="add">${esc(f.text.trim())}</span> <span class="muted">(${esc(f.why)})</span> <button type="button" class="alt" data-fix="${i}">Sửa</button></li>`).join('')}</ul>${hard.length > 1 ? `<button type="button" class="alt" data-fix="all">Sửa tất cả${hard.length < fixes.length ? ' (trừ gợi ý nhãn)' : ''}</button> ` : ''}<span class="muted">${fixes.some((f) => f.soft) ? 'Gợi ý nhãn chỉ để bạn xem rồi bấm từng dòng: nút hoặc ô nằm trong cửa sổ bật lên không có trên form chính nên có thể không cần sửa. ' : ''}Chưa lưu cho tới khi bấm Lưu.</span>`;
+  box.onclick = (e) => { const k = e.target.dataset?.fix; if (k) applyFixes(k === 'all' ? hard : [fixes[+k]]); };
 }
 $('#text').addEventListener('input', () => { $('#fixes').innerHTML = ''; }); // gợi ý theo số dòng của bản đã kiểm tra, sửa tay rồi thì hết đúng
 async function check() {
   const { errors, fixes = [], warnings = [] } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
   if (errors.length) { msg('Có lỗi:\n' + errors.join('\n')); if (fixes.length) showFixes(fixes); }
-  else msg(warnings.length ? 'Cú pháp đúng, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Cú pháp đúng, mọi bước đều hợp lệ và khớp nhãn trên Odoo.', warnings.length ? 'warn' : 'info');
+  else { msg(warnings.length ? 'Cú pháp đúng, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Cú pháp đúng, mọi bước đều hợp lệ và khớp nhãn trên Odoo.', warnings.length ? 'warn' : 'info'); if (fixes.length) showFixes(fixes); }
   return !errors.length;
 }
 let saving = false;

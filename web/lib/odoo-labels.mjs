@@ -1,6 +1,7 @@
 // Đọc nhãn thật từ Odoo (menu, nút, nhãn field, trạng thái, tên bản ghi) để gợi ý khi QC gõ trong dấu "" và cảnh báo nhãn không có trên Odoo.
 // Đăng nhập bằng tài khoản Odoo trong trang Cấu hình, nên nhãn theo đúng ngôn ngữ giao diện của tài khoản đó.
 import { readFileSync } from 'node:fs';
+import { lev } from '../../scripts/check-feature.mjs';
 
 export const withScheme = (url) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/$/, '');
 const keywords = JSON.parse(readFileSync(new URL('../../src/bdd/keywords.json', import.meta.url), 'utf8'));
@@ -192,19 +193,38 @@ export async function suggest(s, text, pos) {
   }
 }
 
+/** Nhãn gần giống nhất trong danh sách (sai chính tả nhẹ, hoặc menu thiếu "App > " ở đầu); hòa hoặc quá xa thì undefined để không đoán bừa */
+export function nearest(list, target) {
+  const t = fold(target), max = Math.max(1, Math.floor(t.length / 4));
+  const tail = list.filter((x) => fold(x).endsWith(` > ${t}`));
+  if (tail.length === 1) return tail[0];
+  const ranked = list.map((x) => [lev(fold(x), t), x]).sort((a, b) => a[0] - b[0]);
+  return ranked[0] && ranked[0][0] <= max && (!ranked[1] || ranked[1][0] > ranked[0][0]) ? ranked[0][1] : undefined;
+}
+
 /** Cảnh báo nhãn trong kịch bản không thấy trên Odoo (không chặn lưu/chạy, vì nút trong cửa sổ bật lên không có trên form) */
-export async function labelWarnings(s, text, name = 'kịch bản') {
+export const labelWarnings = async (s, text, name) => (await scanLabels(s, text, name)).warnings;
+
+/**
+ * Như labelWarnings, kèm gợi ý sửa: nhãn không thấy mà có đúng một nhãn gần giống trên Odoo thì đề nghị đổi (soft = có thể là nút/ô trong cửa sổ bật lên nên chỉ sửa từng dòng).
+ * @returns {Promise<{warnings: string[], fixes: {line: number, old: string, text: string, why: string, soft: true}[]}>}
+ */
+export async function scanLabels(s, text, name = 'kịch bản') {
   try {
     const odoo = client(s);
     const lines = text.split('\n');
-    const out = [];
+    const out = [], fixes = [];
+    const suggestFix = (i, from, list) => {
+      const to = nearest(list, from);
+      if (to) fixes.push({ line: i + 1, old: lines[i].trim(), text: lines[i].replace(`"${from}"`, () => `"${to}"`), why: 'nhãn gần giống nhất có trên Odoo', soft: true });
+    };
     for (const [i, line] of lines.entries()) {
       const st = parseStep(line);
       if (!st) continue;
       // Excel được chuyển sang Gherkin nên số dòng không khớp file gốc; ghi kèm nội dung bước
       const at = name.endsWith('.xlsx') ? `${name}, bước "${line.replace(/^\s*\*\s*/, '')}"` : `${name} (${i + 1})`;
       if (st.name === 'Mở menu') {
-        if (!(await findMenu(odoo, st.args[0]))) out.push(`${at}: không thấy menu "${st.args[0]}" trên Odoo. Viết đúng chữ trên thanh menu, dạng "App > Mục > Menu"`);
+        if (!(await findMenu(odoo, st.args[0]))) { out.push(`${at}: không thấy menu "${st.args[0]}" trên Odoo. Viết đúng chữ trên thanh menu, dạng "App > Mục > Menu"`); suggestFix(i, st.args[0], [...(await menus(odoo)).keys()]); }
         continue;
       }
       if (st.name === 'Thêm dòng sản phẩm') {
@@ -215,18 +235,18 @@ export async function labelWarnings(s, text, name = 'kịch bản') {
       const f = id && await form(odoo, id);
       if (!f) continue;
       const [a, b] = st.args;
-      if (st.name === 'Bấm nút' && !has([...f.buttons], a)) out.push(`${at}: form ${f.model} không có nút "${a}". Nếu nút nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`);
-      if (st.name === 'Kiểm tra trạng thái' && f.states.length && !has(f.states, a)) out.push(`${at}: trạng thái "${a}" không có, các trạng thái: ${f.states.join(', ')}`);
+      if (st.name === 'Bấm nút' && !has([...f.buttons], a)) { out.push(`${at}: form ${f.model} không có nút "${a}". Nếu nút nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`); suggestFix(i, a, [...f.buttons]); }
+      if (st.name === 'Kiểm tra trạng thái' && f.states.length && !has(f.states, a)) { out.push(`${at}: trạng thái "${a}" không có, các trạng thái: ${f.states.join(', ')}`); suggestFix(i, a, f.states); }
       if (st.name === 'Nhập' || st.name === 'Kiểm tra trường') {
         const field = findLabel(f.fields, a);
-        if (!field) out.push(`${at}: form ${f.model} không có ô "${a}". Nếu ô nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`);
+        if (!field) { out.push(`${at}: form ${f.model} không có ô "${a}". Nếu ô nằm trong cửa sổ bật lên thì bỏ qua cảnh báo này`); suggestFix(i, a, [...f.fields.keys()]); }
         else if (st.name === 'Nhập' && field.type === 'many2one' && !(await values(odoo, field, b)).some((x) => fold(x).includes(fold(b)))) out.push(`${at}: Odoo chưa có "${b}" để chọn cho ô "${a}"`);
       }
     }
-    return out;
+    return { warnings: out, fixes };
   } catch (e) {
     // templates.html tách dòng này khỏi danh sách nhãn lệch bằng tiền tố "Không kiểm tra được"
-    return [`Không kiểm tra được nhãn với Odoo: ${e.cause?.code || e.message}`];
+    return { warnings: [`Không kiểm tra được nhãn với Odoo: ${e.cause?.code || e.message}`], fixes: [] };
   }
 }
 
