@@ -245,3 +245,10 @@ body.login form { background: var(--surface); border: 1px solid var(--line); bor
 body.login input { padding: 10px 12px; }
 body.login button { margin-top: 24px; padding: 11px; }
 body.login #msg:empty { display: none; }
+
+/* AI kiểm tra: duyệt từng chỗ sửa */
+.ai .pick { margin: 6px 0; }
+.ai .pick summary label { cursor: pointer; }
+.ai .diff { font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 6px; overflow-wrap: anywhere; }
+.ai .diff .add { background: #e6f4ea; color: var(--ok); }
+.ai .diff .del { background: #fdecea; color: var(--bad); text-decoration: line-through; }

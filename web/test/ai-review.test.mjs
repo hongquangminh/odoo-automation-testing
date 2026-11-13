@@ -1,7 +1,7 @@
 // npm run test:web — AI giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiReview } from '../lib/ai-review.mjs';
+import { aiReview, diffScenarios } from '../lib/ai-review.mjs';
 
 const FEATURE = 'Tính năng: A\n\n  Kịch bản: B\n    Biết mở menu "Sales > Orders > Quotations"\n    Khi bấm nút "New"\n    Và lưu\n';
 const ai = { provider: 'custom', baseUrl: 'http://ai.test/v1', model: 'm', apiKey: 'k' };
@@ -99,4 +99,24 @@ test('aiReviewParts: ghép bản đề xuất từng phần; phần làm mất k
   assert.match(r.summary, /đề xuất sửa ở 1\//);
   const none = await aiReviewParts(text, async () => ({ summary: 'x', issues: [], suggestion: '' }));
   assert.equal(none.suggestion, '');
+});
+
+test('diffScenarios: chia phần đầu + từng kịch bản, ghép lại đúng bản gốc; chỉ chỗ AI sửa có after', () => {
+  const sc = (n, step) => `  @tc-${n}\n  Kịch bản: TC ${n}\n    Khi ${step}\n`;
+  const head = '# language: vi\nTính năng: A\n\n';
+  const orig = head + sc(1, 'lưu') + '\n' + sc(2, 'mở') + '\n' + sc(3, 'xóa');
+  const sug = orig.replace('Khi mở', 'Khi bấm nút "New"');
+  const d = diffScenarios(orig, sug);
+  assert.deepEqual(d.map((x) => x.after !== undefined), [false, false, true, false]);
+  assert.equal(d.map((x) => x.before).join(''), orig);
+  assert.equal(d.map((x) => x.after ?? x.before).join(''), sug);
+  // bỏ chỗ sửa duy nhất thì ghép ra bản gốc; đổi cả phần đầu cũng được tính là một chỗ
+  assert.equal(diffScenarios(orig, orig.replace('Tính năng: A', 'Tính năng: B'))[0].after.includes('Tính năng: B'), true);
+  // không khác gì, khác số kịch bản, hoặc không có kịch bản: không chia
+  assert.equal(diffScenarios(orig, orig), undefined);
+  assert.equal(diffScenarios(orig, head + sc(1, 'lưu')), undefined);
+  assert.equal(diffScenarios('Tính năng: A', sug), undefined);
+  // file không có phần đầu (bắt đầu ngay bằng kịch bản) vẫn ghép lại đúng
+  const noHead = sc(1, 'a') + '\n' + sc(2, 'b');
+  assert.equal(diffScenarios(noHead, noHead.replace('Khi b', 'Khi c')).map((x) => x.after ?? x.before).join(''), noHead.replace('Khi b', 'Khi c'));
 });
