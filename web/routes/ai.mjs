@@ -56,11 +56,12 @@ export async function handle({ req, res, p, q, project, session, conn, qc }) {
     const body = (await readBody(req)).toString('utf8');
     if (!body && !(path && existsSync(join(ROOT, path)))) return json(res, { errors: ['Không có kịch bản để kiểm tra'] }, 400);
     const file = basename(path || q('path') || 'kịch bản');
+    const fix = q('fix') === '1'; // QC bấm "Nhờ AI sửa" sau khi nhận xét chỉ có góp ý
     return startAi(res, { kind: 'review', project, session, file, path: path || undefined, work: async (h) => {
       const text = body || asGherkin(path);
       const check = (t) => labelWarnings(conn, t, file);
-      const r = await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check }), file, h);
-      return { ...r, file, changes: r.suggestion ? diffScenarios(text, r.suggestion) : undefined };
+      const r = await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check, fix }), file, h);
+      return { ...r, file, fix, changes: r.suggestion ? diffScenarios(text, r.suggestion) : undefined };
     } });
   }
   if (req.method === 'POST' && p === '/api/generate') {

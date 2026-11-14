@@ -120,3 +120,38 @@ test('diffScenarios: chia phần đầu + từng kịch bản, ghép lại đún
   const noHead = sc(1, 'a') + '\n' + sc(2, 'b');
   assert.equal(diffScenarios(noHead, noHead.replace('Khi b', 'Khi c')).map((x) => x.after ?? x.before).join(''), noHead.replace('Khi b', 'Khi c'));
 });
+
+const TWO = 'Tính năng: A\n\n  Kịch bản: B1\n    Biết mở menu "Sales > Orders > Quotations"\n    Và lưu\n\n  Kịch bản: B2\n    Biết mở menu "Sales > Orders > Quotations"\n    Khi bấm nút "New"\n';
+
+test('bản đề xuất có 1 kịch bản hỏng: chỉ bỏ kịch bản đó, kịch bản sửa tốt vẫn giữ', async () => {
+  prompts = [];
+  // B1 sửa tốt (thêm bước), B2 đổi sang menu Odoo không có
+  const sug = TWO.replace('    Và lưu', '    Và lưu\n    Thì kiểm tra thấy chữ "Quotation"').replace(/(B2\n    Biết mở menu ")[^"]*/, '$1Sales > Nope');
+  reply({ summary: 's', issues: [], suggestion: sug });
+  const v = async (t) => [...t.matchAll(/^.*Sales > Nope.*$/gm)].map((m) => `a.feature (${t.slice(0, m.index).split('\n').length + 1}): không thấy menu "Sales > Nope" trên Odoo.`).slice(0, 1);
+  const r = await aiReview(TWO, 'a.feature', ai, { warnings: [], verify: v });
+  assert.match(r.suggestion, /kiểm tra thấy chữ "Quotation"/);
+  assert.doesNotMatch(r.suggestion, /Nope/);
+  assert.match(r.issues.at(-1).message, /1 kịch bản khác.*Sales > Nope/);
+});
+
+test('mọi chỗ AI sửa đều hỏng thì bỏ cả bản; lỗi sẵn có ở kịch bản AI không đụng tới không làm mất bản sửa', async () => {
+  reply({ summary: 's', issues: [], suggestion: TWO.replace('Và lưu', 'Và lưu\n    Và nhảy múa') });
+  const bad = await aiReview(TWO, 'a.feature', ai, { warnings: [], verify: async () => [] });
+  assert.equal(bad.suggestion, '');
+  assert.match(bad.issues.at(-1).message, /sai cú pháp/);
+  // cảnh báo ở B2 (dòng 9) có sẵn ở bản gốc và AI chỉ sửa B1: giữ
+  const pre = 'a.feature (9): form sale.order không có nút "New"';
+  reply({ summary: 's', issues: [], suggestion: TWO.replace('Và lưu', 'Và lưu\n    Thì kiểm tra thấy chữ "Q"') });
+  const keep = await aiReview(TWO, 'a.feature', ai, { warnings: [pre], verify: async () => [pre.replace('(9)', '(10)').replace('New', 'New2')] });
+  assert.match(keep.suggestion, /kiểm tra thấy chữ "Q"/);
+});
+
+test('máy đã thấy cảnh báo thì prompt yêu cầu AI kèm bản sửa; QC bấm "Nhờ AI sửa" cũng vậy', async () => {
+  prompts = [];
+  reply({ summary: 's', issues: [], suggestion: '' });
+  await aiReview(FEATURE, 'a.feature', ai, { warnings: [] });
+  await aiReview(FEATURE, 'a.feature', ai, { warnings: ['a.feature (6): Odoo chưa có "X"'] });
+  await aiReview(FEATURE, 'a.feature', ai, { warnings: [], fix: true });
+  assert.deepEqual(prompts.map((p) => p.includes('CHẾ ĐỘ SỬA')), [false, true, true]);
+});

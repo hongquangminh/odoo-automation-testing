@@ -159,7 +159,6 @@ function openWithSuggestion(path) {
     try { sessionStorage.setItem('qc-ai-apply', JSON.stringify({ path, text })); } catch { return msg('Trình duyệt không cho chuyển bản đề xuất sang trình soạn thảo. Mở Soạn kịch bản rồi chạy AI kiểm tra ở đó.'); }
     location.href = 'editor?path=' + encodeURIComponent(path);
   };
-  go.label = 'Mở bản đề xuất trong trình soạn thảo để xem và lưu';
   return go;
 }
 

@@ -17,18 +17,33 @@ function aiDiff(a, b) {
 function aiPickHtml(changes) {
   const name = (b) => /^\s*(?:Khung )?kịch bản[^:]*:\s*(.*)$/mi.exec(b)?.[1] || 'Kịch bản không tên';
   const n = changes.filter((c) => c.after !== undefined).length;
-  return `<details><summary>Xem và chọn chỗ AI đề xuất sửa (${n})</summary>
+  return `<details><summary>Tuỳ chọn: xem và bỏ bớt chỗ AI sửa (${n} kịch bản)</summary>
     ${changes.map((c, i) => c.after === undefined ? '' : `<details class="pick"><summary><label><input type="checkbox" data-i="${i}" checked> ${i === 0 ? 'Phần đầu file (Tính năng, Bối cảnh)' : aiEsc(name(c.before))}</label></summary><div class="diff">${aiDiff(c.before, c.after)}</div></details>`).join('')}</details>`;
 }
-function renderAi(el, r, onApply) {
+/** Tên các kịch bản khác nhau giữa hai bản (null nếu số kịch bản khác nhau, không so từng kịch bản được); dùng để tóm tắt "AI đã sửa gì" */
+function aiChangedScenarios(a, b) {
+  const split = (t) => {
+    const l = t.split('\n'), starts = [];
+    l.forEach((x, i) => { if (/^\s*(Khung )?kịch bản/i.test(x)) { let k = i; while (k > 0 && /^\s*[@#]/.test(l[k - 1])) k--; starts.push(k); } });
+    return starts.map((x, i) => l.slice(x, starts[i + 1] ?? l.length).join('\n'));
+  };
+  const x = split(a), y = split(b);
+  if (x.length !== y.length) return null;
+  const name = (blk) => /^\s*(?:Khung )?kịch bản[^:]*:\s*(.*)$/mi.exec(blk)?.[1] || 'Kịch bản không tên';
+  return y.flatMap((blk, i) => (blk.trim() === x[i].trim() ? [] : [name(blk)]));
+}
+function renderAi(el, r, onApply, again) {
   const esc = aiEsc;
   if (r.errors) { el.innerHTML = `<div class="ai bad">${r.errors.map(esc).join('<br>')}</div>`; return; }
   const icon = { 'lỗi': '✘', 'cảnh báo': '⚠', 'gợi ý': '💡' };
   // nút áp dụng đặt ngay dưới nhận xét chung (trước danh sách ý kiến có thể rất dài ở file lớn)
-  const apply = !onApply || !r.suggestion ? '' : r.changes ? '<p class="ai-apply"><button type="button" class="apply"></button> <button type="button" class="alt pick-all"></button></p>'
-    : `<p class="ai-apply"><button type="button" class="apply">${esc(onApply.label || 'Dùng bản đề xuất')}</button></p>`;
+  // một nút "AI sửa tất cả" (mặc định nhận hết, chưa lưu, hoàn tác được); chọn từng chỗ chỉ là tuỳ chọn trong phần gập
+  const apply = !onApply || !r.suggestion ? '' : r.changes ? '<p class="ai-apply"><button type="button" class="apply"></button> <button type="button" class="alt pick-all" hidden></button></p>'
+    : `<p class="ai-apply"><button type="button" class="apply">${esc(onApply.label || '✨ AI sửa tất cả')}</button></p>`;
+  // có góp ý nhưng AI chưa kèm bản sửa: một nút để nhờ AI tự sửa
+  const retry = again && !r.suggestion && r.issues.length && !r.fix ? '<p class="ai-apply"><button type="button" class="retry">🤖 Nhờ AI tự sửa các góp ý này</button></p>' : '';
   el.innerHTML = `<div class="ai"><b>🤖 AI nhận xét${r.file ? ` (${esc(r.file)})` : ''}:</b> ${esc(r.summary)}
-    ${apply}
+    ${apply}${retry}
     ${r.issues.length ? `<ul>${r.issues.map((i) => `<li>${icon[i.level] || ''} ${i.line ? `Dòng ${i.line}: ` : ''}${esc(i.message)}</li>`).join('')}</ul>` : '<p>Không thấy vấn đề.</p>'}
     ${r.suggestion && r.changes ? aiPickHtml(r.changes) : r.suggestion ? `<details><summary>Xem bản AI đề xuất sửa</summary><pre>${esc(r.suggestion)}</pre></details>` : ''}
     <p class="muted">AI chỉ góp ý để tham khảo, có thể sai. Vẫn chạy được bình thường.</p></div>`;
@@ -38,14 +53,16 @@ function renderAi(el, r, onApply) {
       const k = boxes.filter((b) => b.checked).length;
       if (!btn) return;
       btn.disabled = !k;
-      btn.textContent = `${onApply.label || 'Áp dụng'} (${k}/${boxes.length} chỗ đã chọn)`;
+      btn.textContent = `${onApply.label || '✨ AI sửa tất cả'} (${k === boxes.length ? `${k} kịch bản` : `${k}/${boxes.length} kịch bản đã chọn`})`;
       all.textContent = k === boxes.length ? 'Bỏ chọn hết' : 'Chọn hết';
+      all.hidden = k === boxes.length; // đang nhận hết thì không cần nút này
     };
     boxes.forEach((b) => b.addEventListener('change', sync));
     all?.addEventListener('click', () => { const on = boxes.some((b) => !b.checked); boxes.forEach((b) => { b.checked = on; }); sync(); });
     btn?.addEventListener('click', () => onApply(r.changes.map((c, i) => (c.after !== undefined && boxes.find((b) => +b.dataset.i === i)?.checked ? c.after : c.before)).join('')));
     sync();
   } else el.querySelector('.apply')?.addEventListener('click', () => onApply(r.suggestion));
+  el.querySelector('.retry')?.addEventListener('click', again);
 }
 /** Hỏi api/job đến khi việc AI xong (mỗi request ngắn để Cloudflare không cắt 524); onWait(d) mỗi lần còn chạy, d có { pending: id, done, total }. Luôn trả object (lỗi mạng/HTML cũng thành { errors }) */
 async function pollAi(url, opts, onWait = () => {}) {
@@ -72,6 +89,6 @@ async function askAi(el, url, body, onApply) {
       ${d.total > 1 ? `<button type="button" class="alt" data-stop="${encodeURIComponent(d.pending)}">Dừng</button>` : ''}</div>`;
     el.querySelector('[data-stop]')?.addEventListener('click', (e) => { e.target.disabled = true; fetch('api/job/stop?id=' + e.target.dataset.stop, { method: 'POST' }); });
   });
-  renderAi(el, data, onApply);
+  renderAi(el, data, onApply, () => askAi(el, url + '&fix=1', body, onApply));
   aiReveal(el);
 }

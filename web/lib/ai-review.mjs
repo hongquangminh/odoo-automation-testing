@@ -119,29 +119,38 @@ const bare = (w) => w.replace(/^.*?(?:\(\d+\)|"): /, '');
  *   hint = nhãn thật của Odoo; warnings = cảnh báo nhãn của bản gốc (labelWarnings); verify = kiểm tra bản đề xuất bằng labelWarnings
  * @returns {Promise<{summary: string, issues: {line: number, level: string, message: string}[], suggestion: string}>}
  */
-export async function aiReview(featureText, name, ai, { hint = '', warnings, verify } = {}) {
-  const r = await askModel(featureText, name, ai, hint, warnings);
-  // bản đề xuất sai cú pháp thì bỏ, tránh QC bấm "Dùng bản đề xuất" rồi không chạy được
-  const bad = r.suggestion && checkFeature(r.suggestion, name);
-  if (bad?.length) return dropped(r, 'AI có đề xuất bản sửa nhưng bản đó sai cú pháp nên hệ thống đã bỏ. Bấm AI kiểm tra lần nữa hoặc tự sửa theo góp ý.');
-  // bản đề xuất đưa vào menu/nút/dữ liệu mà Odoo thật không có (AI hay bịa) cũng bỏ; chỉ so phần mới so với bản gốc vì nút trong cửa sổ bật lên luôn bị báo thiếu
-  if (r.suggestion && verify) {
+export async function aiReview(featureText, name, ai, { hint = '', warnings, verify, fix = false } = {}) {
+  const r = await askModel(featureText, name, ai, hint, warnings, fix);
+  if (!r.suggestion) return r;
+  // bản đề xuất sai cú pháp hoặc đưa vào menu/nút/dữ liệu mà Odoo thật không có (AI hay bịa) thì bỏ phần sửa hỏng, tránh QC áp dụng rồi không chạy được;
+  // chỉ so phần mới so với bản gốc vì nút trong cửa sổ bật lên luôn bị báo thiếu
+  const syntax = checkFeature(r.suggestion, name);
+  let added = [];
+  if (verify) {
     const [orig, next] = await Promise.all([warnings ?? verify(featureText), verify(r.suggestion)]);
     const known = new Set(orig.map(bare));
-    const added = next.filter((w) => !/^Không kiểm tra được/.test(w) && !known.has(bare(w)));
-    if (added.length) return dropped(r, `AI có đề xuất bản sửa nhưng bản đó dùng nhãn không thấy trên Odoo (${added.map(bare).join('; ')}) nên hệ thống đã bỏ.`);
+    added = next.filter((w) => !/^Không kiểm tra được/.test(w) && !known.has(bare(w)));
   }
-  return r;
+  if (!syntax.length && !added.length) return r;
+  const why = syntax.length ? 'sai cú pháp' : `dùng nhãn không thấy trên Odoo (${added.map(bare).join('; ')})`;
+  const all = dropped(r, `AI có đề xuất bản sửa nhưng bản đó ${why} nên hệ thống đã bỏ.${syntax.length ? ' Bấm AI kiểm tra lần nữa hoặc tự sửa theo góp ý.' : ''}`);
+  const kept = salvage(featureText, r.suggestion, [...syntax, ...added]);
+  if (kept && !kept.reverted) return r; // mọi lỗi nằm ở kịch bản AI không đụng tới: lỗi sẵn có của bản gốc
+  if (!kept || kept.text.trim() === featureText.trim()) return all;
+  // vẫn còn kịch bản sửa tốt: giữ, chỉ báo những kịch bản bị bỏ
+  return { ...r, suggestion: kept.text, issues: [...r.issues, { line: 0, level: 'gợi ý', message: `AI cũng đề xuất sửa ${kept.reverted} kịch bản khác nhưng bản đó ${why} nên hệ thống bỏ riêng phần đó, các chỗ sửa còn lại vẫn giữ.` }] };
 }
 
-async function askModel(featureText, name, ai, hint, warnings) {
+/** Ép AI trả bản đã sửa thay vì chỉ nhận xét: khi máy đã thấy lỗi/cảnh báo, hoặc QC bấm "Nhờ AI sửa" */
+const FIX = '\n\nCHẾ ĐỘ SỬA: QC muốn AI tự sửa luôn. "suggestion" BẮT BUỘC là toàn bộ kịch bản đã sửa mọi lỗi, cảnh báo và gợi ý ở trên mà sửa được bằng các bước hợp lệ (đúng cú pháp, nhãn có trên Odoo, giữ nguyên các kịch bản không cần sửa). Chỉ để trống khi thật sự không sửa được gì, và nói rõ lý do trong "summary".';
+async function askModel(featureText, name, ai, hint, warnings, fix) {
   const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
   const local = checkFeature(featureText, name);
   const list = (a, ok) => (a.length ? '\n' + a.join('\n') : ok);
   const odoo = !warnings ? 'chưa kiểm tra được, không kết luận gì về nhãn và dữ liệu'
     : warnings.some((w) => /^Không kiểm tra được/.test(w)) ? `chưa kiểm tra được (${warnings[0]}), không kết luận gì về nhãn và dữ liệu`
     : list(warnings, 'mọi menu, nút, ô, trạng thái và tên khách/nhà cung cấp/sản phẩm đều có trên Odoo');
-  const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}\n\nKết quả kiểm tra cú pháp bằng máy: ${list(local, 'tất cả các dòng đều hợp lệ')}\n\nKết quả kiểm tra nhãn và dữ liệu trên Odoo thật bằng máy: ${odoo}`;
+  const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}\n\nKết quả kiểm tra cú pháp bằng máy: ${list(local, 'tất cả các dòng đều hợp lệ')}\n\nKết quả kiểm tra nhãn và dữ liệu trên Odoo thật bằng máy: ${odoo}${fix || local.length || warnings?.some((w) => !/^Không kiểm tra được/.test(w)) ? FIX : ''}`; // máy đã thấy lỗi/cảnh báo thì luôn yêu cầu AI kèm bản sửa
   return parseJson(await complete(ai, SYSTEM, SCHEMA, user));
 }
 
@@ -222,17 +231,40 @@ const scenarioStarts = (lines) => {
  * @returns {{before: string, after?: string}[] | undefined} phần tử 0 là phần đầu file; after chỉ có ở chỗ AI sửa
  */
 export function diffScenarios(original, suggestion) {
-  const blocks = (text) => {
-    const l = text.split('\n'), s = scenarioStarts(l);
-    if (!s.length) return null;
-    const cut = [...s, l.length];
-    const head = s[0] ? l.slice(0, s[0]).join('\n') + '\n' : '';
-    return [head, ...s.map((x, i) => l.slice(x, cut[i + 1]).join('\n') + (cut[i + 1] < l.length ? '\n' : ''))];
-  };
-  const a = blocks(original), b = blocks(suggestion);
+  const a = scenarioBlocks(original), b = scenarioBlocks(suggestion);
   if (!a || !b || a.length !== b.length) return undefined;
   const items = a.map((before, i) => (b[i] === before ? { before } : { before, after: b[i] }));
   return items.some((x) => x.after !== undefined) ? items : undefined;
+}
+
+/** Phần đầu file + từng kịch bản (nối lại bằng chuỗi rỗng ra đúng văn bản); null nếu không có kịch bản nào */
+function scenarioBlocks(text) {
+  const l = text.split('\n'), s = scenarioStarts(l);
+  if (!s.length) return null;
+  const cut = [...s, l.length];
+  const head = s[0] ? l.slice(0, s[0]).join('\n') + '\n' : '';
+  return [head, ...s.map((x, i) => l.slice(x, cut[i + 1]).join('\n') + (cut[i + 1] < l.length ? '\n' : ''))];
+}
+
+/**
+ * Giữ phần AI sửa tốt, bỏ phần sửa hỏng: kịch bản đề xuất có dòng bị báo lỗi (`problems` dạng "file (dòng): ...") quay về bản gốc, các kịch bản khác vẫn nhận.
+ * Lỗi không có số dòng, hoặc bản đề xuất khác số kịch bản với bản gốc, thì không quy về từng kịch bản được: trả undefined (bỏ cả bản).
+ * Lỗi rơi vào kịch bản AI không đụng tới là lỗi sẵn có của bản gốc, bỏ qua.
+ * @returns {{ text: string, reverted: number } | undefined}
+ */
+function salvage(original, suggestion, problems) {
+  const a = scenarioBlocks(original), b = scenarioBlocks(suggestion);
+  if (!a || !b || a.length !== b.length) return undefined;
+  const lines = problems.map((p) => +/\((\d+)\)/.exec(p)?.[1]);
+  if (lines.some((n) => !n)) return undefined;
+  const bad = new Set();
+  let from = 0;
+  b.forEach((blk, i) => {
+    const to = from + blk.split('\n').length - (blk.endsWith('\n') ? 1 : 0); // dòng (từ 1) của khối: from+1..to
+    if (b[i] !== a[i] && lines.some((n) => n > from && n <= to)) bad.add(i);
+    from = to;
+  });
+  return { text: b.map((blk, i) => (bad.has(i) ? a[i] : blk)).join(''), reverted: bad.size };
 }
 
 export function splitFeature(text) {
@@ -283,7 +315,7 @@ export async function aiReviewParts(text, review, name = 'kịch bản', { progr
     return at.length && at.length === scenarioStarts(orig).length ? sg.slice(at[0]) : orig;
   });
   const merged = [...heads, ...bodies.flat()].join('\n');
-  const changed = merged.trim() !== text.trim() && checkFeature(merged, name).length === 0;
+  const changed = merged.trim() !== text.trim() && checkFeature(merged, name).length <= checkFeature(text, name).length; // lỗi sẵn có ở file gốc không làm mất bản sửa
   const fixed = bodies.filter((b, i) => b.join('\n') !== parts[i].text.split('\n').slice(parts[i].head).join('\n')).length;
   return {
     summary: `File dài nên được kiểm tra theo ${parts.length} phần. ${changed ? `AI đề xuất sửa ở ${fixed}/${parts.length} phần, bản đề xuất đã ghép lại cả file (phần không sửa giữ nguyên). ` : 'AI không đề xuất bản sửa. '}${got.filter((g) => g && !g.error).map((g) => g.summary).filter(Boolean).slice(0, 3).join(' ')}`.trim(),

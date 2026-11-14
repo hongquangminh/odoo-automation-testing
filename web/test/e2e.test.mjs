@@ -265,12 +265,14 @@ test('AI kiểm tra ở trang Kịch bản: dùng bản đề xuất mở trình
   await page.goto(BASE + '/');
   await page.waitForSelector('#cases [data-ai]');
   await page.click('#cases [data-ai] >> nth=0');
-  await page.click('.ai summary');
-  await page.click('.ai .apply');
+  await page.click('.ai .apply'); // một nút, không cần mở phần gập
   await page.waitForURL(/editor\?path=/);
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Bản AI đề xuất'));
   assert.equal(await page.innerText('#state'), '● Chưa lưu');
-  assert.match(await page.innerText('#msg'), /AI đề xuất, chưa lưu/);
+  assert.match(await page.innerText('#applied'), /AI đã sửa.*Chưa lưu/s);
+  await page.click('#undoAi'); // hoàn tác về bản đã lưu
+  assert.ok(!(await page.inputValue('#text')).includes('Bản AI đề xuất'));
+  assert.equal(await page.locator('#applied .ai').count(), 0);
   page.on('dialog', (d) => d.accept()); // rời trang khi chưa lưu
 });
 
@@ -286,11 +288,11 @@ test('AI kiểm tra ở trang Soạn: tick từng chỗ AI sửa, chỉ chỗ đ
   await page.waitForSelector('#aibtn:not([hidden])');
   await page.fill('#text', orig);
   await page.click('#aibtn');
-  await page.click('#ai summary');
+  await page.click('#ai summary'); // chọn từng chỗ là tuỳ chọn trong phần gập
   assert.equal(await page.locator('#ai .pick').count(), 2);
-  assert.match(await page.innerText('#ai .apply'), /2\/2 chỗ/);
+  assert.match(await page.innerText('#ai .apply'), /2 kịch bản/);
   await page.uncheck('#ai .pick input >> nth=1'); // bỏ chỗ sửa kịch bản 2
-  assert.match(await page.innerText('#ai .apply'), /1\/2 chỗ/);
+  assert.match(await page.innerText('#ai .apply'), /1\/2 kịch bản đã chọn/);
   await page.click('#ai .apply');
   const text = await page.inputValue('#text');
   assert.match(text, /Sales > Products/);
@@ -1562,4 +1564,21 @@ test('Issue #109: thu hồi phiên sau reset mật khẩu, xoá tài khoản; t�
   assert.equal(logoutRes.status, 200);
   const stateAfterLogout = await fetch(`${BASE}/api/state`, { headers: { cookie: cookieRecreated } });
   assert.equal(stateAfterLogout.status, 401);
+});
+
+test('AI kiểm tra chỉ có góp ý: bấm "Nhờ AI tự sửa" gọi lại với fix=1, rồi một nút AI sửa tất cả', async () => {
+  const page = await newPage();
+  const urls = [];
+  await page.route('**/api/ai?**', (r) => {
+    urls.push(r.request().url());
+    const fix = r.request().url().includes('fix=1');
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Có góp ý', issues: [{ line: 1, level: 'cảnh báo', message: 'Thiếu bước' }], suggestion: fix ? FEATURE('Bản AI sửa') : '', fix, file: 'a.feature' }) });
+  });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('#cases [data-ai]');
+  await page.click('#cases [data-ai] >> nth=0');
+  await page.click('.ai .retry');
+  await page.waitForSelector('.ai .apply');
+  assert.equal(await page.locator('.ai .retry').count(), 0);
+  assert.deepEqual(urls.map((u) => u.includes('fix=1')), [false, true]);
 });
