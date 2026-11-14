@@ -376,3 +376,14 @@ button:not(.alt):not(.link):not(.chip):not(.menu-btn):disabled, .btn:not(.alt)[a
   .suite > button { width: 100%; padding: 12px 16px; }
   h2 > button[data-all] { display: block; margin: 8px 0 0; padding: 10px 14px; }
 }
+
+/* ---- UI UX Pro Max đợt 4: Cài đặt, Đăng nhập ---- */
+/* Hàng tab cuộn ngang trên màn hình hẹp: bóng mờ ở mép còn nội dung để biết kéo được, tab cao ≥ 44px */
+@media (max-width: 860px) {
+  .tabs { background: linear-gradient(90deg, #f6f6f6 30%, #f6f6f600) 0 0 / 40px 100% no-repeat local, linear-gradient(270deg, #f6f6f6 30%, #f6f6f600) 100% 0 / 40px 100% no-repeat local, linear-gradient(90deg, #00000026, #0000) 0 0 / 12px 100% no-repeat scroll, linear-gradient(270deg, #00000026, #0000) 100% 0 / 12px 100% no-repeat scroll; }
+  .tabs button { min-height: 44px; }
+}
+/* Đăng nhập: ô tick "Hiện mật khẩu" nhỏ gọn, chữ thường; nút đang gửi thì khoá */
+body.login .showpw { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 400; font-size: 14px; color: var(--muted); }
+body.login .showpw input { width: auto; margin: 0; }
+body.login button:disabled { cursor: progress; }

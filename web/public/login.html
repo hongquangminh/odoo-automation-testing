@@ -21,14 +21,19 @@
   <input id="user" name="user" autocomplete="username" required autofocus>
   <label for="password">Mật khẩu</label>
   <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <label class="showpw"><input type="checkbox" id="showpw"> Hiện mật khẩu</label>
   <button type="submit">Đăng nhập</button>
   <div id="msg" role="alert"></div>
 </form>
 <script>
+document.querySelector('#showpw').onchange = (e) => { document.querySelector('#password').type = e.target.checked ? 'text' : 'password'; };
 document.querySelector('#f').onsubmit = async (e) => {
   e.preventDefault();
-  const r = await fetch('/api/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
-  if (!r.ok) return (document.querySelector('#msg').textContent = (await r.json()).errors.join(' '));
+  const btn = e.target.querySelector('button'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Đang đăng nhập…'; document.querySelector('#msg').textContent = '';
+  let r;
+  try { r = await fetch('/api/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); } catch { r = null; }
+  if (!r || !r.ok) { btn.disabled = false; btn.textContent = label; return (document.querySelector('#msg').textContent = r ? (await r.json()).errors.join(' ') : 'Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'); }
   // chỉ cho quay lại đường dẫn trong trang này (chặn ?next=https://trang-khac)
   const next = new URLSearchParams(location.search).get('next');
   location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
