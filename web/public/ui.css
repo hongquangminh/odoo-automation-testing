@@ -387,3 +387,6 @@ button:not(.alt):not(.link):not(.chip):not(.menu-btn):disabled, .btn:not(.alt)[a
 body.login .showpw { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 400; font-size: 14px; color: var(--muted); }
 body.login .showpw input { width: auto; margin: 0; }
 body.login button:disabled { cursor: progress; }
+.ai-done { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ai-done span { flex: 1 1 200px; }
+.ai-full > summary { cursor: pointer; padding: 6px 0; }
