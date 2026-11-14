@@ -37,6 +37,11 @@
   .card .acts, .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .slot { display: grid; grid-template-columns: 130px 1fr; gap: 0 10px; align-items: center; } .slot label { margin: 4px 0; }
   details summary { cursor: pointer; margin-top: 12px; font-weight: 600; } details h4 { margin: 10px 0 0; }
+  .combo { position: relative; } .combo input { padding-right: 44px; }
+  .combo-toggle { position: absolute; top: 1px; right: 1px; bottom: 1px; width: 40px; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0 4px 4px 0; }
+  .combo-list { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 260px; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+  .combo-list li { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; padding: 11px 14px; cursor: pointer; overflow-wrap: anywhere; } .combo-list li:hover, .combo-list li[aria-selected=true] { background: var(--bg); } .combo-list li[aria-selected=true] { font-weight: 600; }
+  .combo-list li.none { color: var(--muted); cursor: default; font-size: 14px; }
   .role { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; margin-top: 6px; } .role input { margin: 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   @media (max-width: 600px) { .grid2, .role { grid-template-columns: 1fr; } .tabs button { padding: 10px 9px; font-size: 14px; } .bar h2 { margin-top: 0; } }
@@ -129,9 +134,12 @@
       </div>
       <label for="aiApiKey">API key <span class="muted" id="keyHint"></span></label>
       <input id="aiApiKey" type="password" autocomplete="off">
-      <label for="aiModel">Model <span class="muted">(bấm "Kiểm tra kết nối" để chọn trong danh sách, hoặc gõ tên)</span></label>
-      <input id="aiModel" list="models">
-      <datalist id="models"></datalist>
+      <label for="aiModel">Model <span class="muted">(bấm "Kiểm tra kết nối AI" để chọn trong danh sách, hoặc gõ tên)</span></label>
+      <div class="combo" id="modelBox">
+        <input id="aiModel" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="modelList">
+        <button type="button" class="combo-toggle alt" id="modelToggle" aria-label="Mở danh sách model" hidden>▾</button>
+        <ul class="combo-list" id="modelList" role="listbox" hidden></ul>
+      </div>
       <div class="acts">
         <button type="button" id="testAi" class="alt">Kiểm tra kết nối AI</button>
         <button type="submit">Lưu cấu hình AI</button>
@@ -476,13 +484,30 @@ $('#testNotify').onclick = async () => {
 };
 
 // Tab AI
-$('#aiProvider').onchange = () => { toggleBase(); $('#aiModel').value = ''; $('#models').innerHTML = ''; aiState('', ''); };
+// Ô Model: danh sách tự vẽ (datalist không hiện trên iPhone/Safari), có lọc theo chữ gõ, vẫn gõ tay được
+let models = [];
+const modelList = $('#modelList');
+const closeModels = () => { modelList.hidden = true; $('#aiModel').setAttribute('aria-expanded', 'false'); };
+const openModels = (all) => {
+  const q = all ? '' : $('#aiModel').value.trim().toLowerCase();
+  const hit = models.filter((m) => m.toLowerCase().includes(q));
+  modelList.innerHTML = hit.length ? hit.map((m) => `<li role="option" data-m="${esc(m)}"${m === $('#aiModel').value ? ' aria-selected="true"' : ''}>${esc(m)}</li>`).join('') : '<li class="none">Không có model nào khớp, cứ gõ đúng tên model rồi Lưu.</li>';
+  modelList.hidden = !models.length; $('#aiModel').setAttribute('aria-expanded', String(!modelList.hidden));
+};
+const setModels = (list) => { models = list; $('#modelToggle').hidden = !list.length; closeModels(); };
+modelList.onclick = (e) => { const li = e.target.closest('li[data-m]'); if (!li) return; $('#aiModel').value = li.dataset.m; closeModels(); };
+$('#aiModel').onfocus = $('#aiModel').onclick = () => openModels(true);
+$('#aiModel').oninput = () => openModels(false);
+$('#modelToggle').onclick = () => (modelList.hidden ? openModels(true) : closeModels());
+document.addEventListener('click', (e) => { if (!e.target.closest('#modelBox')) closeModels(); });
+$('#aiModel').onkeydown = (e) => { if (e.key === 'Escape') closeModels(); };
+$('#aiProvider').onchange = () => { toggleBase(); $('#aiModel').value = ''; setModels([]); aiState('', ''); };
 $('#testAi').onclick = async () => {
   aiState('', 'Đang kiểm tra…');
   const r = await post('api/admin/ai-models', { ai: aiForm() });
-  $('#models').innerHTML = (r.models || []).map((m) => `<option value="${esc(m)}">`).join('');
+  setModels(r.models || []);
   const s = result(r); aiState(s.cls, s.text + (r.ok ? '. Bấm vào ô Model để chọn rồi Lưu.' : ''));
-  if (r.ok) $('#aiModel').focus();
+  if (r.ok) openModels(true);
 };
 $('#fa').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu cấu hình AI.')(await post('api/admin/project', { name: view.name, ai: aiForm() })); };
 
