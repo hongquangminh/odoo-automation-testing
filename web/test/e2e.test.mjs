@@ -383,7 +383,7 @@ test('Soạn kịch bản: Tự điền dữ liệu test điền sẵn mọi nh�
     const body = r.request().postData(), left = groups.filter((g) => body.includes(g.value));
     r.fulfill({ json: { errors: [], fixes: [], warnings: [], placeholders: left, counts: { placeholder: left.length, data: 0, popup: 0, other: 0, pos: 0 } } });
   });
-  await page.route('**/api/autofill', (r) => r.fulfill({ json: { groups: [{ value: 'Azure Interior', from: 'odoo' }, { value: 'TEST-K3F9', from: 'sample' }, { value: '', from: null, note: 'Là tên menu, nút hoặc ô của kịch bản, QC chọn tay' }] } }));
+  await page.route('**/api/autofill', (r) => r.fulfill({ json: { groups: [{ value: 'Azure Interior', from: 'odoo', options: ['Deco Addict', 'Gemini Furniture'] }, { value: 'TEST-K3F9', from: 'sample' }, { value: '', from: null, note: 'Là tên menu, nút hoặc ô của kịch bản, QC chọn tay' }] } }));
   await page.goto(BASE + '/editor');
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
   await page.fill('#text', lines.join('\n'));
@@ -393,6 +393,8 @@ test('Soạn kịch bản: Tự điền dữ liệu test điền sẵn mọi nh�
   await page.waitForFunction(() => document.querySelector('#fixes [data-ph-in="1"]').value === 'TEST-K3F9');
   assert.equal(await page.inputValue('#fixes [data-ph-in="0"]'), 'Azure Interior');
   assert.match(await page.innerText('#fixes [data-ph-tag="0"]'), /Lấy từ Odoo/);
+  await page.click('#fixes [data-pick="0"][data-v="Deco Addict"]'); // chọn lại ngay trong khung xem trước
+  assert.equal(await page.inputValue('#fixes [data-ph-in="0"]'), 'Deco Addict');
   assert.match(await page.innerText('#fixes [data-ph-tag="1"]'), /Dữ liệu mẫu/);
   assert.match(await page.innerText('#afbar'), /Đã điền sẵn 2\/3 nhóm \(1 lấy từ Odoo, 1 dữ liệu mẫu\), 1 nhóm cần QC chọn tay/);
   assert.equal(await page.inputValue('#text'), lines.join('\n')); // xem trước: chưa đụng vào kịch bản
@@ -400,7 +402,7 @@ test('Soạn kịch bản: Tự điền dữ liệu test điền sẵn mọi nh�
   await page.click('[data-af=all]');
   await page.waitForFunction(() => !document.querySelector('#undo').hidden);
   const text = await page.inputValue('#text');
-  assert.match(text, /nhập "Customer" là "Azure Interior"/);
+  assert.match(text, /nhập "Customer" là "Deco Addict"/);
   assert.match(text, /nhập "Code" là "MA-SUA"/);
   assert.match(text, /bấm nút "<QC điền nút>"/); // nhóm để trống giữ nguyên
   await page.waitForFunction(() => document.querySelectorAll('#fixes .ph').length === 1);
@@ -409,6 +411,23 @@ test('Soạn kịch bản: Tự điền dữ liệu test điền sẵn mọi nh�
   await page.waitForFunction(() => document.querySelector('#undo').hidden);
   assert.equal(await page.inputValue('#text'), lines.join('\n'));
   await page.waitForFunction(() => document.querySelectorAll('#fixes .ph').length === 3);
+});
+
+test('Soạn kịch bản: bấm Lưu không tự gọi AI, chỉ nút AI kiểm tra mới gọi', async () => {
+  const page = await newPage();
+  let ai = 0;
+  await page.route('**/api/ai?**', (r) => { ai++; r.fulfill({ json: { summary: 'Ổn', issues: [] } }); });
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => !document.querySelector('#aibtn').hidden); // AI đã bật
+  await page.fill('#name', 'khong-ai.feature');
+  await page.fill('#text', '# language: vi\nTính năng: A\n  Kịch bản: a\n    Biết mở menu "Sales > Orders"\n');
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#state').textContent.includes('Đã lưu'));
+  await page.waitForTimeout(500);
+  assert.equal(ai, 0);
+  await page.click('#aibtn');
+  await page.waitForFunction(() => document.querySelector('#ai').textContent.includes('Ổn'));
+  assert.equal(ai, 1);
 });
 
 test('/api/job: id lạ báo không tìm thấy', async () => {
@@ -1345,6 +1364,7 @@ test('Soạn kịch bản: "Dùng bản đề xuất" của AI bật cờ chưa 
   await page.fill('#name', 'ai-dirty.feature');
   await page.click('#save');
   await page.waitForFunction(() => document.querySelector('#state').textContent === '✔ Đã lưu');
+  await page.click('#aibtn'); // Lưu không tự gọi AI
   await page.waitForSelector('#ai summary');
   await page.click('#ai summary');
   await page.waitForSelector('#ai .apply');
