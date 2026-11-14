@@ -81,14 +81,32 @@ async function pollAi(url, opts, onWait = () => {}) {
 }
 /** Khung kết quả nằm đầu trang còn nút bấm ở cuối danh sách: cuộn tới khung nếu nó đang ngoài màn hình để QC thấy tiến độ và kết quả */
 const aiReveal = (el) => { el.style.scrollMarginTop = '80px'; const t = el.getBoundingClientRect().top; if (t < 0 || t > innerHeight * 0.6) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+/** Chờ việc AI xong và hiện tiến độ (có nút Dừng cho việc nhiều phần) */
+const aiWait = (el, url, opts) => pollAi(url, opts, (d) => {
+  el.innerHTML = `<div class="ai">🤖 AI đang đọc kịch bản${d.total > 1 ? `, đã xong ${d.done}/${d.total} phần` : ''}… Có thể đóng trang, kết quả xem lại ở mục <a href="ai-jobs?job=${encodeURIComponent(d.pending)}">Việc AI</a>.
+    ${d.total > 1 ? `<button type="button" class="alt" data-stop="${encodeURIComponent(d.pending)}">Dừng</button>` : ''}</div>`;
+  el.querySelector('[data-stop]')?.addEventListener('click', (e) => { e.target.disabled = true; fetch('api/job/stop?id=' + e.target.dataset.stop, { method: 'POST' }); });
+});
 async function askAi(el, url, body, onApply) {
   el.innerHTML = '<div class="ai">🤖 AI đang đọc kịch bản…</div>';
   aiReveal(el);
-  const data = await pollAi(url, { method: 'POST', body }, (d) => {
-    el.innerHTML = `<div class="ai">🤖 AI đang đọc kịch bản${d.total > 1 ? `, đã xong ${d.done}/${d.total} phần` : ''}… Có thể đóng trang, kết quả xem lại ở mục <a href="ai-jobs?job=${encodeURIComponent(d.pending)}">Việc AI</a>.
-      ${d.total > 1 ? `<button type="button" class="alt" data-stop="${encodeURIComponent(d.pending)}">Dừng</button>` : ''}</div>`;
-    el.querySelector('[data-stop]')?.addEventListener('click', (e) => { e.target.disabled = true; fetch('api/job/stop?id=' + e.target.dataset.stop, { method: 'POST' }); });
-  });
+  const data = await aiWait(el, url, { method: 'POST', body });
   renderAi(el, data, onApply, () => askAi(el, url + '&fix=1', body, onApply));
   aiReveal(el);
+}
+/**
+ * Mở lại trang thì hiện kết quả AI kiểm tra gần nhất (còn trong 14 ngày) của file path, path rỗng = gần nhất của cả dự án; việc còn đang chạy thì chờ tiếp.
+ * mkApply(path) trả hàm áp dụng cho file đó (hoặc undefined nếu không áp dụng được). Không làm gì nếu chưa có kết quả hoặc QC đã bấm kiểm tra lần mới.
+ */
+async function aiRestore(el, path, mkApply) {
+  let d;
+  try { d = await (await fetch('api/ai/last' + (path ? '?path=' + encodeURIComponent(path) : ''))).json(); } catch { return; }
+  const j = d.job;
+  if (!j || el.innerHTML.trim()) return;
+  const apply = mkApply(j.path), again = () => askAi(el, 'api/ai?path=' + encodeURIComponent(j.path) + '&fix=1', '', apply);
+  if (j.status === 'running') { el.innerHTML = '<div class="ai">🤖 AI đang đọc kịch bản…</div>'; renderAi(el, await aiWait(el, 'api/job?id=' + encodeURIComponent(j.id), {}), apply, again); aiReveal(el); return; }
+  renderAi(el, d.result, j.applied ? undefined : apply, again);
+  const note = j.applied ? 'Bản đã lưu của file này đã giống bản AI sửa, không còn gì để áp dụng.' : j.stale ? '⚠ Kịch bản đã đổi sau lần kiểm tra này, kết quả có thể đã cũ. Cần chắc thì bấm AI kiểm tra lại.' : '';
+  el.querySelector('.ai')?.insertAdjacentHTML('afterbegin', `<p class="muted ai-when">Kết quả AI kiểm tra gần nhất, lúc ${aiEsc(new Date(j.startedAt).toLocaleString('vi-VN'))} (lưu 14 ngày). ${aiEsc(note)}</p>`);
+  aiReveal(el); // ở trình soạn thảo khung nằm dưới ô soạn dài, cuộn tới để QC thấy ngay
 }

@@ -245,6 +245,31 @@ test('Việc AI: liệt kê lịch sử, mở nhận xét của việc kiểm tr
   await page.waitForSelector('.ai:has-text("Kịch bản ổn")');
 });
 
+test('AI kiểm tra: mở lại trang vẫn thấy kết quả gần nhất kèm nút áp dụng; báo cũ khi kịch bản đã đổi, ẩn nút khi đã áp dụng', async () => {
+  const page = await newPage();
+  const j = (r, o) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
+  const result = { summary: 'Nên sửa tên', issues: [], suggestion: FEATURE('AI sửa'), file: 'a.feature', changes: [{ before: FEATURE('Gốc'), after: FEATURE('AI sửa') }] };
+  const job = (o) => ({ job: { id: 'r1', path: 'features/default/a.feature', startedAt: '2026-11-14T01:00:00.000Z', stale: false, applied: false, ...o }, result });
+  await page.route('**/api/file?**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: FEATURE('Gốc') }));
+  let last = job({});
+  await page.route('**/api/ai/last**', (r) => j(r, last));
+  const open = async () => { await page.goto(BASE + '/editor?path=features/default/a.feature'); await page.waitForSelector('#ai .ai-when'); };
+  await open();
+  assert.match(await page.innerText('#ai'), /Kết quả AI kiểm tra gần nhất/);
+  await page.click('#ai .apply');
+  assert.match(await page.inputValue('#text'), /Tính năng: AI sửa/);
+  await page.click('#undoAi');
+  assert.match(await page.inputValue('#text'), /Tính năng: Gốc/);
+  last = job({ stale: true }); await open();
+  assert.match(await page.innerText('#ai'), /đã đổi sau lần kiểm tra/);
+  assert.equal(await page.locator('#ai .apply').count(), 1);
+  last = job({ applied: true }); await open();
+  assert.match(await page.innerText('#ai'), /không còn gì để áp dụng/);
+  assert.equal(await page.locator('#ai .apply').count(), 0);
+  last = job({}); await page.goto(BASE + '/'); // trang Kịch bản cũng thấy lại
+  await page.waitForSelector('#ai .ai-when');
+});
+
 test('AI kiểm tra: AI chạy lâu thì trang hỏi api/job đến khi có nhận xét', async () => {
   const page = await newPage();
   let polls = 0;

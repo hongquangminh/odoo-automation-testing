@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 process.env.WEB_PASSWORD ??= 'x';
 process.env.QC_AI_JOBS_DIR = mkdtempSync(join(tmpdir(), 'qc-jobs-'));
-const { startJob, getJob, listJobs, stopJob, waitJob } = await import('../lib/ai-jobs.mjs');
+const { startJob, getJob, listJobs, stopJob, waitJob, lastReview, hashText } = await import('../lib/ai-jobs.mjs');
 const { aiGenerateAll, mergeFeatures, splitSource } = await import('../lib/ai-generate.mjs');
 
 test('việc AI: lưu kết quả và tiến độ, chỉ thấy trong đúng dự án, lỗi thành { errors }', async () => {
@@ -35,6 +35,20 @@ test('việc AI: Dừng báo cho việc đang chạy; waitJob hết hạn thì t
   await j.done;
   assert.equal(sawStop, true);
   assert.equal(stopJob(j.id), false);
+});
+
+test('lastReview: việc AI kiểm tra gần nhất của file, bỏ qua việc lỗi và file/dự án khác', async () => {
+  const run = (o) => startJob({ kind: 'review', projectId: 'p4', by: 'an', file: 'a', path: 'features/p4/a.feature', ...o });
+  const first = run({ input: 'v1', work: async () => ({ summary: 'một' }) }); await first.done;
+  await new Promise((r) => setTimeout(r, 5));
+  const second = run({ input: 'v2', work: async () => ({ summary: 'hai' }) }); await second.done;
+  await run({ work: async () => { throw new Error('hỏng'); } }).done; // lỗi không che mất kết quả tốt trước đó
+  await run({ path: 'features/p4/b.feature', work: async () => ({ summary: 'khác file' }) }).done;
+  assert.equal(lastReview('p4', 'features/p4/a.feature').id, second.id);
+  assert.equal(lastReview('p4', 'features/p4/a.feature').inputHash, hashText('v2'));
+  assert.equal(lastReview('p4', 'features/p4/a.feature').result.summary, 'hai');
+  assert.equal(lastReview('p4', '').result.summary, 'khác file'); // bỏ path: gần nhất cả dự án
+  assert.equal(lastReview('p5', ''), undefined);
 });
 
 test('mergeFeatures: giữ đầu file của phần đầu, nối kịch bản (kèm tag/ghi chú) của mọi phần', () => {
