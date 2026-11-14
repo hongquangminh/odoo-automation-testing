@@ -50,7 +50,7 @@
   <div><p class="pg-eyebrow">Quản lý kiểm thử</p><h1>Tổng quan chất lượng</h1><p id="ctx" class="muted"></p></div>
   <div class="pg-actions"><button type="button" id="export" class="alt">⬇ Xuất Excel</button></div>
 </header>
-<p class="row"><label>Khoảng thời gian <select id="days" aria-label="Khoảng thời gian"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></label>
+<p class="filters"><label>Khoảng thời gian <select id="days" aria-label="Khoảng thời gian"><option value="7">7 ngày qua</option><option value="30" selected>30 ngày qua</option><option value="90">90 ngày qua</option></select></label>
   <label>Môi trường <select id="env" aria-label="Môi trường"></select></label></p>
 <div id="msg" role="status"></div>
 <div id="out" class="muted">Đang tải…</div>
@@ -91,16 +91,16 @@ async function load() {
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${t.runId ? `<a class="btn alt" href="results?run=${esc(t.runId)}">Xem lần chạy →</a>` : ''}${canConfig ? '<a class="btn alt" href="settings#schedule">Mở cấu hình lịch →</a>' : '<span class="muted">Liên hệ admin để kiểm tra lịch</span>'}</div></div>`
       : `<div class="todo-row"><div><span class="status ${t.kind === 'failed' ? 'bad' : 'wait'}">${t.kind === 'failed' ? trendLabel(t) : '⚠ Chập chờn'}</span> <b>${esc(t.title)}</b>
       <div class="muted">${shown(t.file)}${t.kind === 'failed' ? ` · ${time(t.at)}<br><span class="bad">${esc(t.error)}</span> · Bước: ${esc(t.step || '(không rõ)')}${trendNote(t) ? `<br>${trendNote(t)}` : ''}<br>${ticketLine(t.ticket)}` : ' · lúc đạt lúc lỗi trong 10 lần chạy gần nhất'}</div></div>
-      ${t.kind === 'failed' ? `<a class="btn alt" href="results?run=${t.runId}&t=${encodeURIComponent(t.title)}">Kiểm tra lỗi →</a>` : ''}</div>`).join('') + (todo.length > 8 ? `<p class="muted" style="padding:0 18px">Còn ${todo.length - 8} mục, xem bảng bên dưới.</p>` : '') : '<p class="empty muted">Không có kịch bản nào cần xử lý 🎉</p>'}
+      ${t.kind === 'failed' ? `<a class="btn alt" href="results?run=${t.runId}&t=${encodeURIComponent(t.title)}">Kiểm tra lỗi →</a>` : ''}</div>`).join('') + (todo.length > 8 ? `<p class="muted" style="padding:0 18px">Còn ${todo.length - 8} mục, xem bảng bên dưới.</p>` : '') : '<p class="empty muted">✔ Không có kịch bản nào cần xử lý</p>'}
   </section>
   <div class="tiles">
-    <div class="tile"><b class="${d.passRate === null ? '' : d.passRate >= 90 ? 'ok' : d.passRate >= 70 ? 'warn' : 'bad'}">${rate(d.passRate)}</b>Tỷ lệ đạt (${d.passed}/${d.passed + d.failed} lượt chạy kịch bản)</div>
+    <div class="tile"><b class="${d.passRate === null ? '' : d.passRate >= 90 ? 'ok' : d.passRate >= 70 ? 'warn' : 'bad'}">${rate(d.passRate)}</b>Tỷ lệ đạt<small class="muted">${d.passed}/${d.passed + d.failed} lượt chạy kịch bản</small></div>
     <div class="tile"><b>${d.runs}</b>Lần chạy</div>
     <div class="tile"><b>${d.scenarios}</b>Kịch bản đã chạy</div>
     <div class="tile"><b class="${d.failing.length ? 'bad' : 'ok'}">${d.failing.length}</b>Đang lỗi (lần chạy gần nhất)${d.failing.length ? `<small class="muted">${d.failingTrend.new} mới · ${d.failingTrend.repeat} lặp lại${d.failingTrend.unknown ? ` · ${d.failingTrend.unknown} chưa rõ` : ''}</small>` : ''}</div>
     <div class="tile"><b class="${d.flakyList.length ? 'warn' : ''}">${d.flakyList.length}</b>Chập chờn</div>
   </div>
-  <h2>Theo ngày</h2>
+  <h2>Theo ngày <span class="legend"><span class="lg ok">Đạt</span><span class="lg bad">Lỗi</span></span></h2>
   ${d.days.length ? `<div class="days">${d.days.map((x) => `<div title="${x.day}: ${x.passed} đạt, ${x.failed} lỗi" style="height:${100 * (x.passed + x.failed) / Math.max(...d.days.map((y) => y.passed + y.failed))}%"><i style="flex:${x.passed}"></i><i class="f" style="flex:${x.failed}"></i></div>`).join('')}</div>
     <div class="row muted"><span>${d.days[0].day}</span><span style="margin-left:auto">${d.days.at(-1).day}</span></div>` : '<p class="muted">Chưa có lần chạy nào trong khoảng này.</p>'}
   <h2>Theo phân hệ</h2>
@@ -108,13 +108,13 @@ async function load() {
   <h2>Kịch bản đang lỗi <span class="muted">(kết quả lần chạy gần nhất của từng kịch bản)</span></h2>
   ${rows(d.failing, (t) => `<tr><td><b>${esc(t.title)}</b> <span class="status bad">${trendLabel(t)}</span><br><span class="muted">${shown(t.file)} · ${time(t.at)}</span></td>
     <td><span class="bad">${esc(t.error)}</span><br><span class="muted">Bước: ${esc(t.step || '(không rõ)')}</span><br>${ticketLine(t.ticket)}</td>
-    <td><a href="results?run=${t.runId}&t=${encodeURIComponent(t.title)}">Chi tiết lỗi</a> · <a href="runs/${t.runId}/report/" target="_blank">Báo cáo</a></td></tr>`, 'Không có kịch bản nào đang lỗi 🎉')}
+    <td><a href="results?run=${t.runId}&t=${encodeURIComponent(t.title)}">Chi tiết lỗi</a> · <a href="runs/${t.runId}/report/" target="_blank">Báo cáo</a></td></tr>`, '✔ Không có kịch bản nào đang lỗi')}
   <h2>Kịch bản chập chờn <span class="muted">(10 lần chạy gần nhất, lúc đạt lúc lỗi hoặc chỉ đạt khi chạy lại)</span></h2>
   ${rows(d.flakyList, (t) => `<tr><td><b>${esc(t.title)}</b><br><span class="muted">${shown(t.file)}</span></td><td>${dots(t.h)}</td></tr>`, 'Không có kịch bản chập chờn.')}
   <h2>Lần chạy gần đây</h2>
   ${d.recent.length ? `<table><thead><tr><th>Thời gian</th><th>Môi trường</th><th>Kết quả</th><th></th></tr></thead>${d.recent.map((m) => `<tr><td class="nw">${time(m.startedAt)}</td>
     <td>${m.envName ? `<span class="tag">${esc(m.envName)}</span>` : ''}${m.tag ? ` <span class="tag">@${esc(m.tag)}</span>` : ''}</td>
-    <td>${m.status === 'running' ? '<span class="warn">⏳ Đang chạy…</span>' : m.status === 'stopped' ? '<span class="warn">■ Đã dừng</span>' : m.status === 'passed' ? '<span class="ok">✔ Đạt</span>' : '<span class="bad">✘ Lỗi</span>'}${m.stats?.passed !== undefined ? ` <span class="muted">đạt ${m.stats.passed}, lỗi ${m.stats.failed}</span>` : ''}</td>
+    <td>${m.status === 'running' ? '<span class="warn">⏳ Đang chạy…</span>' : m.status === 'stopped' ? '<span class="warn">■ Đã dừng</span>' : m.status === 'passed' ? '<span class="ok">✔ Đạt</span>' : '<span class="bad">✘ Lỗi</span>'}${m.stats?.passed !== undefined ? ` <span class="muted">${m.stats.failed ? `${m.stats.failed} lỗi / ${m.stats.passed + m.stats.failed} kịch bản` : `${m.stats.passed}/${m.stats.passed} kịch bản`}</span>` : ''}</td>
     <td class="acts">${m.status === 'running' ? '' : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="results?run=${m.id}">Chi tiết</a><button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Chưa có lần chạy nào trong khoảng này.</p>'}`;
 }
 
