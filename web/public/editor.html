@@ -42,6 +42,7 @@
     <label for="add">Thêm bước (gõ vài chữ để chọn, Enter để chèn)</label>
     <input id="add" type="text" list="steplist" placeholder="vd: bấm nút">
     <datalist id="steplist"></datalist>
+    <div id="applied"></div>
     <label for="text">Nội dung</label>
     <textarea id="text" spellcheck="false"></textarea>
     <div id="msg" role="status"></div>
@@ -87,6 +88,7 @@ async function post(url, body) {
 }
 let dirty = false, savedPath = path; // dirty: có chỗ sửa chưa lưu; savedPath: file đã có trên server mà trang này đang mở/đã lưu
 const setState = (isDirty) => {
+  if (!isDirty) $('#applied').innerHTML = ''; // đã lưu thì không còn gì để hoàn tác
   dirty = isDirty;
   const st = $('#state'); st.hidden = !isDirty && !savedPath;
   st.textContent = isDirty ? '● Chưa lưu' : '✔ Đã lưu'; st.className = 'status ' + (isDirty ? 'bad' : '');
@@ -257,7 +259,14 @@ window.qcGuard = async () => {
 };
 let aiEnabled = false;
 fetch('api/state').then((r) => r.json()).then((st) => { project = st.project?.id || ''; aiEnabled = st.aiEnabled; $('#aibtn').hidden = !aiEnabled; });
-const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => { $('#text').value = t; setState(true); msg('Đã áp dụng bản AI đề xuất vào ô soạn. Bấm Lưu để giữ.', 'info'); });
+/** Đưa bản AI sửa vào ô soạn (chưa lưu), tóm tắt đã sửa gì và cho hoàn tác về bản trước (before, đang chưa lưu hay đã lưu theo wasDirty) */
+function applyAi(after, before, wasDirty) {
+  $('#text').value = after; setState(true); msg('');
+  const ch = aiChangedScenarios(before, after);
+  $('#applied').innerHTML = `<div class="ai"><b>✨ AI đã sửa ${ch ? `${ch.length} kịch bản` : 'kịch bản'}</b>${ch?.length ? `: ${ch.slice(0, 5).map(esc).join(', ')}${ch.length > 5 ? ` và ${ch.length - 5} kịch bản khác` : ''}` : ''}. Chưa lưu: xem lại trong ô soạn, hài lòng thì bấm <b>Lưu</b>. <button type="button" class="alt" id="undoAi">↩ Hoàn tác</button></div>`;
+  $('#undoAi').onclick = () => { $('#text').value = before; setState(wasDirty); $('#applied').innerHTML = ''; };
+}
+const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => applyAi(t, $('#text').value, dirty));
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
 $('#save').onclick = async () => { if (await save() && aiEnabled) aiCheck(); };
@@ -277,7 +286,7 @@ if (path) {
     try {
       const a = JSON.parse(sessionStorage.getItem('qc-ai-apply') || 'null');
       sessionStorage.removeItem('qc-ai-apply');
-      if (a?.path === path && typeof a.text === 'string') { $('#text').value = a.text; setState(true); msg('Đây là bản AI đề xuất, chưa lưu. Xem lại rồi bấm Lưu để giữ; muốn bỏ thì tải lại trang.', 'info'); }
+      if (a?.path === path && typeof a.text === 'string') applyAi(a.text, t, false);
     } catch { /* không có thì mở file như bình thường */ }
   }, () => msg('Không mở được file ' + path));
 } else {

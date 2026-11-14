@@ -59,7 +59,6 @@ function render() {
 /** Nút trên bản đề xuất: mở trình soạn thảo với bản đề xuất (chưa lưu) như ở trang Kịch bản */
 function applyIn(path) {
   const go = (text) => { try { sessionStorage.setItem('qc-ai-apply', JSON.stringify({ path, text })); } catch { return; } location.href = 'editor?path=' + encodeURIComponent(path); };
-  go.label = 'Mở bản đề xuất trong trình soạn thảo để xem và lưu';
   return go;
 }
 async function load() {
