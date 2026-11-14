@@ -79,7 +79,7 @@
     <button type="button" id="delFilter" class="alt" hidden>Xoá bộ lọc</button>
   </div>
   <table>
-    <thead><tr><th><input type="checkbox" id="all" checked aria-label="Chọn tất cả"></th><th>File</th><th>Kết quả gần nhất</th><th>10 lần chạy gần nhất</th><th>Sửa lần cuối</th><th></th></tr></thead>
+    <thead><tr><th><input type="checkbox" id="all" checked aria-label="Chọn tất cả"></th><th>File</th><th>Kết quả gần nhất</th><th>10 lần chạy gần nhất</th><th class="c-date">Sửa lần cuối</th><th></th></tr></thead>
     <tbody id="cases"></tbody>
   </table>
   <div class="selection row">
@@ -192,7 +192,7 @@ function caseRow(c, st) {
     <td><a href="api/file?download=1&path=${encodeURIComponent(c.path)}" title="${esc(c.path)}">${dirName(c.path)}</a> <span class="muted">${c.path.endsWith('.xlsx') ? 'Excel' : 'Gherkin'}</span>${tagChips(c.tags)}${scenarios(c.path, f)}</td>
     <td>${STATUS[lastOf(f)]}</td>
     <td>${f?.h.length ? dots(f.h) : ''}${f?.flaky ? ' ' + flakyMark : ''}</td>
-    <td class="muted">${time(c.mtime)}</td>
+    <td class="muted c-date">${time(c.mtime)}</td>
     <td>${st.aiEnabled ? `<button class="link ai-btn" data-ai="${esc(c.path)}">AI kiểm tra</button> · ` : ''}${c.path.endsWith('.feature') ? `<a href="editor?path=${encodeURIComponent(c.path)}">Sửa</a> · ` : ''}<button class="link" data-del="${esc(c.path)}" ${st.running ? 'disabled' : ''}>Xóa</button></td></tr>`;
 }
 
