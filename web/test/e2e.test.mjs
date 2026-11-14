@@ -105,6 +105,28 @@ test('Danh sách kịch bản: file có hàng trăm tag chỉ hiện vài tag + 
   await fetch(`${BASE}/api/delete?path=${path}`, { method: 'POST', headers: { cookie } }); // không làm lệch số file của test khác
 });
 
+test('Thanh trên điện thoại gọn 1 hàng; Tạo dự án nằm trong ngăn kéo; liên kết bỏ qua menu đưa focus vào tiêu đề', async () => {
+  const page = await newPage();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.qc-top');
+  assert.ok((await page.locator('.qc-top').boundingBox()).height <= 72, 'thanh trên chỉ chiếm 1 hàng');
+  assert.equal(await page.locator('.qc-top .qc-new').isVisible(), false);
+  await page.click('.qc-menu');
+  await page.click('.qc-new-side');
+  assert.equal(await page.locator('#qcNav.open').count(), 0, 'ngăn kéo đóng lại sau khi bấm');
+  await page.waitForSelector('dialog.qc-dlg[open]'); // hộp thoại tạo dự án
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.qc-top');
+  assert.equal(await page.locator('.qc-new-side').isVisible(), false); // máy tính: vẫn nút ở thanh trên
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'qc-skip');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H1');
+});
+
 test('Chọn tất cả sau khi lọc chỉ chạy file đang hiển thị', async () => {
   const page = await newPage();
   let requested;

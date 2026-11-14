@@ -137,6 +137,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   bar.className = 'qc-nav'; bar.id = 'qcNav'; bar.setAttribute('aria-label', 'Menu chính');
   bar.innerHTML = `<a class="qc-brand" href="/">Odoo QC</a><div class="qc-sub">Test management</div>
     <div class="qc-links">${groups.map(([g, ls]) => `<div class="qc-group">${g}</div>${ls.map(([href, name, d]) => `<a href="${href}" ${location.pathname === href ? 'aria-current="page"' : ''}>${icon(d)}${name}</a>`).join('')}`).join('')}</div>
+    ${st.canConfig ? '<button type="button" class="qc-new-side alt">＋ Tạo dự án</button>' : ''}
     <div class="qc-user"><span class="qc-avatar" aria-hidden="true"></span><span class="qc-who"><b></b><small>${role}</small></span><button type="button">Đăng xuất</button></div>`;
   bar.querySelector('.qc-avatar').textContent = st.user.slice(0, 2);
   bar.querySelector('.qc-who b').textContent = st.user;
@@ -147,7 +148,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   top.innerHTML = `<button type="button" class="qc-menu alt" aria-label="Mở menu" aria-expanded="false" aria-controls="qcNav">☰</button>
     <label>Dự án <select id="navProject"></select></label>${st.project ? `<span class="qc-badge ${priv ? 'own' : ''}">${priv ? 'Riêng tư' : 'Dự án chung'}</span>` : ''}
     <label>Môi trường <select id="navEnv"></select></label>
-    ${st.canConfig ? '<span class="qc-sep"></span><button type="button" class="qc-new alt">＋ Tạo dự án</button>' : ''}`;
+    ${st.canConfig ? '<span class="qc-sep"></span><button type="button" class="qc-new alt" aria-label="Tạo dự án"><span aria-hidden="true">＋</span><span class="qc-new-t"> Tạo dự án</span></button>' : ''}`;
   const fill = (id, list, cur, empty, aria) => {
     const sel = top.querySelector(id);
     sel.setAttribute('aria-label', aria);
@@ -161,6 +162,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   fill('#navProject', st.projects, st.project?.id, '(chưa được giao dự án)', 'Dự án').onchange = guarded(st.project?.id, (v) => window.qcSelectProject(v));
   fill('#navEnv', st.envs, st.env, '(chưa có môi trường)', 'Môi trường').onchange = guarded(st.env, (v) => { store('qc_env', v); location.reload(); });
   top.querySelector('.qc-new')?.addEventListener('click', qcNewProject);
+  bar.querySelector('.qc-new-side')?.addEventListener('click', () => { toggle(false); qcNewProject(); }); // màn hình hẹp: nút nằm trong ngăn kéo
   bar.querySelector('.qc-user button').onclick = async () => {
     if (!await leaveOk()) return;
     await rawFetch('/api/logout', { method: 'POST' });
@@ -181,7 +183,13 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
     if (await leaveOk()) location.assign(a.href);
   });
   document.addEventListener('keydown', (e) => e.key === 'Escape' && bar.classList.contains('open') && toggle(false));
-  document.body.prepend(bar, top, scrim);
+  // liên kết "bỏ qua menu" cho người dùng bàn phím: nhảy thẳng tới tiêu đề trang
+  const h1 = document.querySelector('h1');
+  if (h1) { h1.id ||= 'qcMain'; h1.tabIndex = -1; }
+  const skip = Object.assign(document.createElement('a'), { className: 'qc-skip', href: '#' + (h1?.id || ''), textContent: 'Bỏ qua menu, tới nội dung' });
+  skip.hidden = !h1;
+  skip.onclick = (e) => { e.preventDefault(); h1?.focus(); };
+  document.body.prepend(skip, bar, top, scrim);
   if (!st.project) { // chưa được giao dự án nào: trạng thái trống rõ ràng thay vì để từng trang tự báo lỗi
     const b = Object.assign(document.createElement('div'), { className: 'banner qc-noproject', role: 'status', textContent: st.canConfig ? 'Bạn chưa có dự án nào. Bấm ＋ Tạo dự án ở thanh trên để bắt đầu.' : 'Tài khoản này chưa được giao dự án nào. Nhờ admin hệ thống thêm bạn vào dự án (Cấu hình → Quyền truy cập) rồi tải lại trang.' });
     scrim.after(b);
