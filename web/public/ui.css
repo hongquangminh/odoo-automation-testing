@@ -323,3 +323,29 @@ th { white-space: nowrap; }
   /* thanh tiến độ dài hết khung thay vì 160px chen giữa chữ */
   #banner progress { display: block; width: 100%; margin: 6px 0; }
 }
+
+/* ---- UI UX Pro Max đợt 2: Kết quả chạy + Tổng quan ---- */
+/* Bộ lọc/ngày: nhãn nhỏ nằm trên ô chọn, thay vì chữ đậm dính liền ô bên cạnh */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 0 0 18px; }
+.filters > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.filters select, .filters input { font-size: 14px; font-weight: 400; color: var(--text); min-width: 150px; }
+.export-row { margin: 0; align-items: flex-end; }
+.export-row .muted { align-self: center; }
+.cmp-bar { justify-content: flex-start; align-items: center; gap: 8px 14px; }
+.cmp-bar .muted { font-size: 13px; }
+details.more-files { margin-top: 2px; }
+details.more-files summary { color: var(--ink); font-weight: 600; font-size: 13px; }
+.tile small { display: block; font-size: 12px; font-weight: 400; margin-top: 2px; }
+.tile { color: var(--muted); font-size: 14px; }
+.legend { margin-left: 8px; font-size: 12px; font-weight: 400; }
+.legend .lg { margin-right: 12px; color: var(--muted); }
+.legend .lg::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; background: var(--ok); }
+.legend .lg.bad::before { background: var(--bad); }
+.empty { padding: 14px 18px; }
+@media (max-width: 640px) {
+  .filters > label { flex: 1 1 140px; }
+  .filters select, .filters input { width: 100%; min-width: 0; box-sizing: border-box; }
+  .filters input[type=date] { flex: none; } /* luật input[type=date] { flex: 1 1 130px } phía trên sẽ làm ô ngày cao 130px trong cột dọc */
+  .export-row button { flex: 1 1 100%; }
+  .cmp-bar { flex-direction: column; align-items: stretch; }
+}
