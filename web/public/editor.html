@@ -317,7 +317,8 @@ function applyAi(after, before, wasDirty) {
   $('#applied').innerHTML = `<div class="ai"><b>✨ AI đã sửa ${ch ? `${ch.length} kịch bản` : 'kịch bản'}</b>${ch?.length ? `: ${ch.slice(0, 5).map(esc).join(', ')}${ch.length > 5 ? ` và ${ch.length - 5} kịch bản khác` : ''}` : ''}. Chưa lưu: xem lại trong ô soạn, hài lòng thì bấm <b>Lưu</b>. <button type="button" class="alt" id="undoAi">↩ Hoàn tác</button></div>`;
   $('#undoAi').onclick = () => { $('#text').value = before; setState(wasDirty); $('#applied').innerHTML = ''; };
 }
-const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, (t) => applyAi(t, $('#text').value, dirty));
+const applyFromAi = (t) => applyAi(t, $('#text').value, dirty);
+const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, applyFromAi);
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
 $('#save').onclick = save; // AI chỉ chạy khi QC bấm 🤖 AI kiểm tra, không tự chạy mỗi lần lưu để khỏi tốn lượt AI
@@ -339,6 +340,7 @@ if (path) {
       sessionStorage.removeItem('qc-ai-apply');
       if (a?.path === path && typeof a.text === 'string') applyAi(a.text, t, false);
     } catch { /* không có thì mở file như bình thường */ }
+    aiRestore($('#ai'), path, () => applyFromAi); // quay lại từ trang khác: vẫn thấy kết quả AI kiểm tra gần nhất cùng nút áp dụng
   }, () => msg('Không mở được file ' + path));
 } else {
   $('#text').value = NEW;

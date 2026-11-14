@@ -419,6 +419,7 @@ $('#runtag').addEventListener('click', async () => {
   refresh();
 });
 refresh();
+aiRestore($('#ai'), '', (p) => (p.endsWith('.feature') ? openWithSuggestion(p) : undefined)); // quay lại trang: vẫn thấy kết quả AI kiểm tra gần nhất
 setInterval(refresh, 4000);
 </script>
 </body>

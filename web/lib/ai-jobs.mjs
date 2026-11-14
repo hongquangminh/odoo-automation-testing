@@ -1,6 +1,6 @@
 // Việc AI chạy nền trên máy chủ và lưu lịch sử: đóng trang vẫn chạy tiếp, quay lại xem kết quả ở trang "Việc AI".
 // Mỗi việc là một file runs/ai-jobs/<id>.json (nằm trong volume runs nên không mất khi deploy).
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RUNS } from './config.mjs';
@@ -24,11 +24,13 @@ for (const id of ids()) {
 }
 
 /**
- * @param {{ kind: 'generate'|'review', projectId: string, by: string, file: string, path?: string, work: (h: { progress: (done: number, total: number) => void, stopped: () => boolean }) => Promise<object> }} o
+ * input: nội dung được gửi cho AI, chỉ để sau này biết kịch bản đã đổi chưa (lưu dấu vân tay, không lưu nội dung)
+ * @param {{ kind: 'generate'|'review', projectId: string, by: string, file: string, path?: string, input?: string, work: (h: { progress: (done: number, total: number) => void, stopped: () => boolean }) => Promise<object> }} o
  * work trả về kết quả (object gửi cho trang) hoặc ném lỗi; lỗi thành { errors: [...] }
  */
-export function startJob({ kind, projectId, by, file: name, path, work }) {
-  const meta = { id: randomUUID(), kind, projectId, by, file: name, path, status: 'running', startedAt: new Date().toISOString(), done: 0, total: 1 };
+export const hashText = (t) => createHash('sha1').update(t).digest('hex');
+export function startJob({ kind, projectId, by, file: name, path, input, work }) {
+  const meta = { id: randomUUID(), kind, projectId, by, file: name, path, inputHash: input === undefined ? undefined : hashText(input), status: 'running', startedAt: new Date().toISOString(), done: 0, total: 1 };
   const job = { meta, stop: false };
   save(meta);
   job.done = work({
@@ -57,3 +59,7 @@ export const stopJob = (id) => { const j = live.get(id); if (j) j.stop = true; r
 export const listJobs = (projectId, limit = 50) => ids().map((id) => live.get(id)?.meta ?? read(id)).filter((m) => m?.projectId === projectId)
   .sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit)
   .map(({ result, ...m }) => ({ ...m, summary: result?.summary ?? result?.errors?.[0] ?? '' }));
+/** Việc AI kiểm tra gần nhất (đang chạy hoặc đã xong, bỏ qua việc lỗi) của dự án trong 14 ngày; path rỗng = bất kỳ file nào. Trả kèm kết quả */
+export const lastReview = (projectId, path) => ids().map((id) => live.get(id)?.meta ?? read(id))
+  .filter((m) => m?.kind === 'review' && m.projectId === projectId && m.path && (!path || m.path === path) && m.status !== 'error' && Date.now() - Date.parse(m.startedAt) < KEEP_MS)
+  .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
