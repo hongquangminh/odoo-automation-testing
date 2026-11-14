@@ -373,6 +373,42 @@ test('Soạn kịch bản: giá trị giữ chỗ gom theo ô, chọn giá trị
   assert.equal(checks, 2);
 });
 
+test('Soạn kịch bản: Tự điền dữ liệu test điền sẵn mọi nhóm, áp dụng tất cả một lần, hoàn tác về bản cũ', async () => {
+  const page = await newPage();
+  const lines = ['# language: vi', 'Tính năng: A', '  Kịch bản: a', '    Biết mở menu "Sales > Orders"', '    Khi nhập "Customer" là "<QC điền khách>"', '    Và nhập "Code" là "<QC điền mã>"', '    Và bấm nút "<QC điền nút>"', '    Và lưu'];
+  const groups = [{ label: 'ô "Customer"', value: '<QC điền khách>', kind: 'Nhập', lines: [5] }, { label: 'ô "Code"', value: '<QC điền mã>', kind: 'Nhập', lines: [6] }, { label: 'bấm nút', value: '<QC điền nút>', kind: 'Bấm nút', lines: [7] }];
+  await page.route('**/api/check**', (r) => {
+    const body = r.request().postData(), left = groups.filter((g) => body.includes(g.value));
+    r.fulfill({ json: { errors: [], fixes: [], warnings: [], placeholders: left, counts: { placeholder: left.length, data: 0, popup: 0, other: 0, pos: 0 } } });
+  });
+  await page.route('**/api/autofill', (r) => r.fulfill({ json: { groups: [{ value: 'Azure Interior', from: 'odoo' }, { value: 'TEST-K3F9', from: 'sample' }, { value: '', from: null, note: 'Là tên menu, nút hoặc ô của kịch bản, QC chọn tay' }] } }));
+  await page.goto(BASE + '/editor');
+  await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
+  await page.fill('#text', lines.join('\n'));
+  await page.click('#check');
+  await page.waitForSelector('#afbar');
+  await page.click('[data-af=run]');
+  await page.waitForFunction(() => document.querySelector('#fixes [data-ph-in="1"]').value === 'TEST-K3F9');
+  assert.equal(await page.inputValue('#fixes [data-ph-in="0"]'), 'Azure Interior');
+  assert.match(await page.innerText('#fixes [data-ph-tag="0"]'), /Lấy từ Odoo/);
+  assert.match(await page.innerText('#fixes [data-ph-tag="1"]'), /Dữ liệu mẫu/);
+  assert.match(await page.innerText('#afbar'), /Đã điền sẵn 2\/3 nhóm \(1 lấy từ Odoo, 1 dữ liệu mẫu\), 1 nhóm cần QC chọn tay/);
+  assert.equal(await page.inputValue('#text'), lines.join('\n')); // xem trước: chưa đụng vào kịch bản
+  await page.fill('#fixes [data-ph-in="1"]', 'MA-SUA'); // QC sửa tay một ô trước khi áp dụng
+  await page.click('[data-af=all]');
+  await page.waitForFunction(() => !document.querySelector('#undo').hidden);
+  const text = await page.inputValue('#text');
+  assert.match(text, /nhập "Customer" là "Azure Interior"/);
+  assert.match(text, /nhập "Code" là "MA-SUA"/);
+  assert.match(text, /bấm nút "<QC điền nút>"/); // nhóm để trống giữ nguyên
+  await page.waitForFunction(() => document.querySelectorAll('#fixes .ph').length === 1);
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  await page.click('#undo button');
+  await page.waitForFunction(() => document.querySelector('#undo').hidden);
+  assert.equal(await page.inputValue('#text'), lines.join('\n'));
+  await page.waitForFunction(() => document.querySelectorAll('#fixes .ph').length === 3);
+});
+
 test('/api/job: id lạ báo không tìm thấy', async () => {
   assert.match((await get('/api/job?id=khong-co')).body.errors[0], /Không tìm thấy/);
 });

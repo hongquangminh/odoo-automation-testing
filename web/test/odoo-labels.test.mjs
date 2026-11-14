@@ -1,7 +1,7 @@
 // npm run test:web — Odoo giả lập bằng cách thay fetch
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { client, isPlaceholder, labelHint, labelWarnings, menuPaths, nearest, scanLabels, suggest } from '../lib/odoo-labels.mjs';
+import { autofill, client, isPlaceholder, labelHint, labelWarnings, menuPaths, nearest, sample, scanLabels, suggest } from '../lib/odoo-labels.mjs';
 
 const ARCH = `<form><header><button string="Confirm" name="action_confirm" type="object"/><button string="Hidden" invisible="1"/>
 <field name="state" widget="statusbar"/></header><sheet><group><field name="partner_id"/><field name="note" nolabel="1"/></group>
@@ -79,6 +79,26 @@ test('giá trị giữ chỗ "QC điền": gom theo ô, không đối chiếu v�
   assert.deepEqual(r.counts, { placeholder: 3, data: 1, popup: 2, other: 0, pos: 2 }); // data = "Không có"; popup = Hidden ở A và sau "đóng quầy" ở B
   assert.equal(r.warnings.filter((w) => /giá trị giữ chỗ/.test(w)).length, 2);
   assert.equal(r.warnings.some((w) => /Payment/.test(w)), false);
+});
+
+test('sample: dữ liệu mẫu theo ý nghĩa giá trị giữ chỗ, kèm hậu tố để không trùng', () => {
+  assert.equal(sample('ô "Mã"', '<QC điền mã loại NCC>', 'K3F9'), 'TEST-K3F9');
+  assert.equal(sample('ô "Phân loại nhóm NCC"', '<QC điền tên loại NCC>', 'K3F9'), 'Test loại NCC K3F9');
+  assert.equal(sample('ô "Email"', '<QC điền email>', 'K3F9'), 'test.k3f9@example.com');
+  assert.match(sample('ô "Điện thoại"', '<QC điền số điện thoại>', 'K3F9'), /^09\d{8}$/);
+  assert.equal(sample('ô "Đơn giá"', '<QC điền giá>', 'K3F9'), '100000');
+  assert.equal(sample('ô "Tên"', '[QC điền]', 'K3F9'), 'Test Tên K3F9');
+});
+
+test('autofill: many2one lấy bản ghi thật trên Odoo, ô chữ dùng dữ liệu mẫu, tên menu/nút để trống, ngày theo định dạng Odoo', async () => {
+  const step = (kw, t) => `    ${kw} ${t}\n`;
+  const t = 'Kịch bản: A\n' + step('Biết', 'mở menu "Sales > Orders > Quotations"') + step('Khi', 'nhập "Customer" là "<QC điền khách hàng>"') + step('Và', 'nhập "Customer" là "<QC điền khách hàng>"')
+    + step('Và', 'nhập "Note" là "<QC điền ghi chú>"') + step('Và', 'nhập "Delivery Date" là "<QC điền ngày>"') + step('Và', 'thêm dòng sản phẩm "[QC điền sản phẩm]" số lượng "<QC điền số lượng>"')
+    + step('Và', 'bấm nút "<QC điền nút>"');
+  const r = await autofill(s, t, 36 ** 3 * 20 + 15); // hậu tố cố định "K00F"
+  assert.match(r.groups[2].value, /^\d\d\/\d\d\/\d{4}$/); // Odoo giả lập không có res.lang nên dùng MM/DD/YYYY
+  r.groups[2].value = 'ngày';
+  assert.deepEqual(r.groups.map((g) => [g.value, g.from]), [['Công ty An Phát', 'odoo'], ['Test ghi chú K00F', 'sample'], ['ngày', 'sample'], ['Máy in laser A4', 'odoo'], ['', null]]); // dòng có 2 giá trị giữ chỗ chỉ gom theo giá trị đầu, số lượng hiện ở lần kiểm tra sau
 });
 
 test('cảnh báo sản phẩm chưa có khi thêm dòng sản phẩm', async () => {
