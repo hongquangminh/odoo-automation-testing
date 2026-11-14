@@ -39,8 +39,10 @@
 <body>
 <script src="nav.js"></script>
 <script src="ai.js"></script>
-<h1>Việc AI</h1>
-<p>Mỗi lần bấm <b>Sinh kịch bản</b> hoặc <b>AI kiểm tra</b> là một việc chạy trên máy chủ: đóng trang vẫn chạy tiếp, kết quả giữ 14 ngày để mở lại tại đây. Việc chạy lâu sẽ báo qua kênh thông báo của dự án (nếu admin đã cấu hình).</p>
+<header class="pg-head">
+  <div><p class="pg-eyebrow">Trợ lý AI</p><h1>Việc AI</h1><p class="lead">Mỗi lần bấm <b>Sinh kịch bản</b> hoặc <b>AI kiểm tra</b> là một việc chạy trên máy chủ: đóng trang vẫn chạy tiếp, kết quả giữ 14 ngày để mở lại tại đây. Việc chạy lâu sẽ báo qua kênh thông báo của dự án (nếu admin đã cấu hình).</p></div>
+  <div class="pg-actions"><a class="btn alt" href="generate">Sinh bằng AI</a></div>
+</header>
 <div id="msg" class="muted" role="status"></div>
 <table id="jobs">
   <thead><tr><th>Bắt đầu</th><th>Việc</th><th>File</th><th>Người chạy</th><th>Trạng thái</th><th></th></tr></thead>

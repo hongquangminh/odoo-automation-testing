@@ -40,8 +40,10 @@
 </head>
 <body>
 <script src="nav.js"></script>
-<div class="head"><h1 style="margin:16px 0 4px">Chat với AI</h1><button type="button" class="alt" id="clear" hidden>Xoá cuộc trò chuyện</button></div>
-<p class="muted" id="intro">AI biết các kịch bản, kết quả chạy gần nhất và bản Odoo của dự án đang chọn. AI chỉ tư vấn, không tự sửa hay lưu kịch bản: khi AI đề xuất kịch bản, bạn bấm nút để mở trong trình soạn thảo, xem lại rồi tự bấm Lưu.</p>
+<header class="pg-head">
+  <div><p class="pg-eyebrow">Trợ lý AI</p><h1>Chat với AI</h1><p class="lead" id="intro">AI biết các kịch bản, kết quả chạy gần nhất và bản Odoo của dự án đang chọn. AI chỉ tư vấn, không tự sửa hay lưu kịch bản: khi AI đề xuất kịch bản, bạn bấm nút để mở trong trình soạn thảo, xem lại rồi tự bấm Lưu.</p></div>
+  <div class="pg-actions"><button type="button" class="alt" id="clear" hidden>Xoá cuộc trò chuyện</button></div>
+</header>
 <div id="off" class="note" hidden>Chưa bật AI cho dự án này. Admin cần nhập API key trong trang Cấu hình (tab AI).</div>
 <div id="log" aria-live="polite" aria-label="Cuộc trò chuyện"></div>
 <div id="chips" class="chips"></div>

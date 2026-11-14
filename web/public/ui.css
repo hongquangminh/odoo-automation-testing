@@ -262,6 +262,8 @@ html.no-dialog dialog[open] { display: block; }
 /* @supports not (inset: 0) chỉ đúng với Safari < 14.1: những bản này cũng chưa có :where() (nên nút và ô nhập mất kiểu) và chưa có gap cho flex */
 @supports not (inset: 0) {
   button, .btn { font-family: inherit; font-weight: 600; border-radius: 10px; line-height: 1.3; }
+  .btn { display: inline-block; padding: 8px 16px; background: var(--brand); text-decoration: none; }
+  .btn.alt { background: var(--surface); border: 1px solid #d6d6d6; }
   input, select, textarea { font-family: inherit; color: var(--text); border: 1px solid #d6d6d6; border-radius: 10px; background: #fff; }
   input[type=checkbox], input[type=radio] { border: 0; background: none; }
   .toolbar > *, .pg-actions > *, .chips > *, dialog .acts > *, .stats > * { margin: 0 8px 8px 0; }
@@ -348,4 +350,29 @@ details.more-files summary { color: var(--ink); font-weight: 600; font-size: 13p
   .filters input[type=date] { flex: none; } /* luật input[type=date] { flex: 1 1 130px } phía trên sẽ làm ô ngày cao 130px trong cột dọc */
   .export-row button { flex: 1 1 100%; }
   .cmp-bar { flex-direction: column; align-items: stretch; }
+}
+
+/* ---- UI UX Pro Max đợt 3: Soạn, Bộ mẫu, Sinh AI, Chat AI, Việc AI ---- */
+/* Nút dạng liên kết (<a class="btn">) có sẵn dáng nút ở mọi trang; :where() để kiểu riêng của từng trang vẫn thắng */
+:where(.btn) { display: inline-block; padding: 8px 16px; border: 1px solid transparent; border-radius: 10px; background: var(--brand); font-size: 15px; text-decoration: none; }
+:where(.btn.alt) { background: var(--surface); border-color: #d6d6d6; }
+/* Đoạn dẫn dưới tiêu đề: ngắn, dễ đọc (≤ 70 ký tự/dòng), mờ hơn nội dung chính */
+.pg-head .lead { max-width: 70ch; margin-top: 6px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.pg-head .lead b { color: var(--text); }
+/* Phần giải thích dài gập lại, ai cần mới mở */
+details.howto { margin: 0 0 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
+details.howto summary { font-weight: 600; font-size: 14px; }
+details.howto p { margin: 10px 0 0; font-size: 14px; color: var(--muted); max-width: 80ch; }
+/* Ô chọn file: khung nét đứt thay vì nút trình duyệt trần */
+input.filebox { display: block; width: 100%; box-sizing: border-box; padding: 16px; background: var(--surface); border: 1px dashed #bdbdbd; border-radius: var(--radius); font-size: 14px; }
+input.filebox:hover { border-color: var(--ink); }
+input.filebox::file-selector-button { margin-right: 12px; padding: 8px 14px; border: 1px solid #d6d6d6; border-radius: 10px; background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+/* Nút chính đang bị khoá: nền xám rõ ràng, không phải vàng nhạt dễ nhầm là bấm được */
+button:not(.alt):not(.link):not(.chip):not(.menu-btn):disabled, .btn:not(.alt)[aria-disabled=true] { opacity: 1; background: #ececec; border-color: #e0e0e0; color: #6b6b6b; cursor: not-allowed; box-shadow: none; }
+.need { font-size: 14px; line-height: 1.55; }
+@media (max-width: 640px) {
+  /* Bộ test mẫu: nút "Dùng bộ này" xuống dưới, full-width, thay vì bị ép thành cột hẹp 2 dòng cạnh tên bộ */
+  .suite { flex-direction: column; align-items: stretch; }
+  .suite > button { width: 100%; padding: 12px 16px; }
+  h2 > button[data-all] { display: block; margin: 8px 0 0; padding: 10px 14px; }
 }

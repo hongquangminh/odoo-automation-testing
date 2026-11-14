@@ -24,9 +24,12 @@
 </head>
 <body>
 <script src="nav.js"></script>
-<h1>Bộ test mẫu theo phân hệ</h1>
-<p><a href="/">← Về trang kịch bản</a></p>
-<p>Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án của bạn thành file Gherkin, tick chạy ngay hoặc bấm <b>Sửa</b> để chỉnh thêm. Tên khách hàng, nhà cung cấp, sản phẩm tự đổi theo môi trường đang chọn nếu admin đã điền ở <a href="settings#env">⚙ Cấu hình dự án → Môi trường → Dữ liệu cho bộ test mẫu</a>; chưa điền thì giữ dữ liệu demo. Muốn tự thiết kế thì bấm <a href="editor">Soạn kịch bản Gherkin mới</a> hoặc upload file Excel ở trang kịch bản. Bộ mẫu gốc không bị đổi, dùng lại nhiều lần được (mỗi lần ra 1 bản chép mới).</p>
+<header class="pg-head">
+  <div><p class="pg-eyebrow">Thư viện</p><h1>Bộ test mẫu theo phân hệ</h1>
+    <p class="lead">Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án thành file Gherkin để chạy ngay hoặc bấm <b>Sửa</b> chỉnh thêm.</p></div>
+  <div class="pg-actions"><a class="btn alt" href="/">← Kịch bản kiểm thử</a></div>
+</header>
+<details class="howto"><summary>Dữ liệu mẫu và cách dùng chi tiết</summary><p>Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án của bạn thành file Gherkin, tick chạy ngay hoặc bấm <b>Sửa</b> để chỉnh thêm. Tên khách hàng, nhà cung cấp, sản phẩm tự đổi theo môi trường đang chọn nếu admin đã điền ở <a href="settings#env">⚙ Cấu hình dự án → Môi trường → Dữ liệu cho bộ test mẫu</a>; chưa điền thì giữ dữ liệu demo. Muốn tự thiết kế thì bấm <a href="editor">Soạn kịch bản Gherkin mới</a> hoặc upload file Excel ở trang kịch bản. Bộ mẫu gốc không bị đổi, dùng lại nhiều lần được (mỗi lần ra 1 bản chép mới).</p></details>
 <div id="msg" role="status"></div>
 <div id="list">Đang tải…</div>
 <script>
@@ -49,7 +52,7 @@ const use = async (ids) => {
 };
 api('api/templates').then(({ modules }) => {
   $('#list').innerHTML = modules.map((m) => `
-    <h2>${esc(m.name)} <button type="button" data-all="${esc(m.id)}">Dùng cả ${m.suites.length} bộ</button></h2>
+    <h2>${esc(m.name)} ${m.suites.length > 1 ? `<button type="button" data-all="${esc(m.id)}">Dùng cả ${m.suites.length} bộ</button>` : ''}</h2>
     <p class="need">${esc(m.needs)}</p>
     ${m.warning ? `<p class="need warn">⚠ ${esc(m.warning)}</p>` : ''}
     ${m.suites.map((s) => `<div class="suite"><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.description)}</span>
