@@ -69,7 +69,7 @@ export function client(s) {
     return params ? d.result : d;
   }
   const kw = async (model, method, kwargs) => req(`/web/dataset/call_kw/${model}/${method}`, { model, method, args: [], kwargs: { ...kwargs, context: (await login()).context } });
-  return { key, req, kw };
+  return { key, req, kw, lang: async () => (await login()).context?.lang };
 }
 
 /** Đường dẫn menu như QC viết: "App > Mục > Menu" → id action */
@@ -237,7 +237,7 @@ export async function scanLabels(s, text, name = 'kịch bản') {
       if (ph >= 0) {
         const value = any.args[ph], label = ph === 1 && any.args[0] ? `ô "${any.args[0]}"` : any.name.toLowerCase();
         const key = `${label}|${value}`;
-        if (!groups.has(key)) groups.set(key, { label, value, kind: any.name, lines: [] });
+        if (!groups.has(key)) groups.set(key, { label, value, kind: any.name, pos, lines: [] });
         groups.get(key).lines.push(i + 1);
         counts.placeholder++;
         continue;
@@ -296,4 +296,90 @@ export async function labelHint(s, text) {
   } catch {
     return '';
   }
+}
+
+// Ô điền được trong từng hành động (vị trí đối số): còn lại là cấu trúc kịch bản (menu, nút, nhãn ô...) nên không tự điền bừa
+const FILLABLE = { 'Nhập': [1], 'Kiểm tra trường': [1], 'Sửa dòng': [1], 'Kiểm tra dòng': [1], 'Thêm dòng sản phẩm': [0, 1], 'Chọn sản phẩm': [0, 1] };
+const PRODUCT_STEPS = ['Thêm dòng sản phẩm', 'Chọn sản phẩm'];
+
+/** Ngày hôm nay theo định dạng ngày của ngôn ngữ tài khoản Odoo (%d/%m/%Y...), mặc định MM/DD/YYYY */
+async function today(odoo, withTime) {
+  let fmt = '%m/%d/%Y';
+  try {
+    const lang = await odoo.lang();
+    const [r] = lang ? await odoo.kw('res.lang', 'search_read', { domain: [['code', '=', lang]], fields: ['date_format'], limit: 1 }) : [];
+    if (r?.date_format) fmt = r.date_format;
+  } catch {}
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const day = fmt.replace(/%([dmYy])/g, (_, c) => ({ d: p(d.getDate()), m: p(d.getMonth() + 1), Y: d.getFullYear(), y: String(d.getFullYear()).slice(2) })[c]);
+  return withTime ? `${day} 09:00:00` : day;
+}
+
+const phCore = (value) => value.replace(/QC điền/gi, ' ').replace(/[<>[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Dữ liệu mẫu theo ý nghĩa của giá trị giữ chỗ ("<QC điền mã loại NCC>" → "TEST-K3F9"); sfx làm giá trị không trùng giữa các lần chạy */
+export function sample(label, value, sfx) {
+  const core = phCore(value);
+  const f = ` ${fold(`${label} ${core}`)} `;
+  const num = parseInt(sfx, 36) || 0;
+  if (/ (email|mail) /.test(f)) return `test.${sfx.toLowerCase()}@example.com`;
+  if (/ (dien thoai|sdt|phone|mobile|di dong) /.test(f)) return `09${10000000 + (num % 90000000)}`;
+  if (/ (mst|ma so thue|tax id|vat) /.test(f)) return String(1000000000 + (num % 9000000000));
+  if (/ (ma|code|sku|barcode|ref|ma so) /.test(f)) return `TEST-${sfx}`;
+  if (/ (so luong|qty|quantity|sl) /.test(f)) return '1';
+  if (/ (ty le|percent|phan tram) /.test(f)) return '10';
+  if (/ (gia|don gia|price|chi phi|cost|amount|so tien|thanh tien|tien) /.test(f)) return '100000';
+  if (/ (dia chi|address) /.test(f)) return '123 Đường Test, Hà Nội';
+  const name = core.replace(/^(tên|ten)\s+/i, '').trim() || label.replace(/^ô "|"$/g, '');
+  return `Test ${name} ${sfx}`;
+}
+
+/**
+ * Tự điền dữ liệu test cho mọi nhóm giá trị giữ chỗ (không dùng AI, không ghi gì lên Odoo hay lên file).
+ * Ưu tiên bản ghi có thật trên Odoo (many2one, selection, sản phẩm); không có thì dùng dữ liệu mẫu theo ý nghĩa giá trị giữ chỗ.
+ * @returns {Promise<{groups: {value: string, from: 'odoo'|'sample'|null, note?: string}[], error?: string}>} groups cùng thứ tự với placeholders của scanLabels
+ */
+export async function autofill(s, text, seed = Date.now()) {
+  const scan = await scanLabels(s, text);
+  if (!scan.placeholders.length && scan.warnings[0]?.startsWith('Không kiểm tra được')) return { groups: [], error: scan.warnings[0] };
+  const odoo = client(s), lines = text.split('\n'), sfx = (Math.abs(Number(seed)) % 1679616).toString(36).toUpperCase().padStart(4, '0');
+  const forms = new Map(), lists = new Map();
+  // mỗi ô/loại chỉ hỏi Odoo một lần (danh sách đầu tiên), rồi chọn dòng khớp chữ trong giá trị giữ chỗ, không khớp thì lấy dòng đầu
+  const pick = async (key, load, core) => {
+    if (!lists.has(key)) lists.set(key, await load());
+    const list = lists.get(key), c = fold(core);
+    return (c && list.find((x) => fold(x).includes(c))) || list[0];
+  };
+  const formAt = async (i) => {
+    const id = await findMenu(odoo, menuAbove(lines, i) || '');
+    if (!id) return null;
+    if (!forms.has(id)) forms.set(id, await form(odoo, id).catch(() => null));
+    return forms.get(id);
+  };
+  const groups = [];
+  for (const g of scan.placeholders) {
+    const i = g.lines[0] - 1, step = parseStep(lines[i], true), ph = step ? step.args.findIndex(isPlaceholder) : -1;
+    const core = phCore(g.value).replace(/^(tên|ten|mã|số)\s+/i, '');
+    if (!step || !FILLABLE[step.name]?.includes(ph)) { groups.push({ value: '', from: null, note: 'Là tên menu, nút hoặc ô của kịch bản, QC chọn tay' }); continue; }
+    try {
+      if (PRODUCT_STEPS.includes(step.name) && ph === 0) {
+        const p = await pick('product', () => products(odoo, ''), core);
+        groups.push(p ? { value: p, from: 'odoo' } : { value: '', from: null, note: 'Odoo chưa có sản phẩm nào' });
+        continue;
+      }
+      if (PRODUCT_STEPS.includes(step.name)) { groups.push({ value: '1', from: 'sample' }); continue; }
+      const label = step.args[0];
+      const f = !g.pos && ['Nhập', 'Kiểm tra trường'].includes(step.name) ? await formAt(i) : null;
+      const field = f && findLabel(f.fields, label);
+      if (field && (field.relation || field.type === 'selection')) {
+        const v = await pick(`${field.relation || 'sel'}|${label}`, () => values(odoo, field, ''), core);
+        groups.push(v ? { value: v, from: 'odoo' } : { value: sample(g.label, g.value, sfx), from: 'sample', note: `Odoo chưa có dữ liệu cho ô "${label}", cần tạo trước hoặc đổi giá trị` });
+      } else if (field && /^(date|datetime)$/.test(field.type)) groups.push({ value: await pick(`today|${field.type}`, async () => [await today(odoo, field.type === 'datetime')], ''), from: 'sample' });
+      else if (field && /^(integer|float|monetary)$/.test(field.type)) groups.push({ value: /^(gia|don gia)/.test(fold(label)) ? '100000' : '10', from: 'sample' });
+      else groups.push({ value: sample(g.label, g.value, sfx), from: 'sample' });
+    } catch (e) {
+      groups.push({ value: sample(g.label, g.value, sfx), from: 'sample', note: `Không lấy được dữ liệu từ Odoo: ${e.cause?.code || e.message}` });
+    }
+  }
+  return { groups };
 }

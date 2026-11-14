@@ -22,6 +22,7 @@
   #msg.err { display: block; background: #fdecea; color: var(--bad); } #msg.info { display: block; background: #eef6ee; color: var(--ok); }
   #msg.warn { display: block; background: #fff6e0; color: #7a5200; }
   #fixes:empty { display: none; } #fixes { margin: -4px 0 12px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+  #undo { margin: -4px 0 12px; padding: 8px 12px; background: #eef6ee; color: var(--ok); border-radius: 4px; } #fixes .phtag { font-size: 13px; color: var(--muted); } #fixes #afbar { margin: 8px 0 12px; padding: 8px 0; border-bottom: 1px solid var(--line); } #fixes #afbar .err { color: var(--bad); }
   #fixes .ph { margin: 8px 0; } #fixes input[type=text] { width: min(100%, 320px); }
   #fixes li { margin: 6px 0; overflow-wrap: anywhere; } #fixes ul { padding-left: 18px; margin: 6px 0; } #fixes .del { color: var(--bad); text-decoration: line-through; } #fixes .add { color: var(--ok); }
   label { font-weight: 600; display: block; margin: 8px 0 4px; }
@@ -47,6 +48,7 @@
     <textarea id="text" spellcheck="false"></textarea>
     <div id="msg" role="status"></div>
     <div id="fixes"></div>
+    <div id="undo" hidden><span></span> <button type="button" class="alt">Hoàn tác</button></div>
     <div id="ai"></div>
     <div class="row">
       <button id="check" class="alt">Kiểm tra cú pháp</button>
@@ -176,13 +178,58 @@ function applyFixes(fixes) {
   check();
 }
 /** Điền giá trị thật cho một nhóm giá trị giữ chỗ: thay ở mọi dòng của nhóm, rồi kiểm tra lại */
+const fillGroup = (lines, g, value) => g.lines.forEach((n) => { lines[n - 1] = lines[n - 1].split(`"${g.value}"`).join(`"${value}"`); });
 function applyPlaceholder(g, value) {
   const lines = $('#text').value.split('\n');
-  g.lines.forEach((n) => { lines[n - 1] = lines[n - 1].split(`"${g.value}"`).join(`"${value}"`); });
+  fillGroup(lines, g, value);
   $('#text').value = lines.join('\n');
   setState(true);
   check();
 }
+/** Tự điền hàng loạt: hỏi máy chủ giá trị cho mọi nhóm (Odoo thật trước, dữ liệu mẫu sau), điền sẵn vào các ô để QC xem và sửa; chưa đụng vào kịch bản */
+async function autofill(btn) {
+  const bar = $('#afbar span'), text = $('#text').value;
+  btn.disabled = true; bar.className = 'muted'; bar.textContent = ' Đang lấy dữ liệu từ Odoo…';
+  const r = await post('api/autofill', text).catch(() => ({ error: 'Không kết nối được máy chủ, thử lại sau' }));
+  btn.disabled = false;
+  if (text !== $('#text').value || !r.groups?.length) { bar.className = 'err'; bar.textContent = r.error ? ` ${r.error}` : ' Nội dung đã đổi hoặc không có gì để điền, bấm lại sau khi kiểm tra cú pháp'; return; }
+  const n = { odoo: 0, sample: 0, none: 0 };
+  r.groups.forEach((g, i) => {
+    $(`#fixes [data-ph-in="${i}"]`).value = g.value;
+    $(`#fixes [data-ph-tag="${i}"]`).textContent = g.from ? `${g.from === 'odoo' ? '· Lấy từ Odoo' : '· Dữ liệu mẫu'}${g.note ? `. ${g.note}` : ''}` : `· ${g.note || 'Cần QC điền tay'}`;
+    n[g.from || 'none']++;
+  });
+  bar.className = 'muted';
+  bar.textContent = ` Đã điền sẵn ${n.odoo + n.sample}/${r.groups.length} nhóm (${n.odoo} lấy từ Odoo, ${n.sample} dữ liệu mẫu)${n.none ? `, ${n.none} nhóm cần QC chọn tay` : ''}. Xem lại, sửa ô nào cần, rồi bấm Áp dụng tất cả. Chưa lưu cho tới khi bấm Lưu.`;
+  $('#afbar [data-af=all]').hidden = !(n.odoo + n.sample);
+}
+/** Áp dụng mọi ô đã có giá trị trong một lần, nhớ bản cũ để hoàn tác */
+function applyAll() {
+  const lines = $('#text').value.split('\n'), before = { text: $('#text').value, dirty };
+  let done = 0, bad = 0;
+  help.placeholders.forEach((g, i) => {
+    const v = $(`#fixes [data-ph-in="${i}"]`)?.value.trim();
+    if (!v) return;
+    if (v.includes('"')) { bad++; return; }
+    fillGroup(lines, g, v); done++;
+  });
+  if (bad || !done) { $('#afbar span').className = 'err'; $('#afbar span').textContent = bad ? ` ${bad} ô có dấu " nên chưa áp dụng được, sửa lại rồi bấm tiếp.` : ' Chưa có ô nào có giá trị. Bấm Tự điền hoặc gõ giá trị vào ô.'; if (!done) return; }
+  $('#text').value = lines.join('\n');
+  setState(true);
+  undoState = before;
+  $('#undo span').textContent = `Đã điền ${done} nhóm vào kịch bản. Chưa lưu cho tới khi bấm Lưu.`;
+  $('#undo').hidden = false;
+  check();
+}
+let undoState = null; // bản kịch bản trước lần "Áp dụng tất cả" gần nhất
+$('#undo button').onclick = () => {
+  if (!undoState) return;
+  $('#text').value = undoState.text;
+  setState(undoState.dirty);
+  undoState = null;
+  $('#undo').hidden = true;
+  check();
+};
 /** Gợi ý giá trị thật của Odoo cho ô giữ chỗ (gọi api/suggest với con trỏ ngay sau dấu " mở của dòng đầu nhóm) */
 async function fillPlaceholderList(g, list) {
   const text = $('#text').value, ls = text.split('\n'), n = g.lines[0] - 1, at = ls[n].indexOf(`"${g.value}"`);
@@ -194,13 +241,15 @@ async function fillPlaceholderList(g, list) {
 function showHelp(fixes, placeholders) {
   const box = $('#fixes'), hard = fixes.filter((f) => !f.soft);
   const fixHtml = !fixes.length ? '' : `<b>Sửa nhanh (không dùng AI)</b><ul>${fixes.map((f, i) => `<li>Dòng ${f.line}: ${f.insert ? '' : `<span class="del">${esc(f.old)}</span> → `}<span class="add">${esc(f.text.trim())}</span> <span class="muted">(${esc(f.why)})</span> <button type="button" class="alt" data-fix="${i}">Sửa</button></li>`).join('')}</ul>${hard.length > 1 ? `<button type="button" class="alt" data-fix="all">Sửa tất cả${hard.length < fixes.length ? ' (trừ gợi ý nhãn)' : ''}</button> ` : ''}<span class="muted">${fixes.some((f) => f.soft) ? 'Gợi ý nhãn chỉ để bạn xem rồi bấm từng dòng: nút hoặc ô nằm trong cửa sổ bật lên không có trên form chính nên có thể không cần sửa. ' : ''}Chưa lưu cho tới khi bấm Lưu.</span>`;
-  const phHtml = !placeholders.length ? '' : `<b>Cần QC điền giá trị thật (${placeholders.length} nhóm)</b><p class="muted">Kịch bản còn giá trị giữ chỗ do AI hoặc file Excel để lại. Chọn giá trị có thật trên Odoo hoặc gõ tay, bấm Áp dụng để thay ở mọi dòng của nhóm.</p>${placeholders.map((g, i) => `<div class="ph"><div>${esc(g.label)}: <code>${esc(g.value)}</code> <span class="muted">· ${g.lines.length} dòng (${esc(g.lines.slice(0, 6).join(', '))}${g.lines.length > 6 ? '…' : ''})</span></div><input type="text" list="phl-${i}" data-ph-in="${i}" placeholder="Chọn hoặc gõ giá trị thật"><datalist id="phl-${i}"></datalist> <button type="button" class="alt" data-ph="${i}">Áp dụng cho ${g.lines.length} dòng</button></div>`).join('')}`;
+  const phHtml = !placeholders.length ? '' : `<b>Cần QC điền giá trị thật (${placeholders.length} nhóm)</b><p class="muted">Kịch bản còn giá trị giữ chỗ do AI hoặc file Excel để lại. Bấm Tự điền dữ liệu test để điền sẵn tất cả (ưu tiên dữ liệu có thật trên Odoo), hoặc chọn giá trị có thật trên Odoo / gõ tay rồi bấm Áp dụng để thay ở mọi dòng của nhóm.</p><div id="afbar"><button type="button" data-af="run">Tự điền dữ liệu test cho ${placeholders.length} nhóm</button> <button type="button" data-af="all" hidden>Áp dụng tất cả</button><span class="muted"></span></div>${placeholders.map((g, i) => `<div class="ph"><div>${esc(g.label)}: <code>${esc(g.value)}</code> <span class="muted">· ${g.lines.length} dòng (${esc(g.lines.slice(0, 6).join(', '))}${g.lines.length > 6 ? '…' : ''})</span></div><input type="text" list="phl-${i}" data-ph-in="${i}" placeholder="Chọn hoặc gõ giá trị thật"><datalist id="phl-${i}"></datalist> <button type="button" class="alt" data-ph="${i}">Áp dụng cho ${g.lines.length} dòng</button> <span class="phtag" data-ph-tag="${i}"></span></div>`).join('')}`;
   box.innerHTML = fixHtml + phHtml;
   help = { fixes, hard, placeholders };
 }
 let help = { fixes: [], hard: [], placeholders: [] }; // gợi ý của lần kiểm tra gần nhất, các nút trong #fixes đọc từ đây
 $('#fixes').addEventListener('click', (e) => {
   const k = e.target.dataset?.fix, p = e.target.dataset?.ph;
+  if (e.target.dataset?.af === 'run') return autofill(e.target);
+  if (e.target.dataset?.af === 'all') return applyAll();
   if (k) applyFixes(k === 'all' ? help.hard : [help.fixes[+k]]);
   if (p !== undefined) {
     const v = $(`#fixes [data-ph-in="${p}"]`).value.trim();
@@ -209,7 +258,7 @@ $('#fixes').addEventListener('click', (e) => {
   }
 });
 $('#fixes').addEventListener('focusin', (e) => { const i = e.target.dataset?.phIn; if (i !== undefined) fillPlaceholderList(help.placeholders[+i], e.target.list); });
-$('#text').addEventListener('input', () => { $('#fixes').innerHTML = ''; }); // gợi ý theo số dòng của bản đã kiểm tra, sửa tay rồi thì hết đúng
+$('#text').addEventListener('input', () => { $('#fixes').innerHTML = ''; $('#undo').hidden = true; undoState = null; }); // gợi ý theo số dòng của bản đã kiểm tra, sửa tay rồi thì hết đúng
 async function check() {
   const { errors, fixes = [], warnings = [], placeholders = [], counts = {} } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
   if (errors.length) { msg('Có lỗi:\n' + errors.join('\n')); if (fixes.length) showHelp(fixes, []); return false; }
