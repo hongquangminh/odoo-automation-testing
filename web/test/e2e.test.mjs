@@ -127,6 +127,25 @@ test('Thanh trên điện thoại gọn 1 hàng; Tạo dự án nằm trong ngă
   assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H1');
 });
 
+test('Đăng nhập: sai mật khẩu hiện lỗi và mở khoá lại nút; "Hiện mật khẩu" đổi kiểu ô; đúng thì vào trang chính', async () => {
+  browser ??= await chromium.launch();
+  const page = await (await browser.newContext()).newPage();
+  await post('/api/admin/users', { user: 'dn-thu', password: TEST_PW });
+  await page.goto(BASE + '/login');
+  await page.fill('#user', 'dn-thu');
+  await page.fill('#password', `sai-${Date.now()}`);
+  assert.equal(await page.getAttribute('#password', 'type'), 'password');
+  await page.check('#showpw');
+  assert.equal(await page.getAttribute('#password', 'type'), 'text');
+  await page.click('#f button');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Sai tài khoản'));
+  assert.equal(await page.isDisabled('#f button'), false);
+  assert.equal(await page.innerText('#f button'), 'Đăng nhập');
+  await page.fill('#password', TEST_PW);
+  await page.click('#f button');
+  await page.waitForURL(BASE + '/');
+});
+
 test('Chọn tất cả sau khi lọc chỉ chạy file đang hiển thị', async () => {
   const page = await newPage();
   let requested;
