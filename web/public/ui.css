@@ -289,7 +289,7 @@ button:not(:disabled), .btn, summary, select, label[for], [role=menuitem] { curs
 th { white-space: nowrap; }
 @media (min-width: 641px) and (max-width: 1000px) {
   /* iPad dọc: bỏ thư mục "features/" và cột "Sửa lần cuối" để tên file không bị bẻ thành 4 dòng */
-  #cases .dir, #cases tr:not(.group) > td:nth-child(5), table:has(#cases) thead th:nth-child(5) { display: none; }
+  #cases .dir, .c-date { display: none; } /* .c-date: tránh :has() vì Safari 12 bỏ cả luật nếu gặp bộ chọn lạ */
 }
 @media (min-width: 641px) {
   /* bộ lọc: ô tìm kiếm rộng, 3 ô chọn đều nhau, "Lưu bộ lọc" dồn phải thay vì trôi giữa hàng */
