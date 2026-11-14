@@ -95,8 +95,8 @@ function md(src, mi) {
 
 function bubble(m, i) {
   var prev = msgs[i - 1];
-  if (m.role === 'user') return '<div class="msg user">' + (m.file ? '<span class="file">📎 ' + esc(shortName(m.file)) + '</span>' : '') + esc(m.content) + '</div>';
-  if (m.error) return '<div class="msg assistant err">' + (m.content ? md(m.content, i) + '<hr>' : '') + '⚠ ' + esc(m.error) + '</div>';
+  if (m.role === 'user') return '<div class="msg user">' + (m.file ? '<span class="file">' + qcIcon('paperclip') + ' ' + esc(shortName(m.file)) + '</span>' : '') + esc(m.content) + '</div>';
+  if (m.error) return '<div class="msg assistant err">' + (m.content ? md(m.content, i) + '<hr>' : '') + qcIcon('alert') + ' ' + esc(m.error) + '</div>';
   return '<div class="msg assistant">' + (m.content ? md(m.content, i) : '<span class="dots muted">AI đang trả lời</span>') + (m.stopped ? '<div class="muted">(đã dừng)</div>' : '') + '</div>';
 }
 function render() {
@@ -105,8 +105,8 @@ function render() {
   [].forEach.call(log.querySelectorAll('.tools'), function (el) {
     var mi = +el.dataset.m, bi = +el.dataset.b, m = msgs[mi], q = msgs[mi - 1], chk = ((m.checks || []).filter(function (c) { return c.i === bi; })[0]) || null;
     var onFile = q && q.file && /\.feature$/.test(q.file);
-    el.innerHTML = '<button type="button" data-act="open">' + (onFile ? '✏️ Mở trong trình soạn thảo (sửa ' + esc(shortName(q.file)) + ')' : '✏️ Mở như kịch bản mới') + '</button><button type="button" class="alt" data-act="copy">Sao chép</button>'
-      + (chk ? (chk.errors.length ? '<span class="chk bad">⚠ Còn ' + chk.errors.length + ' lỗi cú pháp: ' + esc(chk.errors.slice(0, 2).join(' | ')) + '. Trong trình soạn thảo bấm Kiểm tra cú pháp để sửa nhanh.</span>' : '<span class="chk ok">✔ Cú pháp hợp lệ</span>') : '');
+    el.innerHTML = '<button type="button" data-act="open">' + qcIcon('pencil') + ' ' + (onFile ? 'Mở trong trình soạn thảo (sửa ' + esc(shortName(q.file)) + ')' : 'Mở như kịch bản mới') + '</button><button type="button" class="alt" data-act="copy">Sao chép</button>'
+      + (chk ? (chk.errors.length ? '<span class="chk bad">' + qcIcon('alert') + ' Còn ' + chk.errors.length + ' lỗi cú pháp: ' + esc(chk.errors.slice(0, 2).join(' | ')) + '. Trong trình soạn thảo bấm Kiểm tra cú pháp để sửa nhanh.</span>' : '<span class="chk ok">' + qcIcon('check') + ' Cú pháp hợp lệ</span>') : '');
   });
   $('#chips').hidden = msgs.length > 0 || !aiOn;
   $('#clear').hidden = !msgs.length;

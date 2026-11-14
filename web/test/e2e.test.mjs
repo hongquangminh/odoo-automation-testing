@@ -351,7 +351,7 @@ test('AI kiểm tra ở trang Kịch bản: dùng bản đề xuất mở trình
   await page.click('.ai .apply'); // một nút, không cần mở phần gập
   await page.waitForURL(/editor\?path=/);
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Bản AI đề xuất'));
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   assert.match(await page.innerText('#applied'), /AI đã sửa.*Chưa lưu/s);
   await page.click('#undoAi'); // hoàn tác về bản đã lưu
   assert.ok(!(await page.inputValue('#text')).includes('Bản AI đề xuất'));
@@ -381,7 +381,7 @@ test('AI kiểm tra ở trang Soạn: tick từng chỗ AI sửa, chỉ chỗ đ
   assert.match(text, /Sales > Products/);
   assert.match(text, /Sales > Customers/);
   assert.doesNotMatch(text, /Sales > Reporting/);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
 });
 
 test('Soạn kịch bản: Kiểm tra cú pháp gợi ý sửa nhanh, bấm Sửa tất cả thì hết lỗi, chưa lưu', async () => {
@@ -402,7 +402,7 @@ test('Soạn kịch bản: Kiểm tra cú pháp gợi ý sửa nhanh, bấm Sử
   assert.match(text, /mở menu "Sales > Orders"/);
   assert.match(text, /bấm nút "New"/);
   assert.equal(await page.locator('#fixes li').count(), 0);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
 });
 
 test('Soạn kịch bản: cảnh báo nhãn có gợi ý nhãn gần giống, chỉ sửa từng dòng (không có Sửa tất cả)', async () => {
@@ -454,7 +454,7 @@ test('Soạn kịch bản: giá trị giữ chỗ gom theo ô, chọn giá trị
   const text = await page.inputValue('#text');
   assert.equal((text.match(/là "Azure Interior"/g) || []).length, 2);
   assert.doesNotMatch(text, /QC điền/);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   assert.equal(checks, 2);
 });
 
@@ -489,7 +489,7 @@ test('Soạn kịch bản: Tự điền dữ liệu test điền sẵn mọi nh�
   assert.match(text, /nhập "Code" là "MA-SUA"/);
   assert.match(text, /bấm nút "<QC điền nút>"/); // nhóm để trống giữ nguyên
   await page.waitForFunction(() => document.querySelectorAll('#fixes .ph').length === 1);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   await page.click('#undo button');
   await page.waitForFunction(() => document.querySelector('#undo').hidden);
   assert.equal(await page.inputValue('#text'), lines.join('\n'));
@@ -1008,7 +1008,7 @@ test('Chạy test: tiến độ thật hiện ở Kịch bản và Kết quả; 
     assert.equal(done.running, null);
     assert.equal(mine.status, 'stopped');
     assert.match(mine.note, /Đã dừng bởi admin/);
-    assert.match(await page.innerText(row), /■ Đã dừng/);
+    assert.match(await page.innerText(row), /Đã dừng/);
   } finally { if ((await get('/api/state')).body.running) await post('/api/stop'); }
   for (let i = 0; i < 60 && (await get('/api/state')).body.running; i++) await new Promise((r) => setTimeout(r, 250)); // đợi tiến trình thoát hẳn trước khi test sau
 });
@@ -1165,22 +1165,22 @@ test('Soạn kịch bản: báo chưa lưu/đã lưu, hỏi trước khi ghi đ�
   await page.waitForFunction(() => document.querySelector('#text').value.includes('Kịch bản'));
   assert.equal(await page.isHidden('#state'), true);
   await page.fill('#name', 'soan-thu.feature');
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   await page.route('**/api/save**', (r) => r.abort());
   await page.click('#save');
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Không kết nối được'));
-  assert.equal(await page.innerText('#state'), '● Chưa lưu'); // lưu lỗi vẫn là chưa lưu
+  assert.equal(await page.innerText('#state'), 'Chưa lưu'); // lưu lỗi vẫn là chưa lưu
   assert.match(await page.inputValue('#text'), /Kịch bản: Tên kịch bản/);
   await page.unroute('**/api/save**');
   await page.click('#save');
-  await page.waitForFunction(() => document.querySelector('#state').textContent === '✔ Đã lưu');
+  await page.waitForFunction(() => document.querySelector('#state').textContent.trim() === 'Đã lưu');
   // file mới trùng tên file đã có: hỏi
   await page.fill('#name', 'ban-hang/a.feature');
   await page.click('#save');
   await page.waitForSelector('.qc-dlg[open]');
   assert.match(await page.innerText('.qc-dlg'), /Ghi đè ban-hang\/a\.feature/);
   await page.click('.qc-dlg [value=no]');
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   assert.match(await (await fetch(BASE + '/api/file?path=features/default/ban-hang/a.feature', { headers: { cookie } })).text(), /Bán hàng/); // file cũ còn nguyên
   // bấm sang trang khác ở menu trái khi còn chưa lưu: hỏi, ở lại thì không đi; bỏ thì đi mà không bị hỏi lần nữa
   await page.click('.qc-links a[href="/dashboard"]');
@@ -1388,7 +1388,7 @@ test('Soạn kịch bản: đổi tên trong lúc kiểm tra file thì vẫn ghi
   release();
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Đã lưu'));
   assert.deepEqual(saved, ['features/default/doi-ten-a.feature']);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu'); // ô tên đang là B, file đã lưu là A
+  assert.equal(await page.innerText('#state'), 'Chưa lưu'); // ô tên đang là B, file đã lưu là A
   await page.unroute('**/api/file?**');
   await page.route('**/api/file?**', (r) => r.fulfill({ status: 500, body: 'lỗi' }));
   await page.click('#save');
@@ -1421,7 +1421,7 @@ test('Soạn kịch bản: "Lưu rồi tiếp tục" mà vừa sửa tiếp tron
   await page.waitForFunction((env) => document.querySelector('#navEnv').value === env, a); // ô chọn trả về môi trường cũ
   // bản hiện tại chưa được lưu: không tải lại, bộ chọn/localStorage vẫn là môi trường cũ, request gửi đúng môi trường đó
   assert.equal(await page.evaluate(() => window.notReloaded), true);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   assert.equal(await page.evaluate(() => localStorage.getItem('qc_env')), a);
   assert.deepEqual(saves, [a]);
   // lưu đúng bản đang soạn thì chuyển môi trường bình thường
@@ -1446,14 +1446,14 @@ test('Soạn kịch bản: "Dùng bản đề xuất" của AI bật cờ chưa 
   await page.waitForSelector('#aibtn:not([hidden])');
   await page.fill('#name', 'ai-dirty.feature');
   await page.click('#save');
-  await page.waitForFunction(() => document.querySelector('#state').textContent === '✔ Đã lưu');
+  await page.waitForFunction(() => document.querySelector('#state').textContent.trim() === 'Đã lưu');
   await page.click('#aibtn'); // Lưu không tự gọi AI
   await page.waitForSelector('#ai summary');
   await page.click('#ai summary');
   await page.waitForSelector('#ai .apply');
   await page.click('#ai .apply');
   assert.match(await page.inputValue('#text'), /Bản đề xuất AI/);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   // window.qcGuard cảnh báo khi còn thay đổi chưa lưu
   const guarding = page.evaluate(() => window.qcGuard());
   await page.waitForSelector('.qc-dlg[open]');
@@ -1755,7 +1755,7 @@ test('Chat AI: câu trả lời chảy dần, ngữ cảnh dự án tới AI, đ
   await page.waitForURL(/editor\?path=features%2Fdefault%2Fban-hang%2Fa\.feature/);
   await page.waitForSelector('#undoAi');
   assert.match(await page.inputValue('#text'), /Tính năng: Mới/);
-  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  assert.equal(await page.innerText('#state'), 'Chưa lưu');
   // Dừng giữa chừng: phần đã trả lời được giữ, mở lại vẫn thấy
   await page.goto(BASE + '/chat');
   await page.fill('#q', 'trả lời chậm');

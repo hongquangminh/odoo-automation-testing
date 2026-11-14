@@ -25,7 +25,7 @@ const unescape = (s) => s.replace(/&(quot|amp|lt|gt|apos|#\d+);/g, (_, e) => ({ 
 /** Odoo/Cloudflare trả trang HTML thay vì JSON (máy chủ tắt, sai địa chỉ): báo mã HTTP bằng lời QC hiểu được */
 export const notJson = (status) => new Error(status >= 500
   ? `Odoo đang không phản hồi (HTTP ${status}), máy chủ có thể đang tắt hoặc đang khởi động lại. Thử lại sau vài phút, nếu vẫn lỗi báo admin`
-  : `Địa chỉ Odoo trả về trang web thay vì dữ liệu (HTTP ${status}). Admin kiểm tra địa chỉ trong ⚙ Cấu hình dự án`);
+  : `Địa chỉ Odoo trả về trang web thay vì dữ liệu (HTTP ${status}). Admin kiểm tra địa chỉ trong Cấu hình dự án`);
 
 export const isRedirect = (r) => (r.status >= 300 && r.status < 400) || r.type === 'opaqueredirect';
 
@@ -37,7 +37,7 @@ export function redirectError(r, base) {
   }
   const code = (r.status >= 300 && r.status < 400) ? `HTTP ${r.status}` : 'HTTP 30x';
   const hint = dest ? ` (ví dụ ${dest})` : ' (ví dụ https://…)';
-  return new Error(`Địa chỉ Odoo chuyển hướng sang nơi khác (${code}). Admin kiểm tra và nhập đúng địa chỉ cuối cùng${hint} trong ⚙ Cấu hình dự án`);
+  return new Error(`Địa chỉ Odoo chuyển hướng sang nơi khác (${code}). Admin kiểm tra và nhập đúng địa chỉ cuối cùng${hint} trong Cấu hình dự án`);
 }
 
 /** Odoo client theo cấu hình hiện tại; đăng nhập lại khi phiên hết hạn */

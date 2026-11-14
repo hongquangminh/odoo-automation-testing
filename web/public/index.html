@@ -49,7 +49,7 @@
   <div class="pg-actions">
     <a class="btn alt" href="mau.xlsx">Tải Excel mẫu</a>
     <div class="menu">
-      <button type="button" id="addBtn" class="primary" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu">＋ Thêm kịch bản</button>
+      <button type="button" id="addBtn" class="primary" aria-haspopup="menu" aria-expanded="false" aria-controls="addMenu"><i data-ic="plus"></i> Thêm kịch bản</button>
       <div id="addMenu" class="menu-list" role="menu" hidden>
         <a role="menuitem" href="editor">Tự soạn bằng Gherkin<small>Viết từng bước, có gợi ý nhãn từ Odoo</small></a>
         <a role="menuitem" href="templates">Chọn bộ test mẫu<small>Theo phân hệ Odoo, dùng dữ liệu của môi trường</small></a>
@@ -84,9 +84,9 @@
   </table>
   <div class="selection row">
     <span id="selInfo" class="muted"></span>
-    <span class="row"><span id="bytag" hidden>Chạy bộ <select id="tag" aria-label="Chọn tag"></select> <button id="runtag" class="alt">▶ Chạy theo tag</button></span>
-    <button id="aiSel" class="alt" hidden>🤖 AI kiểm tra các file đã chọn</button>
-    <button id="run" class="primary">▶ Chạy các file đã chọn</button></span>
+    <span class="row"><span id="bytag" hidden>Chạy bộ <select id="tag" aria-label="Chọn tag"></select> <button id="runtag" class="alt"><i data-ic="play"></i> Chạy theo tag</button></span>
+    <button id="aiSel" class="alt" hidden><i data-ic="bot"></i> AI kiểm tra các file đã chọn</button>
+    <button id="run" class="primary"><i data-ic="play"></i> Chạy các file đã chọn</button></span>
   </div>
 </div>
 
@@ -146,7 +146,7 @@ async function aiCheckSelected() {
   const box = $('#ai'); box.innerHTML = '';
   for (const [i, f] of files.entries()) {
     const d = document.createElement('div'); box.append(d);
-    d.innerHTML = `<div class="ai">🤖 AI đang đọc file ${i + 1}/${files.length}: ${esc(f)}…</div>`;
+    d.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc file ${i + 1}/${files.length}: ${esc(f)}…</div>`;
     await askAi(d, `api/ai?path=${encodeURIComponent(f)}`, '', f.endsWith('.feature') ? openWithSuggestion(f) : undefined);
     if (i === 0) d.scrollIntoView({ block: 'nearest' });
   }
@@ -169,18 +169,18 @@ async function api(path, opts) {
   return d;
 }
 
-const LABEL = { passed: '✔ Đạt', flaky: '✔ Đạt ở lần chạy lại', failed: '✘ Lỗi', skipped: '– Bỏ qua' };
+const LABEL = { passed: 'Đạt', flaky: 'Đạt ở lần chạy lại', failed: 'Lỗi', skipped: 'Bỏ qua' }; // chỉ dùng trong title (văn bản thuần)
 const dots = (h) => h.map((x) => `<span class="dot ${x.status}" title="${time(x.at)}: ${LABEL[x.status]}"></span>`).join('') || '<span class="muted">chưa chạy</span>';
-const flakyMark = '<span class="flaky" title="Lúc đạt lúc lỗi, có thể do Odoo chậm hoặc kịch bản chưa chắc chắn">⚠ chập chờn</span>';
+const flakyMark = '<span class="flaky" title="Lúc đạt lúc lỗi, có thể do Odoo chậm hoặc kịch bản chưa chắc chắn">' + qcIcon('alert') + ' chập chờn</span>';
 const lastOf = (f) => (f?.h.length ? (f.h.at(-1).status === 'failed' ? 'failed' : 'passed') : 'none');
-const STATUS = { passed: '<span class="status ok">✔ Đạt</span>', failed: '<span class="status bad">✘ Có lỗi</span>', none: '<span class="status wait">– Chưa chạy</span>' };
+const STATUS = { passed: `<span class="status ok">${qcIcon('check')} Đạt</span>`, failed: `<span class="status bad">${qcIcon('x')} Có lỗi</span>`, none: '<span class="status wait">– Chưa chạy</span>' };
 const caseOpen = new Set(); // file đang mở lịch sử từng kịch bản
 const collapsed = new Set(); // nhóm phân hệ đang thu gọn
 /** Lịch sử 10 lần chạy gần nhất của từng kịch bản trong file */
 function scenarios(path, f) {
   const list = Object.entries(f?.scenarios || {});
   if (!list.length) return '';
-  return `<details data-case="${esc(path)}" ${caseOpen.has(path) ? 'open' : ''}><summary>${list.length} kịch bản${list.some(([, s]) => s.flaky) ? ' ⚠' : ''}</summary>
+  return `<details data-case="${esc(path)}" ${caseOpen.has(path) ? 'open' : ''}><summary>${list.length} kịch bản${list.some(([, s]) => s.flaky) ? ' ' + qcIcon('alert', 'có kịch bản chập chờn') : ''}</summary>
     ${list.map(([title, s]) => `<div class="sc-h"><span>${esc(title)}</span> <span>${dots(s.h)}${s.flaky ? ' ' + flakyMark : ''}</span></div>`).join('')}</details>`;
 }
 /** Tối đa 5 tag hiện ra, còn lại gộp "+N" (file sinh từ Excel có thể có hàng trăm tag, đẩy mất cột nút Sửa/Xóa) */
@@ -208,10 +208,10 @@ function render() {
     const cs = groups[app];
     const allIn = cs.every((c) => checked.has(c.path));
     return `<tr class="group"><td><input type="checkbox" data-group="${esc(app)}" ${allIn ? 'checked' : ''} aria-label="Chọn cả nhóm ${esc(app)}"></td>
-      <td colspan="5"><button type="button" data-fold="${esc(app)}" aria-expanded="${!collapsed.has(app)}">${collapsed.has(app) ? '▸' : '▾'} ${esc(app)}</button> <span class="muted">${cs.length} file</span></td></tr>`
+      <td colspan="5"><button type="button" data-fold="${esc(app)}" aria-expanded="${!collapsed.has(app)}">${qcIcon(collapsed.has(app) ? 'chevron-right' : 'chevron-down')} ${esc(app)}</button> <span class="muted">${cs.length} file</span></td></tr>`
       + (collapsed.has(app) ? '' : cs.map((c) => caseRow(c, st)).join(''));
   }).join('')
-    || `<tr><td colspan="6" class="muted">${all.length ? 'Không có kịch bản khớp bộ lọc.' : 'Chưa có kịch bản. Bấm ＋ Thêm kịch bản để soạn, chọn bộ mẫu, nhập file hoặc sinh bằng AI.'}</td></tr>`;
+    || `<tr><td colspan="6" class="muted">${all.length ? 'Không có kịch bản khớp bộ lọc.' : 'Chưa có kịch bản. Bấm Thêm kịch bản để soạn, chọn bộ mẫu, nhập file hoặc sinh bằng AI.'}</td></tr>`;
   groupsNow = groups;
   // số liệu theo trạng thái lần chạy gần nhất của từng file, trong môi trường đang chọn
   const cnt = { passed: 0, failed: 0, none: 0 };
@@ -232,21 +232,21 @@ function render() {
   $('#run').disabled = !!st.running || !sel;
   $('#aiSel').hidden = !st.aiEnabled;
   $('#aiSel').disabled = aiBusy || !sel;
-  $('#aiSel').textContent = `🤖 AI kiểm tra ${sel ? sel + ' ' : ''}file đã chọn`;
+  $('#aiSel').innerHTML = `${qcIcon('bot')} AI kiểm tra ${sel ? sel + ' ' : ''}file đã chọn`;
 }
 
 /** Dự án mới đi 3 bước: thêm môi trường → thêm kịch bản → chạy thử; hết khi đã đủ cả ba */
 function renderOnboard(st) {
   const steps = [
     [st.envs.length > 0, 'Thêm môi trường', 'Nơi test chạy: địa chỉ Odoo, tài khoản và mật khẩu.', st.canConfig ? '<a class="btn" href="settings#env">Thêm môi trường</a>' : '<span class="muted">Nhờ admin dự án thêm trong Cấu hình.</span>'],
-    [st.cases.length > 0, 'Thêm kịch bản', 'Tự soạn, chọn bộ mẫu, nhập Excel/Gherkin hoặc để AI sinh bản nháp.', '<a class="btn" href="templates">Chọn bộ test mẫu</a> <button type="button" class="alt" data-onb="add">＋ Thêm kịch bản</button>'],
+    [st.cases.length > 0, 'Thêm kịch bản', 'Tự soạn, chọn bộ mẫu, nhập Excel/Gherkin hoặc để AI sinh bản nháp.', `<a class="btn" href="templates">Chọn bộ test mẫu</a> <button type="button" class="alt" data-onb="add">${qcIcon('plus')} Thêm kịch bản</button>`],
     [st.runs.length > 0, 'Chạy thử', 'Chạy vài kịch bản để chắc môi trường và kịch bản dùng được.', '<button type="button" class="alt" data-onb="run">Tới nút Chạy</button>'],
   ];
   const first = steps.findIndex(([done]) => !done);
   $('#onboard').hidden = !st.project || first < 0;
   if (!st.project || first < 0) return;
   $('#onboard').innerHTML = `<h2>Bắt đầu với dự án này</h2><p class="muted">Ba bước để có kết quả test đầu tiên.</p><ol>${steps.map(([done, name, text, act], i) => `<li class="${done ? 'done' : i === first ? 'now' : ''}">
-    <b>${i + 1}. ${name}</b> <span class="status ${done ? '' : 'wait'}">${done ? '✔ Xong' : i === first ? 'Làm bước này' : 'Chờ'}</span><p>${text}</p>${done || i > first ? '' : act}</li>`).join('')}</ol>`;
+    <b>${i + 1}. ${name}</b> <span class="status ${done ? '' : 'wait'}">${done ? qcIcon('check') + ' Xong' : i === first ? 'Làm bước này' : 'Chờ'}</span><p>${text}</p>${done || i > first ? '' : act}</li>`).join('')}</ol>`;
 }
 $('#onboard').addEventListener('click', (e) => {
   const a = e.target.dataset.onb;
@@ -285,8 +285,8 @@ async function refresh() {
   aiEnabled = st.aiEnabled;
   const b = $('#banner'), runNow = st.runs.find((m) => m.id === st.running) ?? st.runs.find((m) => m.status === 'running'); // st.running = lần chạy thật của server
   b.hidden = !st.running;
-  if (st.running) b.innerHTML = `⏳ <b>Đang chạy${runNow ? ` trên ${esc(runNow.envName || envName)}` : ''}.</b> ${runNow ? qcProgress(runNow) : ''}<br><a href="results${runNow ? `?run=${runNow.id}` : ''}">Theo dõi kết quả →</a> <button type="button" class="alt" data-stop>Dừng lần chạy</button>`;
-  $('#run').textContent = st.running ? '⏳ Đang chạy…' : '▶ Chạy các file đã chọn';
+  if (st.running) b.innerHTML = `${qcIcon('hourglass')} <b>Đang chạy${runNow ? ` trên ${esc(runNow.envName || envName)}` : ''}.</b> ${runNow ? qcProgress(runNow) : ''}<br><a href="results${runNow ? `?run=${runNow.id}` : ''}">Theo dõi kết quả ${qcIcon('arrow-right')}</a> <button type="button" class="alt" data-stop>Dừng lần chạy</button>`;
+  $('#run').innerHTML = st.running ? qcIcon('hourglass') + ' Đang chạy…' : qcIcon('play') + ' Chạy các file đã chọn';
   $('#up').disabled = !!st.running;
 }
 
@@ -372,7 +372,7 @@ document.addEventListener('click', (e) => { if (!$('#addMenu').hidden && !e.targ
 /** Xem trước file sắp nhập: tên kịch bản trong file, file trùng tên sẽ bị thay, file lỗi bị bỏ; xác nhận mới ghi vào dự án */
 function uploadPreview(plans) {
   const ok = plans.filter((p) => !p.errors?.length);
-  $('#upList').innerHTML = plans.map((p) => `<div class="up-item"><b>${esc(p.f.name)}</b> ${p.errors?.length ? '<span class="status bad">✘ Có lỗi, sẽ bỏ qua</span>' : p.exists ? '<span class="status bad">Thay file cũ cùng tên</span>' : '<span class="status">File mới</span>'}
+  $('#upList').innerHTML = plans.map((p) => `<div class="up-item"><b>${esc(p.f.name)}</b> ${p.errors?.length ? `<span class="status bad">${qcIcon('x')} Có lỗi, sẽ bỏ qua</span>` : p.exists ? '<span class="status bad">Thay file cũ cùng tên</span>' : '<span class="status">File mới</span>'}
     ${p.errors?.length ? `<div class="bad">${p.errors.map(esc).join('<br>')}</div>` : `<ul>${p.scenarios.slice(0, 8).map((t) => `<li>${esc(t)}</li>`).join('')}${p.scenarios.length > 8 ? `<li>… và ${p.scenarios.length - 8} kịch bản khác</li>` : ''}</ul><span class="muted">${p.scenarios.length} kịch bản</span>`}</div>`).join('');
   const replacing = ok.filter((p) => p.exists).length;
   $('#upNote').textContent = replacing ? `${replacing} file trùng tên với file đã có trong dự án: nhập sẽ thay nội dung cũ bằng nội dung mới (lịch sử chạy vẫn giữ).` : ok.length ? 'Nhập chỉ thêm file vào dự án, không tự chạy.' : 'Không có file nào dùng được.';
@@ -403,7 +403,7 @@ $('#up').addEventListener('change', async (e) => {
     catch (err) { errors.push(`${f.name}: ${err.message}`); }
   }
   if (errors.length) msg('Không nhận file. ' + errors.join(' | '));
-  else msg(warnings.length ? 'Đã nhập, nhưng có nhãn không thấy trên Odoo:\n⚠ ' + warnings.join('\n⚠ ') : 'Đã nhập file vào dự án.', warnings.length ? 'warn' : 'info');
+  else msg(warnings.length ? 'Đã nhập, nhưng có nhãn không thấy trên Odoo:\n• ' + warnings.join('\n• ') : 'Đã nhập file vào dự án.', warnings.length ? 'warn' : 'info');
   refresh();
 });
 $('#aiSel').addEventListener('click', aiCheckSelected);

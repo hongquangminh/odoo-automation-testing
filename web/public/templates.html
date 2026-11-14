@@ -27,9 +27,9 @@
 <header class="pg-head">
   <div><p class="pg-eyebrow">Thư viện</p><h1>Bộ test mẫu theo phân hệ</h1>
     <p class="lead">Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án thành file Gherkin để chạy ngay hoặc bấm <b>Sửa</b> chỉnh thêm.</p></div>
-  <div class="pg-actions"><a class="btn alt" href="/">← Kịch bản kiểm thử</a></div>
+  <div class="pg-actions"><a class="btn alt" href="/"><i data-ic="arrow-left"></i> Kịch bản kiểm thử</a></div>
 </header>
-<details class="howto"><summary>Dữ liệu mẫu và cách dùng chi tiết</summary><p>Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án của bạn thành file Gherkin, tick chạy ngay hoặc bấm <b>Sửa</b> để chỉnh thêm. Tên khách hàng, nhà cung cấp, sản phẩm tự đổi theo môi trường đang chọn nếu admin đã điền ở <a href="settings#env">⚙ Cấu hình dự án → Môi trường → Dữ liệu cho bộ test mẫu</a>; chưa điền thì giữ dữ liệu demo. Muốn tự thiết kế thì bấm <a href="editor">Soạn kịch bản Gherkin mới</a> hoặc upload file Excel ở trang kịch bản. Bộ mẫu gốc không bị đổi, dùng lại nhiều lần được (mỗi lần ra 1 bản chép mới).</p></details>
+<details class="howto"><summary>Dữ liệu mẫu và cách dùng chi tiết</summary><p>Chọn bộ mẫu rồi bấm <b>Dùng bộ này</b>: bộ mẫu được chép vào dự án của bạn thành file Gherkin, tick chạy ngay hoặc bấm <b>Sửa</b> để chỉnh thêm. Tên khách hàng, nhà cung cấp, sản phẩm tự đổi theo môi trường đang chọn nếu admin đã điền ở <a href="settings#env"><i data-ic="sliders"></i> Cấu hình dự án → Môi trường → Dữ liệu cho bộ test mẫu</a>; chưa điền thì giữ dữ liệu demo. Muốn tự thiết kế thì bấm <a href="editor">Soạn kịch bản Gherkin mới</a> hoặc upload file Excel ở trang kịch bản. Bộ mẫu gốc không bị đổi, dùng lại nhiều lần được (mỗi lần ra 1 bản chép mới).</p></details>
 <div id="msg" role="status"></div>
 <div id="list">Đang tải…</div>
 <script>
@@ -54,7 +54,7 @@ api('api/templates').then(({ modules }) => {
   $('#list').innerHTML = modules.map((m) => `
     <h2>${esc(m.name)} ${m.suites.length > 1 ? `<button type="button" data-all="${esc(m.id)}">Dùng cả ${m.suites.length} bộ</button>` : ''}</h2>
     <p class="need">${esc(m.needs)}</p>
-    ${m.warning ? `<p class="need warn">⚠ ${esc(m.warning)}</p>` : ''}
+    ${m.warning ? `<p class="need warn">${qcIcon('alert')} ${esc(m.warning)}</p>` : ''}
     ${m.suites.map((s) => `<div class="suite"><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.description)}</span>
       <ul>${s.scenarios.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
       <button type="button" data-use="${esc(s.id)}">Dùng bộ này</button></div>`).join('')}`).join('');
@@ -68,8 +68,8 @@ api('api/templates').then(({ modules }) => {
       // "Không kiểm tra được" = lỗi kết nối Odoo, không phải nhãn lệch: không đặt dưới tiêu đề "có nhãn chưa thấy"
       const skipped = warn.filter((w) => w.startsWith('Không kiểm tra được')), labels = warn.filter((w) => !skipped.includes(w));
       msg(`Đã chép vào dự án: ${done.join(', ')}.\nVề trang kịch bản để chạy, hoặc bấm Sửa để đổi dữ liệu.`
-        + (labels.length ? '\n⚠ Có nhãn/dữ liệu chưa thấy trên Odoo của môi trường đang chọn:\n⚠ ' + labels.join('\n⚠ ') : '')
-        + (skipped.length ? '\n⚠ ' + [...new Set(skipped)].join('\n⚠ ') : ''), warn.length ? 'warn' : 'info');
+        + (labels.length ? '\nCó nhãn/dữ liệu chưa thấy trên Odoo của môi trường đang chọn:\n• ' + labels.join('\n• ') : '')
+        + (skipped.length ? '\n• ' + [...new Set(skipped)].join('\n• ') : ''), warn.length ? 'warn' : 'info');
     } catch (err) { msg(err.message); }
     e.target.disabled = false;
   });

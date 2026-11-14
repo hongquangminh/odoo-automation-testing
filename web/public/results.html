@@ -54,13 +54,13 @@
 <script src="nav.js"></script>
 <header class="pg-head">
   <div><p class="pg-eyebrow">Báo cáo</p><h1>Kết quả chạy</h1><p id="ctx" class="muted"></p></div>
-  <div class="pg-actions"><a class="btn alt" href="./">← Kịch bản kiểm thử</a></div>
+  <div class="pg-actions"><a class="btn alt" href="./"><i data-ic="arrow-left"></i> Kịch bản kiểm thử</a></div>
 </header>
 <div id="msg" role="status"></div>
 
 <div class="panel export">
   <div class="filters export-row"><label>Xuất Excel từ ngày <input type="date" id="from" aria-label="Từ ngày"></label> <label>Đến ngày <input type="date" id="to" aria-label="Đến ngày"></label>
-    <button id="exportRange" type="button" class="alt">⬇ Xuất Excel</button> <span class="muted">Môi trường đang chọn; mỗi lần chạy có nút Excel riêng.</span></div>
+    <button id="exportRange" type="button" class="alt"><i data-ic="download"></i> Xuất Excel</button> <span class="muted">Môi trường đang chọn; mỗi lần chạy có nút Excel riêng.</span></div>
 </div>
 <dialog id="dlg"><form method="dialog">
   <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
@@ -114,13 +114,13 @@ const tkOf = (m, t) => (idOf(t) && tickets.get(tkKey(m.envId, idOf(t)))) || tick
 const tkLabel = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').slice(0, 60); } catch { return u; } };
 
 function result(m) {
-  if (m.status === 'running') return `<span class="run">⏳ Đang chạy…</span><div class="muted">${qcProgress(m)}</div>`;
+  if (m.status === 'running') return `<span class="run">${qcIcon('hourglass')} Đang chạy…</span><div class="muted">${qcProgress(m)}</div>`;
   const s = m.stats || {};
   const total = (s.passed ?? 0) + (s.failed ?? 0);
   const detail = s.passed !== undefined ? (s.failed ? ` · ${s.failed} lỗi / ${total} kịch bản` : ` · ${s.passed}/${total} kịch bản`) + (s.skipped ? `, bỏ qua ${s.skipped}` : '') : '';
   const note = s.loginFailed ? 'Không đăng nhập được Odoo, kiểm tra tài khoản của môi trường này trong Cấu hình dự án' : m.stats ? m.note : m.note || 'Không chuyển được kịch bản, bấm "Log" để xem lỗi';
-  if (m.status === 'stopped') return `<span class="run">■ Đã dừng${detail}</span>${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}`;
-  return m.status === 'passed' ? `<span class="ok">✔ Đạt${detail}</span>` : `<span class="bad">✘ Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
+  if (m.status === 'stopped') return `<span class="run">${qcIcon('stop')} Đã dừng${detail}</span>${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}`;
+  return m.status === 'passed' ? `<span class="ok">${qcIcon('check')} Đạt${detail}</span>` : `<span class="bad">${qcIcon('x')} Lỗi${detail}</span>${note ? `<div class="muted">${esc(note)}</div>` : ''}`;
 }
 
 const plain = (x) => String(x || '').replace(/\u001b\[\d+m/g, '');
@@ -138,20 +138,20 @@ function hintOf(t) {
   if (/Hết thời gian chờ/.test(t.error || '')) return 'Odoo không phản hồi kịp. Thử Chạy lại lỗi; nếu vẫn lỗi, xem ảnh màn hình lúc lỗi để biết trang đang ở đâu.';
   return 'Xem ảnh màn hình lúc lỗi và Thông báo gốc bên dưới. Nếu nghi do Odoo chậm, thử Chạy lại lỗi; còn lại thì gắn ticket để người xử lý theo dõi.';
 }
-const LABEL = { passed: '✔ Đạt', flaky: '✔ Đạt ở lần chạy lại', failed: '✘ Lỗi', skipped: '– Bỏ qua' };
+const LABEL = { passed: `${qcIcon('check')} Đạt`, flaky: `${qcIcon('check')} Đạt ở lần chạy lại`, failed: `${qcIcon('x')} Lỗi`, skipped: '– Bỏ qua' };
 const opened = new Set(want ? [want] : []); // lần chạy đang mở chi tiết, giữ lại khi trang tự cập nhật
 /** Nút mở/đóng chi tiết nằm trong ô Kết quả; nội dung chi tiết nằm ở dòng riêng chiếm cả bề ngang bảng nên cột Kết quả không bị bóp hẹp */
 function toggle(m) {
   if (!m.tests?.length) return '';
-  return `<div><button type="button" class="link" data-open="${m.id}" aria-expanded="${opened.has(m.id)}">${opened.has(m.id) ? '▾' : '▸'} Chi tiết ${m.tests.length} kịch bản</button></div>`;
+  return `<div><button type="button" class="link" data-open="${m.id}" aria-expanded="${opened.has(m.id)}">${qcIcon(opened.has(m.id) ? 'chevron-down' : 'chevron-right')} Chi tiết ${m.tests.length} kịch bản</button></div>`;
 }
 function details(m) {
   if (!m.tests?.length || !opened.has(m.id)) return '';
   const sc = m.tests.map((t, i) => `<div class="sc ${t.status === 'failed' ? 'failed' : ''}" data-title="${esc(t.title)}">
     <b class="${t.status === 'failed' ? 'bad' : 'ok'}">${LABEL[t.status]}</b> ${esc(t.title)} <span class="muted">${shown(t.file)}</span>
-    ${t.status === 'failed' ? `<div class="why"><div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div>${(() => { const ea = expectActual(t.raw); return ea ? `<div>Mong đợi: <b>${esc(ea.expected)}</b></div><div>Thực tế: <b class="bad">${esc(ea.actual)}</b></div>` : `<div class="bad">${esc(t.error)}</div>`; })()}<div class="hint">💡 ${esc(hintOf(t))}</div></div>
+    ${t.status === 'failed' ? `<div class="why"><div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div>${(() => { const ea = expectActual(t.raw); return ea ? `<div>Mong đợi: <b>${esc(ea.expected)}</b></div><div>Thực tế: <b class="bad">${esc(ea.actual)}</b></div>` : `<div class="bad">${esc(t.error)}</div>`; })()}<div class="hint">${qcIcon('bulb')} ${esc(hintOf(t))}</div></div>
       ${t.shot ? `<a href="runs/${m.id}/${t.shot}" target="_blank"><img src="runs/${m.id}/${t.shot}" alt="Màn hình lúc lỗi: ${esc(t.title)}" loading="lazy"></a>` : ''}
-      ${aiOn ? `<div class="askai"><a class="btn alt" href="chat?file=${encodeURIComponent(t.file)}&q=${encodeURIComponent(`Vì sao kịch bản "${t.title}" bị lỗi ở lần chạy ${time(m.startedAt)}? Tôi cần sửa gì?`)}" title="Mở Chat AI với kịch bản này đã đính kèm, câu hỏi điền sẵn">💬 Hỏi AI về lỗi này</a></div>` : ''}<div class="tk">${tkOf(m, t) ? `🎫 Ticket: <a href="${esc(tkOf(m, t))}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(tkOf(m, t)))}</a> ` : ''}<button type="button" class="alt" data-tk="${m.id}" data-i="${i}" title="Gắn link ticket đang xử lý lỗi này và sao chép tóm tắt lỗi để dán vào ticket">${tkOf(m, t) ? '🔗 Sửa ticket' : '🔗 Gắn ticket'}</button></div>
+      ${aiOn ? `<div class="askai"><a class="btn alt" href="chat?file=${encodeURIComponent(t.file)}&q=${encodeURIComponent(`Vì sao kịch bản "${t.title}" bị lỗi ở lần chạy ${time(m.startedAt)}? Tôi cần sửa gì?`)}" title="Mở Chat AI với kịch bản này đã đính kèm, câu hỏi điền sẵn">${qcIcon('chat')} Hỏi AI về lỗi này</a></div>` : ''}<div class="tk">${tkOf(m, t) ? `${qcIcon('ticket')} Ticket: <a href="${esc(tkOf(m, t))}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(tkOf(m, t)))}</a> ` : ''}<button type="button" class="alt" data-tk="${m.id}" data-i="${i}" title="Gắn link ticket đang xử lý lỗi này và sao chép tóm tắt lỗi để dán vào ticket">${qcIcon('link')} ${tkOf(m, t) ? 'Sửa ticket' : 'Gắn ticket'}</button></div>
       <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
   return `<tr class="detail" data-detail="${m.id}"><td colspan="6"><div class="sc-grid" aria-label="Chi tiết ${m.tests.length} kịch bản của lần chạy ${esc(time(m.startedAt))}">${sc}</div></td></tr>`;
 }
@@ -188,7 +188,7 @@ function render() {
   $('#runs').innerHTML = list.map((m) => `<tr id="r-${m.id}" class="${m.status === 'failed' ? 'failed' : ''}">
     <td class="pick">${m.status === 'running' ? '' : `<input type="checkbox" data-pick="${m.id}" aria-label="Chọn lần chạy ${esc(time(m.startedAt))} để so sánh" ${picked.has(m.id) ? 'checked' : ''}>`}</td>
     <td class="nw">${time(m.startedAt).replace(' ', '<br> ')}</td><td>${m.envName ? `<span class="tag" title="Môi trường đã chạy">${esc(m.envName)}</span>` : ''}</td>
-    <td>${m.retryOf ? `<span class="tag" title="Chạy lại các kịch bản lỗi của lần chạy ${esc(m.retryOf)}">↻ chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">⏰ ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${filesCell(m)}</td><td>${result(m)}${toggle(m)}</td>
+    <td>${m.retryOf ? `<span class="tag" title="Chạy lại các kịch bản lỗi của lần chạy ${esc(m.retryOf)}">${qcIcon('retry')} chạy lại lỗi</span><br>` : ''}${m.by ? `<span class="tag" title="Chạy tự động theo lịch">${qcIcon('alarm')} ${esc(m.by)}</span><br>` : ''}${m.tag ? `<span class="tag">@${esc(m.tag)}</span><br>` : ''}${filesCell(m)}</td><td>${result(m)}${toggle(m)}</td>
     <td class="acts">${m.status === 'running' ? `<a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Xem log</a><button type="button" class="alt" data-stop="${m.id}">Dừng lần chạy</button>`
       : `<a class="btn" href="runs/${m.id}/report/" target="_blank">Xem báo cáo</a><a class="btn alt" href="runs/${m.id}/log.txt" target="_blank">Log</a> <button type="button" class="alt ai-btn" data-export="${m.id}">Excel</button>${m.tests?.some((t) => t.status === 'failed') ? `<button type="button" class="alt" data-retry="${m.id}" ${running ? 'disabled title="Đang có lần chạy khác"' : ''}>Chạy lại lỗi</button>` : ''}`}</td></tr>${details(m)}`).join('')
     || '<tr><td colspan="6" class="muted">Chưa chạy lần nào.</td></tr>';
