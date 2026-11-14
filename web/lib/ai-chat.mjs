@@ -11,6 +11,7 @@ const DIR = process.env.QC_CHAT_DIR || join(RUNS, 'chats'); // biến môi trư�
 const KEEP = 100; // số tin nhắn giữ lại mỗi cuộc trò chuyện
 const SEND = 16; // số tin gần nhất gửi kèm cho AI
 const CLIP = 6000; // mỗi tin cũ gửi tối đa chừng này ký tự (bản kịch bản dài đã nằm trong lịch sử)
+const MAX_ATTACHMENT = 15_000;
 
 /** Lịch sử theo dự án + người dùng. shortcut: file JSON nhỏ, một máy chủ; nâng cấp khi cần chia sẻ hội thoại giữa nhiều người */
 const file = (projectId, user) => join(DIR, String(projectId).replace(/[^\w-]/g, '_'), `${Buffer.from(String(user)).toString('base64url')}.json`);
@@ -66,6 +67,7 @@ function runsText(runs) {
  * @param {{ project: {name: string}, envName?: string, version?: string, cases: {path: string, app: string, suite: string, tags: string[]}[], runs: object[], attached?: {path: string, text: string, warnings: string[]} }} c
  */
 export function chatSystem({ project, envName, version, cases, runs, attached }) {
+  if (attached?.text.length > MAX_ATTACHMENT) throw new Error('Kịch bản đính kèm quá dài (tối đa 15.000 ký tự). Tách thành file nhỏ hơn hoặc dùng AI kiểm tra ở trang kịch bản để kiểm tra cả file.');
   const list = cases.slice(0, 80).map((c) => `- ${c.path} · ${c.app}${c.suite ? ` · ${c.suite}` : ''}${c.tags.length ? ` · @${c.tags.slice(0, 5).join(' @')}` : ''}`).join('\n');
   return `Bạn là trợ lý QC trong web kiểm thử tự động Odoo của dự án "${project.name}". Người hỏi là QC không biết code: trả lời bằng tiếng Việt, ngắn gọn, đơn giản, tránh thuật ngữ kỹ thuật; không nhắc tên hàm, file nguồn hay lệnh.
 Bạn CHỈ tư vấn: không có quyền sửa, lưu hay chạy kịch bản. Tuyệt đối không nói "tôi đã sửa/đã lưu/đã chạy". Khi muốn đề xuất sửa hoặc viết kịch bản mới, đặt TOÀN BỘ kịch bản trong một khối \`\`\`gherkin (QC sẽ bấm nút mở trong trình soạn thảo, xem lại rồi tự lưu). Khi sửa kịch bản đang đính kèm, trả lại cả file đã sửa (giữ nguyên các kịch bản khác), không chỉ đoạn thay đổi. Chỉ dùng các bước hợp lệ bên dưới, không bịa menu/nút/nhãn.
@@ -79,7 +81,7 @@ ${list || '(chưa có kịch bản)'}${cases.length > 80 ? `\n… và ${cases.le
 
 Các lần chạy gần nhất ở môi trường này (mới nhất trước):
 ${runsText(runs)}
-${attached ? `\nKịch bản QC đang đính kèm: ${attached.path}\nKiểm tra cú pháp bằng máy: ${attached.warnings.length ? attached.warnings.join(' | ') : 'hợp lệ'}\n\`\`\`gherkin\n${clip(attached.text, 15000)}\n\`\`\`` : ''}`;
+${attached ? `\nKịch bản QC đang đính kèm: ${attached.path}\nKiểm tra cú pháp bằng máy: ${attached.warnings.length ? attached.warnings.join(' | ') : 'hợp lệ'}\n\`\`\`gherkin\n${attached.text}\n\`\`\`` : ''}`;
 }
 
 /** Gherkin trong các khối ```gherkin của câu trả lời, kèm lỗi cú pháp (rỗng = hợp lệ) */

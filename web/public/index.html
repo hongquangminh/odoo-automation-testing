@@ -393,12 +393,16 @@ $('#up').addEventListener('change', async (e) => {
   msg('');
   if (!await uploadPreview(plans)) return msg('Đã huỷ, chưa nhập file nào.', 'info');
   const errors = plans.filter((p) => p.errors?.length).map((p) => `${p.f.name}: ${p.errors.join(' ')}`), warnings = [];
+  if (aiEnabled) $('#ai').innerHTML = '';
   for (const { f } of plans.filter((p) => !p.errors?.length)) {
     try {
       const { path, warnings: w } = await api(`api/upload?name=${encodeURIComponent(f.name)}`, { body: f });
       checked.add(path);
       warnings.push(...w);
-      if (aiEnabled) aiCheck(path); // tự cho AI đọc file vừa upload
+      if (aiEnabled) { // mỗi file có khung riêng: phản hồi chậm không ghi đè nhận xét của file khác
+        const review = document.createElement('div'); $('#ai').append(review);
+        askAi(review, `api/ai?path=${encodeURIComponent(path)}`, '', path.endsWith('.feature') ? openWithSuggestion(path) : undefined);
+      }
     }
     catch (err) { errors.push(`${f.name}: ${err.message}`); }
   }

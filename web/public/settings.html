@@ -160,20 +160,28 @@ let toastTimer;
 const msg = (text, cls = 'err') => { const t = $('#toast'); clearTimeout(toastTimer); t.textContent = text; t.className = text ? cls : ''; if (text) toastTimer = setTimeout(() => (t.className = ''), 6000); };
 let saving = null; // lời gọi lưu đang chạy gần nhất; "Lưu rồi tiếp tục" đợi nó xong
 // Đang lưu: khoá mọi nút Lưu và báo "Đang lưu…" cho tới khi server trả lời, lỗi thì mở lại và giữ nguyên nội dung đang nhập
-const post = (url, body = {}) => {
+const post = (url, body = {}, lock = true) => {
   const run = (async () => {
-    $('#savingBadge').hidden = false;
-    for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = true;
     const was = document.activeElement;
-    $('#page').inert = true; // không cho sửa tiếp khi đang lưu: phản hồi của server dựng lại cả trang nên sẽ ghi đè phần vừa gõ thêm
+    if (lock) {
+      $('#savingBadge').hidden = false;
+      for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = true;
+      $('#page').inert = true; // phản hồi lưu dựng lại cả trang; kiểm tra kết nối chỉ cập nhật trạng thái riêng
+    }
     try {
       const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
       return r.ok ? d : { errors: d.errors || [r.statusText] };
     } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'] }; }
-    finally { $('#savingBadge').hidden = true; $('#page').inert = false; for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = false; if (was?.isConnected) was.focus(); }
+    finally { if (lock) { $('#savingBadge').hidden = true; $('#page').inert = false; for (const b of document.querySelectorAll('button[type=submit]')) b.disabled = false; if (was?.isConnected) was.focus(); } }
   })();
-  return (saving = run);
+  return lock ? (saving = run) : run;
+};
+// Kiểm tra chậm chỉ khoá nút vừa bấm; không chặn sửa hoặc chuyển tab trong lúc đợi.
+const testPost = async (button, url, body = {}) => {
+  if (button) button.disabled = true;
+  try { return await post(url, body, false); }
+  finally { if (button) button.disabled = false; }
 };
 /** Hộp thoại xác nhận (hoặc nhập 1 dòng chữ nếu có input); trả về true / chuỗi đã nhập / false khi bấm Thôi */
 function ask({ title, text = '', ok, danger, input }) {
@@ -263,7 +271,7 @@ const schForm = (s) => `<form class="card" id="fs" data-id="${s ? s.id : ''}">
   <label for="sName">Tên lịch</label><input id="sName" placeholder="Chạy đêm toàn bộ" value="${esc(s?.name)}" required>
   <div class="grid2">
     <div><label for="sEnv">Môi trường</label><select id="sEnv">${view.envs.map((e) => `<option value="${e.id}" ${e.id === s?.envId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>
-    <div><label for="sTag">Chạy</label><select id="sTag"><option value="">Tất cả kịch bản</option>${view.tags.map((t) => `<option value="${esc(t)}" ${t === s?.tag ? 'selected' : ''}>Chỉ kịch bản @${esc(t)}</option>`).join('')}</select></div>
+    <div><label for="sTag">Chạy</label><select id="sTag"><option value="">Tất cả kịch bản</option>${s?.tag && !view.tags.includes(s.tag) ? `<option value="${esc(s.tag)}" selected>Chỉ kịch bản @${esc(s.tag)} (hiện chưa có file)</option>` : ''}${view.tags.map((t) => `<option value="${esc(t)}" ${t === s?.tag ? 'selected' : ''}>Chỉ kịch bản @${esc(t)}</option>`).join('')}</select></div>
   </div>
   <label for="sTime">Giờ chạy (giờ Việt Nam)</label><input id="sTime" type="time" value="${s?.time ?? '02:00'}" required style="max-width:160px">
   <label>Các ngày trong tuần</label>
@@ -422,12 +430,14 @@ $('#envs').onclick = async (e) => {
   if (act === 'edit' && await leaveForm()) { editing = id; renderEnvs(); }
   if (act === 'test') {
     setConn(id, { cls: '', text: 'Đang kiểm tra…' });
-    setConn(id, result(await post('api/admin/env/test', { ...env, password: '' })));
+    const snapshot = JSON.stringify(env), r = await testPost(e.target, 'api/admin/env/test', { ...env, password: '' });
+    if (JSON.stringify(view.envs.find((x) => x.id === id)) === snapshot) setConn(id, result(r));
   }
   if (act === 'testForm') {
-    $('#formStatus').innerHTML = badge('', 'Đang kiểm tra…');
-    const r = result(await post('api/admin/env/test', envBody()));
-    $('#formStatus').innerHTML = badge(r.cls, r.text);
+    const form = $('#fe'), status = $('#formStatus'), body = envBody();
+    status.innerHTML = badge('', 'Đang kiểm tra…');
+    const r = result(await testPost(e.target, 'api/admin/env/test', body));
+    if (form.isConnected) status.innerHTML = JSON.stringify(envBody()) === JSON.stringify(body) ? badge(r.cls, r.text) : badge('', 'Thông tin đã đổi, kiểm tra lại để cập nhật kết quả');
   }
   const used = view.schedules.filter((x) => x.envId === id);
   if (act === 'del' && await ask({ title: `Xoá môi trường ${env.name}?`, text: `${used.length ? `${used.length} lịch chạy dùng môi trường này cũng bị xoá (${used.map((x) => x.name).join(', ')}). ` : ''}Link ticket đã gắn cho môi trường này cũng bị gỡ. Lịch sử chạy cũ vẫn giữ tên môi trường.`, ok: used.length ? 'Xoá môi trường và lịch' : 'Xoá môi trường', danger: true })) {
@@ -447,7 +457,8 @@ $('#envs').onsubmit = async (e) => {
   // kiểm tra kết nối ngay sau khi lưu, kết quả hiện trên thẻ
   const saved = view.envs.find((x) => x.id === body.id || !known.has(x.id));
   setConn(saved.id, { cls: '', text: 'Đang kiểm tra…' });
-  setConn(saved.id, result(await post('api/admin/env/test', { ...saved, password: '' })));
+  const snapshot = JSON.stringify(saved), tested = await testPost($(`.card[data-id="${saved.id}"] [data-act=test]`), 'api/admin/env/test', { ...saved, password: '' });
+  if (JSON.stringify(view.envs.find((x) => x.id === saved.id)) === snapshot) setConn(saved.id, result(tested));
 };
 
 // Tab Quyền truy cập: tick/bỏ tick lưu ngay
@@ -476,7 +487,7 @@ const notifyBody = () => ({ ...Object.fromEntries([...document.querySelectorAll(
 $('#fn').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu nơi nhận kết quả. Bấm "Gửi thử" để kiểm tra.')(await post('api/admin/notify', notifyBody())); };
 $('#testNotify').onclick = async () => {
   const b = $('#notifyStatus'); b.hidden = false; b.className = 'badge'; b.textContent = 'Đang gửi…'; $('#notifyDetail').innerHTML = '';
-  const r = await post('api/admin/notify/test');
+  const r = await testPost($('#testNotify'), 'api/admin/notify/test');
   if (r.errors) { b.className = 'badge bad'; b.textContent = '✘ ' + r.errors.join(' '); return; }
   b.className = 'badge ' + (r.ok ? 'ok' : 'bad'); b.textContent = r.ok ? '✔ Đã gửi tin thử' : '✘ ' + (r.channels.length ? 'Có kênh gửi lỗi' : r.message);
   // kết quả từng kênh, kênh lỗi kèm lý do
@@ -504,7 +515,8 @@ $('#aiModel').onkeydown = (e) => { if (e.key === 'Escape') closeModels(); };
 $('#aiProvider').onchange = () => { toggleBase(); $('#aiModel').value = ''; setModels([]); aiState('', ''); };
 $('#testAi').onclick = async () => {
   aiState('', 'Đang kiểm tra…');
-  const r = await post('api/admin/ai-models', { ai: aiForm() });
+  const ai = aiForm(), r = await testPost($('#testAi'), 'api/admin/ai-models', { ai });
+  if (JSON.stringify(aiForm()) !== JSON.stringify(ai)) return aiState('', 'Thông tin AI đã đổi, kiểm tra lại để lấy danh sách model');
   setModels(r.models || []);
   const s = result(r); aiState(s.cls, s.text + (r.ok ? '. Bấm vào ô Model để chọn rồi Lưu.' : ''));
   if (r.ok) openModels(true);

@@ -24,9 +24,12 @@ function logReason(log) {
 
 /** `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
 export function startRun(files, tag, project, target, { by, retryOf, titles, onDone } = {}) {
-  const id = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
-  const dir = join(RUNS, id);
-  mkdirSync(dir);
+  let id, dir;
+  for (let at = Date.now(); ; at += 1000) {
+    id = new Date(at).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+    dir = join(RUNS, id);
+    try { mkdirSync(dir); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
   const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString(), ...(by && { by }), ...(retryOf && { retryOf }) };
   writeMeta(id, meta);
   current.id = id;
@@ -51,6 +54,8 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, onD
     },
   });
   current.proc = { child };
+  let spawnError;
+  child.once('error', (e) => { spawnError = e; });
   child.stdout.pipe(log, { end: false });
   child.stderr.pipe(log, { end: false });
   child.on('close', (code) => {
@@ -58,7 +63,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, onD
     const stoppedBy = current.proc?.stoppedBy;
     const done = withResults({ ...meta, status: stoppedBy ? 'stopped' : code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
     const final = stoppedBy ? { ...done, note: `Đã dừng bởi ${stoppedBy}${done.tests ? `, ${done.tests.filter((t) => t.status !== 'skipped').length} kịch bản đã chạy xong trước khi dừng` : ''}` }
-      : done.tests ? done : { ...done, note: logReason(join(dir, 'log.txt')) };
+      : done.tests ? done : { ...done, note: spawnError ? `Không chạy được: ${spawnError.message}` : logReason(join(dir, 'log.txt')) };
     writeMeta(id, final);
     current.id = current.proc = null;
     onDone?.(final);

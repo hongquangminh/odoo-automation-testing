@@ -26,7 +26,17 @@ export function checkFeature(text, name = 'file') {
   if (!doc.feature) return [`${name}: thiếu dòng "Tính năng: ..."`];
   const errors = [];
   const steps = doc.feature.children.flatMap((c) => [...(c.background?.steps ?? []), ...(c.scenario?.steps ?? []), ...(c.rule?.children ?? []).flatMap((r) => [...(r.background?.steps ?? []), ...(r.scenario?.steps ?? [])])]);
-  if (!doc.feature.children.some((c) => c.scenario || c.rule)) errors.push(`${name}: chưa có "Kịch bản: ..." nào`);
+  const featureBackground = doc.feature.children.some((c) => c.background?.steps.length);
+  const scenarios = doc.feature.children.flatMap((c) => c.scenario
+    ? [{ scenario: c.scenario, background: featureBackground }]
+    : (c.rule?.children ?? []).filter((r) => r.scenario).map((r) => ({
+      scenario: r.scenario,
+      background: featureBackground || c.rule.children.some((s) => s.background?.steps.length),
+    })));
+  if (!scenarios.length) errors.push(`${name}: chưa có "Kịch bản: ..." nào`);
+  for (const { scenario, background } of scenarios) {
+    if (!scenario.steps.length && !background) errors.push(`${name} (${scenario.location.line}): kịch bản "${scenario.name}" chưa có bước nào`);
+  }
   // @id:… là ID ổn định để so sánh lần chạy và gắn ticket: mỗi kịch bản tối đa 1 ID, không trùng, không đặt ở Tính năng/Quy tắc (sẽ lan xuống mọi kịch bản)
   const ids = (tags) => tags.filter((t) => t.name.startsWith('@id:'));
   for (const t of ids([...doc.feature.tags, ...doc.feature.children.flatMap((c) => c.rule?.tags ?? [])])) errors.push(`${name} (${t.location.line}): tag ${t.name} phải đặt ngay trên dòng "Kịch bản:", không đặt cho cả Tính năng/Quy tắc`);

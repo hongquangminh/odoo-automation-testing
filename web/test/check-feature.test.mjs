@@ -23,6 +23,18 @@ test('thiếu kịch bản', () => {
   assert.match(checkFeature('Tính năng: A\n')[0], /chưa có "Kịch bản/);
 });
 
+test('a rule without scenarios and a scenario without any effective steps are rejected', () => {
+  assert.match(checkFeature('Tính năng: A\n  Quy tắc: Empty\n')[0], /chưa có "Kịch bản/);
+  assert.match(checkFeature('Tính năng: A\n  Kịch bản: Empty\n')[0], /Empty.*chưa có bước/);
+  assert.match(checkFeature('Tính năng: A\n  Quy tắc: Group\n    Kịch bản: Empty\n')[0], /Empty.*chưa có bước/);
+});
+
+test('scenarios can consist of inherited feature or rule Background steps', () => {
+  assert.deepEqual(checkFeature('Tính năng: A\n  Bối cảnh:\n    Biết lưu\n  Kịch bản: Only background\n'), []);
+  assert.deepEqual(checkFeature('Tính năng: A\n  Quy tắc: Group\n    Bối cảnh:\n      Biết lưu\n    Kịch bản: Only background\n'), []);
+  assert.deepEqual(checkFeature('Tính năng: A\n  Bối cảnh:\n    Biết lưu\n  Quy tắc: Group\n    Kịch bản: Only inherited background\n'), []);
+});
+
 test('"kiểm tra dòng" thiếu "> tên cột" bị báo trước khi chạy', () => {
   const f = (step) => checkFeature(`Tính năng: A\n  Kịch bản: B\n    Khi ${step}\n`, 'a.feature');
   assert.match(f('kiểm tra dòng "Mực in" là "3"')[0], /a\.feature \(3\): .*chữ trên dòng > tên cột/);

@@ -61,6 +61,10 @@ const server = createServer(async (req, res) => {
 });
 
 // Lần chạy bị ngắt giữa chừng (server tắt) thì đánh dấu lỗi
-for (const { progress, ...m } of listRuns()) if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: 'Server khởi động lại khi đang chạy' });
+const interruptedNote = 'Server khởi động lại khi đang chạy';
+for (const { progress, ...m } of listRuns(undefined, Infinity)) if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: interruptedNote });
+for (const p of store.db.projects) for (const s of p.schedules ?? []) {
+  if (s.last?.status === 'running') store.markSchedule(p.id, s.id, { last: { ...s.last, at: new Date().toISOString(), status: 'failed', note: interruptedNote } });
+}
 setInterval(tickSchedules, 30_000);
 server.listen(PORT, () => console.log(`Web QC: http://localhost:${PORT}`));

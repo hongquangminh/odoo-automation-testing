@@ -1,7 +1,7 @@
 // npm run test:web — việc AI chạy nền, lịch sử, sinh kịch bản file dài
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,6 +49,18 @@ test('lastReview: việc AI kiểm tra gần nhất của file, bỏ qua việc 
   assert.equal(lastReview('p4', 'features/p4/a.feature').result.summary, 'hai');
   assert.equal(lastReview('p4', '').result.summary, 'khác file'); // bỏ path: gần nhất cả dự án
   assert.equal(lastReview('p5', ''), undefined);
+});
+
+test('việc AI: hết 14 ngày thì xoá kết quả khi đọc, không cần khởi động lại máy chủ', async (t) => {
+  const job = startJob({ kind: 'review', projectId: 'expiry', by: 'an', file: 'a', work: async () => ({ summary: 'kết quả cũ' }) });
+  await job.done;
+  const at = Date.parse(getJob(job.id, 'expiry').startedAt), keep = 14 * 24 * 3600_000;
+  const now = t.mock.method(Date, 'now', () => at + keep);
+  assert.equal(getJob(job.id, 'expiry').result.summary, 'kết quả cũ');
+  now.mock.mockImplementation(() => at + keep + 1);
+  assert.equal(getJob(job.id, 'expiry'), undefined);
+  assert.equal(existsSync(join(process.env.QC_AI_JOBS_DIR, `${job.id}.json`)), false);
+  assert.deepEqual(listJobs('expiry'), []);
 });
 
 test('mergeFeatures: giữ đầu file của phần đầu, nối kịch bản (kèm tag/ghi chú) của mọi phần', () => {
