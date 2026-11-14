@@ -13,21 +13,24 @@ function aiDiff(a, b) {
   }
   return out.join('');
 }
-/** Phần "duyệt từng chỗ sửa": mỗi kịch bản AI sửa là một ô tick (mặc định nhận hết) kèm so sánh trước/sau */
-function aiPickHtml(changes, onApply) {
+/** Phần "duyệt từng chỗ sửa": mỗi kịch bản AI sửa là một ô tick (mặc định nhận hết) kèm so sánh trước/sau. */
+function aiPickHtml(changes) {
   const name = (b) => /^\s*(?:Khung )?kịch bản[^:]*:\s*(.*)$/mi.exec(b)?.[1] || 'Kịch bản không tên';
   const n = changes.filter((c) => c.after !== undefined).length;
   return `<details><summary>Xem và chọn chỗ AI đề xuất sửa (${n})</summary>
-    ${changes.map((c, i) => c.after === undefined ? '' : `<details class="pick"><summary><label><input type="checkbox" data-i="${i}" checked> ${i === 0 ? 'Phần đầu file (Tính năng, Bối cảnh)' : aiEsc(name(c.before))}</label></summary><div class="diff">${aiDiff(c.before, c.after)}</div></details>`).join('')}
-    ${onApply ? `<p><button type="button" class="apply"></button> <button type="button" class="alt pick-all"></button></p>` : ''}</details>`;
+    ${changes.map((c, i) => c.after === undefined ? '' : `<details class="pick"><summary><label><input type="checkbox" data-i="${i}" checked> ${i === 0 ? 'Phần đầu file (Tính năng, Bối cảnh)' : aiEsc(name(c.before))}</label></summary><div class="diff">${aiDiff(c.before, c.after)}</div></details>`).join('')}</details>`;
 }
 function renderAi(el, r, onApply) {
   const esc = aiEsc;
   if (r.errors) { el.innerHTML = `<div class="ai bad">${r.errors.map(esc).join('<br>')}</div>`; return; }
   const icon = { 'lỗi': '✘', 'cảnh báo': '⚠', 'gợi ý': '💡' };
+  // nút áp dụng đặt ngay dưới nhận xét chung (trước danh sách ý kiến có thể rất dài ở file lớn)
+  const apply = !onApply || !r.suggestion ? '' : r.changes ? '<p class="ai-apply"><button type="button" class="apply"></button> <button type="button" class="alt pick-all"></button></p>'
+    : `<p class="ai-apply"><button type="button" class="apply">${esc(onApply.label || 'Dùng bản đề xuất')}</button></p>`;
   el.innerHTML = `<div class="ai"><b>🤖 AI nhận xét${r.file ? ` (${esc(r.file)})` : ''}:</b> ${esc(r.summary)}
+    ${apply}
     ${r.issues.length ? `<ul>${r.issues.map((i) => `<li>${icon[i.level] || ''} ${i.line ? `Dòng ${i.line}: ` : ''}${esc(i.message)}</li>`).join('')}</ul>` : '<p>Không thấy vấn đề.</p>'}
-    ${r.suggestion && r.changes ? aiPickHtml(r.changes, onApply) : r.suggestion ? `<details><summary>Xem bản AI đề xuất sửa</summary><pre>${esc(r.suggestion)}</pre>${onApply ? `<button type="button" class="apply">${esc(onApply.label || 'Dùng bản đề xuất')}</button>` : ''}</details>` : ''}
+    ${r.suggestion && r.changes ? aiPickHtml(r.changes) : r.suggestion ? `<details><summary>Xem bản AI đề xuất sửa</summary><pre>${esc(r.suggestion)}</pre></details>` : ''}
     <p class="muted">AI chỉ góp ý để tham khảo, có thể sai. Vẫn chạy được bình thường.</p></div>`;
   if (r.changes) {
     const boxes = [...el.querySelectorAll('.pick input')], btn = el.querySelector('.apply'), all = el.querySelector('.pick-all');
@@ -59,12 +62,16 @@ async function pollAi(url, opts, onWait = () => {}) {
     }
   } catch (e) { return { errors: ['Không kết nối được máy chủ: ' + e.message] }; }
 }
+/** Khung kết quả nằm đầu trang còn nút bấm ở cuối danh sách: cuộn tới khung nếu nó đang ngoài màn hình để QC thấy tiến độ và kết quả */
+const aiReveal = (el) => { el.style.scrollMarginTop = '80px'; const t = el.getBoundingClientRect().top; if (t < 0 || t > innerHeight * 0.6) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 async function askAi(el, url, body, onApply) {
   el.innerHTML = '<div class="ai">🤖 AI đang đọc kịch bản…</div>';
+  aiReveal(el);
   const data = await pollAi(url, { method: 'POST', body }, (d) => {
     el.innerHTML = `<div class="ai">🤖 AI đang đọc kịch bản${d.total > 1 ? `, đã xong ${d.done}/${d.total} phần` : ''}… Có thể đóng trang, kết quả xem lại ở mục <a href="ai-jobs?job=${encodeURIComponent(d.pending)}">Việc AI</a>.
       ${d.total > 1 ? `<button type="button" class="alt" data-stop="${encodeURIComponent(d.pending)}">Dừng</button>` : ''}</div>`;
     el.querySelector('[data-stop]')?.addEventListener('click', (e) => { e.target.disabled = true; fetch('api/job/stop?id=' + e.target.dataset.stop, { method: 'POST' }); });
   });
   renderAi(el, data, onApply);
+  aiReveal(el);
 }
