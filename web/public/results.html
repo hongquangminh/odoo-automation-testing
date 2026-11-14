@@ -106,6 +106,7 @@ function ask({ title, text, ok }) {
   return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); $('#dlgNo').onclick = () => d.close('no'); });
 }
 let extra = null; // lần chạy được mở bằng ?run= nhưng cũ hơn 50 lần gần nhất: tải riêng
+let aiOn = false; // admin đã bật AI: hiện nút Hỏi AI ở kịch bản lỗi
 let tickets = new Map(); // link ticket theo môi trường + ID kịch bản (tag @id:…) hoặc file + tên kịch bản (lấy từ api/state); cùng cách tra với ticketIndex ở stats.mjs
 const tkKey = (...a) => JSON.stringify(a);
 const idOf = (t) => t.tags?.findLast((x) => x.startsWith('id:'))?.slice(3) || undefined;
@@ -149,7 +150,7 @@ function details(m) {
     <b class="${t.status === 'failed' ? 'bad' : 'ok'}">${LABEL[t.status]}</b> ${esc(t.title)} <span class="muted">${shown(t.file)}</span>
     ${t.status === 'failed' ? `<div class="why"><div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div>${(() => { const ea = expectActual(t.raw); return ea ? `<div>Mong đợi: <b>${esc(ea.expected)}</b></div><div>Thực tế: <b class="bad">${esc(ea.actual)}</b></div>` : `<div class="bad">${esc(t.error)}</div>`; })()}<div class="hint">💡 ${esc(hintOf(t))}</div></div>
       ${t.shot ? `<a href="runs/${m.id}/${t.shot}" target="_blank"><img src="runs/${m.id}/${t.shot}" alt="Màn hình lúc lỗi: ${esc(t.title)}" loading="lazy"></a>` : ''}
-      <div class="tk">${tkOf(m, t) ? `🎫 Ticket: <a href="${esc(tkOf(m, t))}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(tkOf(m, t)))}</a> ` : ''}<button type="button" class="alt" data-tk="${m.id}" data-i="${i}" title="Gắn link ticket đang xử lý lỗi này và sao chép tóm tắt lỗi để dán vào ticket">${tkOf(m, t) ? '🔗 Sửa ticket' : '🔗 Gắn ticket'}</button></div>
+      ${aiOn ? `<div class="askai"><a class="btn alt" href="chat?file=${encodeURIComponent(t.file)}&q=${encodeURIComponent(`Vì sao kịch bản "${t.title}" bị lỗi ở lần chạy ${time(m.startedAt)}? Tôi cần sửa gì?`)}" title="Mở Chat AI với kịch bản này đã đính kèm, câu hỏi điền sẵn">💬 Hỏi AI về lỗi này</a></div>` : ''}<div class="tk">${tkOf(m, t) ? `🎫 Ticket: <a href="${esc(tkOf(m, t))}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(tkOf(m, t)))}</a> ` : ''}<button type="button" class="alt" data-tk="${m.id}" data-i="${i}" title="Gắn link ticket đang xử lý lỗi này và sao chép tóm tắt lỗi để dán vào ticket">${tkOf(m, t) ? '🔗 Sửa ticket' : '🔗 Gắn ticket'}</button></div>
       <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
   return `<tr class="detail" data-detail="${m.id}"><td colspan="6"><div class="sc-grid" aria-label="Chi tiết ${m.tests.length} kịch bản của lần chạy ${esc(time(m.startedAt))}">${sc}</div></td></tr>`;
 }
@@ -165,6 +166,7 @@ async function refresh() {
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
   running = st.running;
+  aiOn = !!st.aiEnabled;
   project = st.project;
   tickets = new Map((st.tickets || []).map((t) => [t.caseId ? tkKey(t.envId, t.caseId) : tkKey(t.envId, t.file, t.title), t.url]));
   window.lastRuns = st.runs;

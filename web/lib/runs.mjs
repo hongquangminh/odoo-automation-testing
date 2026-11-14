@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, RUNS } from './config.mjs';
 import { listCases } from './cases.mjs';
+import { purgeChats } from './ai-chat.mjs';
 import { summarize } from './results.mjs';
 
 export function readMeta(id) {
@@ -41,5 +42,6 @@ export function withResults(meta) {
 /** Xoá dữ liệu trên đĩa của dự án (lịch sử chạy, kịch bản); cấu hình trong projects.json do store lo */
 export function purge(id) {
   for (const d of readdirSync(RUNS)) if (readMeta(d)?.projectId === id) rmSync(join(RUNS, d), { recursive: true, force: true });
+  purgeChats(id);
   for (const d of ['testcases', 'features', 'features/_excel']) rmSync(join(ROOT, d, id), { recursive: true, force: true });
 }

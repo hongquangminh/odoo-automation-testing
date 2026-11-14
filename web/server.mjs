@@ -12,12 +12,13 @@ import { store } from './lib/store.mjs';
 import * as admin from './routes/admin.mjs';
 import * as ai from './routes/ai.mjs';
 import * as auth from './routes/auth.mjs';
+import * as chat from './routes/chat.mjs';
 import * as cases from './routes/cases.mjs';
 import * as runs from './routes/runs.mjs';
 import * as statics from './routes/static.mjs';
 
 // Mỗi nhóm route kiểm tra method + đường dẫn của mình; nhóm nào đã trả lời (res.headersSent) thì dừng, không nhóm nào thì 404.
-const groups = [statics, runs, admin, ai, cases];
+const groups = [statics, runs, admin, ai, chat, cases];
 
 const server = createServer(async (req, res) => {
   let url, p;
