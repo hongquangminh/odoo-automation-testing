@@ -101,6 +101,27 @@ test('autofill: many2one lấy bản ghi thật trên Odoo, ô chữ dùng dữ 
   assert.deepEqual(r.groups.map((g) => [g.value, g.from]), [['Công ty An Phát', 'odoo'], ['Test ghi chú K00F', 'sample'], ['ngày', 'sample'], ['Máy in laser A4', 'odoo'], ['', null]]); // dòng có 2 giá trị giữ chỗ chỉ gom theo giá trị đầu, số lượng hiện ở lần kiểm tra sau
 });
 
+test('autofill: khách hàng bỏ qua tài khoản đăng nhập, kèm vài lựa chọn khác; không còn ai thì lấy như cũ', async () => {
+  const prev = globalThis.fetch, seen = []; let onlyUsers = false;
+  globalThis.fetch = async (url, opts) => {
+    const path = new URL(url).pathname, params = opts?.body && JSON.parse(opts.body).params;
+    if (path === '/web/dataset/call_kw/res.partner/search_read') {
+      seen.push(params.kwargs.domain);
+      return { headers: prev.headers, json: async () => ({ result: onlyUsers ? [] : [{ display_name: 'Công ty An Phát' }, { display_name: 'Công ty Bình Minh' }] }) };
+    }
+    if (path === '/web/dataset/call_kw/res.partner/name_search') return { headers: prev.headers, json: async () => ({ result: [[1, 'Administrator']] }) };
+    return prev(url, opts);
+  };
+  const t = 'Kịch bản: A\n    Biết mở menu "Sales > Orders > Quotations"\n    Khi nhập "Customer" là "<QC điền khách>"\n';
+  try {
+    const a = await autofill({ ...s, odooUrl: 'partner1.test' }, t);
+    assert.deepEqual([a.groups[0].value, a.groups[0].options], ['Công ty An Phát', ['Công ty Bình Minh']]);
+    assert.deepEqual(seen[0], [['user_ids', '=', false]]); // chỉ liên hệ không gắn với tài khoản đăng nhập
+    onlyUsers = true; // lần 2: không có liên hệ nào ngoài tài khoản → lấy như cũ
+    assert.equal((await autofill({ ...s, odooUrl: 'partner2.test' }, t)).groups[0].value, 'Administrator');
+  } finally { globalThis.fetch = prev; }
+});
+
 test('cảnh báo sản phẩm chưa có khi thêm dòng sản phẩm', async () => {
   const step = (p) => `Biết mở menu "Sales > Orders > Quotations"\n    Và thêm dòng sản phẩm "${p}" số lượng "1"`;
   assert.deepEqual(await labelWarnings(s, step('Máy in laser A4'), 'a.feature'), []);

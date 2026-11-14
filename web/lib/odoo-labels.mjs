@@ -337,7 +337,7 @@ export function sample(label, value, sfx) {
 /**
  * Tự điền dữ liệu test cho mọi nhóm giá trị giữ chỗ (không dùng AI, không ghi gì lên Odoo hay lên file).
  * Ưu tiên bản ghi có thật trên Odoo (many2one, selection, sản phẩm); không có thì dùng dữ liệu mẫu theo ý nghĩa giá trị giữ chỗ.
- * @returns {Promise<{groups: {value: string, from: 'odoo'|'sample'|null, note?: string}[], error?: string}>} groups cùng thứ tự với placeholders của scanLabels
+ * @returns {Promise<{groups: {value: string, from: 'odoo'|'sample'|null, note?: string, options?: string[]}[], error?: string}>} groups cùng thứ tự với placeholders của scanLabels
  */
 export async function autofill(s, text, seed = Date.now()) {
   const scan = await scanLabels(s, text);
@@ -350,6 +350,10 @@ export async function autofill(s, text, seed = Date.now()) {
     const list = lists.get(key), c = fold(core);
     return (c && list.find((x) => fold(x).includes(c))) || list[0];
   };
+  const alts = (key, v) => lists.get(key).filter((x) => x !== v).slice(0, 5); // để QC chọn lại ngay trong khung xem trước
+  // liên hệ: bỏ tài khoản đăng nhập (Administrator, OdooBot...) vì không phải khách hàng/nhà cung cấp thật; không còn ai thì lấy như cũ
+  // search_read thay vì name_search vì tham số lọc của name_search đổi tên giữa các bản Odoo (args → domain)
+  const partners = async (field) => { const l = await odoo.kw(field.relation, 'search_read', { domain: [['user_ids', '=', false]], fields: ['display_name'], limit: 20 }).then((r) => r.map((x) => x.display_name)).catch(() => []); return l.length ? l : values(odoo, field, ''); };
   const formAt = async (i) => {
     const id = await findMenu(odoo, menuAbove(lines, i) || '');
     if (!id) return null;
@@ -364,7 +368,7 @@ export async function autofill(s, text, seed = Date.now()) {
     try {
       if (PRODUCT_STEPS.includes(step.name) && ph === 0) {
         const p = await pick('product', () => products(odoo, ''), core);
-        groups.push(p ? { value: p, from: 'odoo' } : { value: '', from: null, note: 'Odoo chưa có sản phẩm nào' });
+        groups.push(p ? { value: p, from: 'odoo', options: alts('product', p) } : { value: '', from: null, note: 'Odoo chưa có sản phẩm nào' });
         continue;
       }
       if (PRODUCT_STEPS.includes(step.name)) { groups.push({ value: '1', from: 'sample' }); continue; }
@@ -372,8 +376,9 @@ export async function autofill(s, text, seed = Date.now()) {
       const f = !g.pos && ['Nhập', 'Kiểm tra trường'].includes(step.name) ? await formAt(i) : null;
       const field = f && findLabel(f.fields, label);
       if (field && (field.relation || field.type === 'selection')) {
-        const v = await pick(`${field.relation || 'sel'}|${label}`, () => values(odoo, field, ''), core);
-        groups.push(v ? { value: v, from: 'odoo' } : { value: sample(g.label, g.value, sfx), from: 'sample', note: `Odoo chưa có dữ liệu cho ô "${label}", cần tạo trước hoặc đổi giá trị` });
+        const key = `${field.relation || 'sel'}|${label}`;
+        const v = await pick(key, () => (field.relation === 'res.partner' ? partners(field) : values(odoo, field, '')), core);
+        groups.push(v ? { value: v, from: 'odoo', options: alts(key, v) } : { value: sample(g.label, g.value, sfx), from: 'sample', note: `Odoo chưa có dữ liệu cho ô "${label}", cần tạo trước hoặc đổi giá trị` });
       } else if (field && /^(date|datetime)$/.test(field.type)) groups.push({ value: await pick(`today|${field.type}`, async () => [await today(odoo, field.type === 'datetime')], ''), from: 'sample' });
       else if (field && /^(integer|float|monetary)$/.test(field.type)) groups.push({ value: /^(gia|don gia)/.test(fold(label)) ? '100000' : '10', from: 'sample' });
       else groups.push({ value: sample(g.label, g.value, sfx), from: 'sample' });
