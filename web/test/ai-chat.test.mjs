@@ -23,6 +23,23 @@ test('chatSystem: có tên dự án, bản Odoo, kịch bản, lỗi lần chạ
   assert.match(chatSystem({ project: { name: 'X' }, cases: [], runs: [] }), /Chưa có lần chạy nào/);
 });
 
+test('chatSystem: kịch bản đính kèm quá dài bị từ chối trước khi gọi AI, không gửi bản cắt mất đuôi', async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return { ok: true, body: (async function* () { yield Buffer.from('data: [DONE]\n\n'); })() };
+  });
+  const content = GOOD + '#'.repeat(15_000 - GOOD.length - 'TAIL'.length) + 'TAIL';
+  const context = { project: { name: 'X' }, cases: [], runs: [], attached: { path: 'a.feature', text: content, warnings: [] } };
+  assert.ok(chatSystem(context).includes(content));
+  await assert.rejects(async () => streamChat(
+    { provider: 'custom', baseUrl: 'http://offline', model: 'fake' },
+    chatSystem({ ...context, attached: { ...context.attached, text: content + 'x' } }),
+    [{ role: 'user', content: 'Sửa kịch bản này' }], () => {},
+  ), /15[.,]?000.*[Tt]ách/);
+  assert.equal(calls, 0);
+});
+
 test('lịch sử chat: riêng theo dự án và người dùng, xoá được, chỉ giữ 100 tin cuối', () => {
   writeChat('p1', 'an', [{ role: 'user', content: 'hi' }]);
   assert.equal(readChat('p1', 'an').length, 1);

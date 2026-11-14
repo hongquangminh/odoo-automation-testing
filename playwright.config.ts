@@ -23,7 +23,8 @@ export default defineConfig({
   use: {
     baseURL: config.url,
     locale: 'en-US',
-    trace: 'retain-on-failure',
+    // Trace chứa request đăng nhập (mật khẩu/cookie Odoo); báo cáo được chia sẻ cho QC.
+    trace: 'off',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },

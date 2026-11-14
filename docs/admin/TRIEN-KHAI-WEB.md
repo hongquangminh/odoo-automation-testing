@@ -1,6 +1,6 @@
 # Triển khai trang web chạy test cho QC
 
-Trang web (thư mục `web/`) cho QC: tải file Excel mẫu, upload Excel/Gherkin, soạn Gherkin trên trình duyệt, bấm **Chạy**, xem lịch sử và báo cáo (ảnh, video, trace). Kịch bản, lịch sử chạy và AI được tổ chức theo **Dự án**; mỗi dự án có nhiều **Môi trường** (kết nối Odoo: Dev, UAT...). Admin có thêm trang **Cấu hình dự án**.
+Trang web (thư mục `web/`) cho QC: tải file Excel mẫu, upload Excel/Gherkin, soạn Gherkin trên trình duyệt, bấm **Chạy**, xem lịch sử và báo cáo (ảnh, video). Trace được tắt vì có thể chứa thông tin đăng nhập Odoo; admin cần xử lý trace trong báo cáo cũ trước khi chia sẻ (#122). Kịch bản, lịch sử chạy và AI được tổ chức theo **Dự án**; mỗi dự án có nhiều **Môi trường** (kết nối Odoo: Dev, UAT...). Admin có thêm trang **Cấu hình dự án**.
 
 ## Chọn chỗ chạy
 
@@ -77,7 +77,3 @@ npm ci && npx playwright install --with-deps chromium
 cp .env.example .env   # điền như trên
 node web/server.mjs     # PORT=8080 mặc định
 ```
-
-## Phương án dự phòng: GitHub Actions
-
-Nếu chưa có máy chủ: dùng nút **Run workflow** của GitHub Actions và đưa báo cáo lên GitHub Pages. Nhược điểm: QC cần tài khoản GitHub, phải commit file Excel vào repo, không có soạn thảo/AI kiểm tra. Chỉ nên dùng tạm.

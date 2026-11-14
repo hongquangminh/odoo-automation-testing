@@ -2,7 +2,7 @@
 import { checkFeature, quickFixes } from '../../scripts/check-feature.mjs';
 import { existsSync, unlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { convert, qcPath, save } from '../lib/cases.mjs';
+import { check, convert, qcPath, save } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
 import { busy, json, readBody, send, sendFile } from '../lib/http.mjs';
 import { autofill, scanLabels, suggest } from '../lib/odoo-labels.mjs';
@@ -19,7 +19,8 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
   if (req.method === 'POST' && p === '/api/check') {
     const text = (await readBody(req)).toString('utf8');
     const name = basename(q('path') || 'kịch bản');
-    const errors = checkFeature(text, name);
+    const path = qc(q('path'));
+    const errors = path?.endsWith('.feature') ? check(path, Buffer.from(text)) : checkFeature(text, name);
     const labels = errors.length ? { warnings: [], fixes: quickFixes(text, name) } : await scanLabels(conn, text, name);
     return json(res, { errors, ...labels });
   }

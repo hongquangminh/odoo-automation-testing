@@ -101,6 +101,37 @@ test('aiReviewParts: ghép bản đề xuất từng phần; phần làm mất k
   assert.equal(none.suggestion, '');
 });
 
+test('aiReviewParts: giữ bản sửa Bối cảnh dùng chung khi ghép các phần', async () => {
+  const { aiReviewParts, splitFeature } = await import('../lib/ai-review.mjs');
+  const text = BIG(40).replace('Tính năng: Dài\n', 'Tính năng: Dài\nBối cảnh:\n  Biết mở menu "Sales > Old"\n');
+  assert.ok(splitFeature(text).length > 1);
+  const r = await aiReviewParts(text, async (t) => ({
+    summary: 'Đã sửa menu trong Bối cảnh', issues: [], suggestion: t.replace('Sales > Old', 'Sales > Orders'),
+  }));
+  assert.equal(r.suggestion, text.replace('Sales > Old', 'Sales > Orders'));
+  assert.match(r.summary, /AI đề xuất sửa/);
+});
+
+test('aiReviewParts: lấy bản sửa đầu file từ phần sau khi phần đầu lỗi', async () => {
+  const { aiReviewParts, splitFeature } = await import('../lib/ai-review.mjs');
+  const text = BIG(40), parts = splitFeature(text);
+  const r = await aiReviewParts(text, async (t) => {
+    if (t === parts[0].text) throw new Error('phần đầu lỗi');
+    return { summary: 'Đổi tên tính năng', issues: [], suggestion: t.replace('Tính năng: Dài', 'Tính năng: Đã sửa') };
+  });
+  assert.equal(r.suggestion, text.replace('Tính năng: Dài', 'Tính năng: Đã sửa'));
+});
+
+test('aiReviewParts: báo xung đột thay vì ghép các Bối cảnh đề xuất khác nhau', async () => {
+  const { aiReviewParts, splitFeature } = await import('../lib/ai-review.mjs');
+  const text = BIG(40), parts = splitFeature(text);
+  const r = await aiReviewParts(text, async (t) => ({
+    summary: 'Đổi tên tính năng', issues: [], suggestion: t.replace('Tính năng: Dài', `Tính năng: Phần ${parts.findIndex((p) => p.text === t)}`),
+  }));
+  assert.equal(r.suggestion, '');
+  assert.ok(r.issues.some((i) => i.line === 0 && /phần đầu file.*khác nhau/.test(i.message)));
+});
+
 test('diffScenarios: chia phần đầu + từng kịch bản, ghép lại đúng bản gốc; chỉ chỗ AI sửa có after', () => {
   const sc = (n, step) => `  @tc-${n}\n  Kịch bản: TC ${n}\n    Khi ${step}\n`;
   const head = '# language: vi\nTính năng: A\n\n';

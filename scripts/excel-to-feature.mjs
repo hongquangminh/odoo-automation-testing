@@ -35,7 +35,10 @@ async function convert(path) {
       if (!action) return;
       // dòng "Tag": gắn nhãn cho kịch bản (vd smoke, hoi-quy) để chạy theo bộ
       if (action.toLowerCase() === 'tag') return tags.push(...`${target} ${value}`.split(/[\s,]+/).filter(Boolean).map((t) => '@' + t.replace(/^@/, '')));
-      steps.push(`    * ${rowToStep(action, [target, value].filter(Boolean), `${file} / sheet "${ws.name}" / dòng ${n}`)}`);
+      // Hai tham số là hai cột có vị trí cố định: giá trị rỗng vẫn là một tham số (vd xóa nội dung field).
+      const slots = keywords[action]?.split('{string}').length - 1;
+      const args = slots === 2 ? [target, value] : [target, value].filter(Boolean);
+      steps.push(`    * ${rowToStep(action, args, `${file} / sheet "${ws.name}" / dòng ${n}`)}`);
     });
     lines.push('', ...(tags.length ? [`  ${tags.join(' ')}`] : []), `  Kịch bản: ${ws.name}`, ...steps);
   });

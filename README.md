@@ -12,7 +12,7 @@ Bộ test E2E tự động cho Odoo dùng **Playwright + TypeScript**. Hỗ tr�
 
 ## 1. Cài đặt (1 lần)
 
-Yêu cầu: **Node.js 20+** (khuyến nghị 22).
+Yêu cầu: **Node.js 22+**.
 
 ```bash
 npm install
@@ -58,7 +58,7 @@ QC mở trình duyệt để chọn bộ test mẫu theo phân hệ (`templates/
 | `npx playwright test -g "xác nhận"` | Chỉ chạy test có tên chứa chữ "xác nhận" |
 | `npm run report` | Mở báo cáo HTML của lần chạy gần nhất |
 
-Báo cáo HTML nằm ở `playwright-report/`. Test lỗi sẽ có **ảnh chụp màn hình, video và trace** (bấm vào test lỗi trong báo cáo → mục *Trace* để xem lại từng thao tác).
+Báo cáo HTML nằm ở `playwright-report/`. Test lỗi có **ảnh chụp màn hình và video**. Trace được tắt vì có thể chứa mật khẩu và cookie Odoo trong request đăng nhập. Các báo cáo cũ có trace cần được admin xử lý riêng trước khi chia sẻ (theo dõi #122).
 
 ## 3. Cấu trúc thư mục
 

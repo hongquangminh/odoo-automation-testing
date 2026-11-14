@@ -36,7 +36,9 @@ document.querySelector('#f').onsubmit = async (e) => {
   if (!r || !r.ok) { btn.disabled = false; btn.textContent = label; return (document.querySelector('#msg').textContent = r ? (await r.json()).errors.join(' ') : 'Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'); }
   // chỉ cho quay lại đường dẫn trong trang này (chặn ?next=https://trang-khac)
   const next = new URLSearchParams(location.search).get('next');
-  location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+  var target;
+  try { target = new URL(next || '/', location.origin); } catch (_) { /* URL sai: về trang chính */ }
+  location.assign(next && next.startsWith('/') && target && target.origin === location.origin ? target.href : '/');
 };
 </script>
 </body>

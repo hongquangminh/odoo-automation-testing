@@ -1,4 +1,5 @@
 import { Page, expect } from '@playwright/test';
+import { escapeRegex } from './FormView';
 
 /** Màn hình bán hàng tại quầy (app "Open Register" của Point of Sale), tách biệt với giao diện quản lý. */
 export class PosTerminal {
@@ -23,8 +24,8 @@ export class PosTerminal {
     const line = this.page.locator('.orderline.selected').filter({ hasText: name });
     await expect(line).toBeVisible();
     // bàn phím số: 18+ là .numpad-button[value], 17 là nút thường; số lượng hiển thị "1" (19) hoặc "1.00" (17)
-    if (qty !== 1) for (const digit of String(qty)) await this.page.locator(`.numpad-button[value="${digit}"], .numpad button`).filter({ hasText: new RegExp(`^${digit}$`) }).first().click();
-    await expect(line.locator('.qty')).toHaveText(new RegExp(`^${qty}(\\.0+)?$`));
+    if (qty !== 1) for (const digit of String(qty)) await this.page.locator(`.numpad-button[value="${digit}"], .numpad button`).filter({ hasText: new RegExp(`^${escapeRegex(digit)}$`) }).first().click();
+    await expect(line.locator('.qty')).toHaveText(new RegExp(`^${escapeRegex(String(qty))}(\\.0+)?$`));
   }
 
   /** Payment → chọn phương thức → Validate, đợi màn hình "Payment Successful" rồi sang đơn mới. */

@@ -35,7 +35,7 @@ jobs:
           ODOO_PASSWORD: ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:web
-      - run: npx playwright test tests/form-view.spec.ts --project=chromium --no-deps
+      - run: npx playwright test tests/form-view.spec.ts tests/bdd-assertions.spec.ts tests/odoo-selection.spec.ts --project=chromium --no-deps
         env:
           ODOO_URL: http://odoo.invalid
           ODOO_USER: ci

@@ -31,15 +31,19 @@ export class FormView {
   /** Gõ vào ô có gợi ý (many2one) và click gợi ý khớp, chờ Odoo nhận giá trị. */
   async pickAutocomplete(input: Locator, text: string, key?: string, clears = false) {
     const menu = this.page.locator('.o-autocomplete--dropdown-menu');
-    const item = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text }).first();
+    const matches = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text });
     // Enterprise đôi khi trả danh sách rỗng (chỉ dòng Create) khi gõ lúc đang "Searching Autocomplete...": gõ lại tới khi có gợi ý
     await expect(async () => {
       await input.fill('');
       await input.fill(text);
       // chờ hết "Loading...", không click vào dòng Create/Search more
       await expect(menu.locator('.o_loading')).toHaveCount(0, { timeout: 3_000 });
-      await expect(item).toBeVisible({ timeout: 3_000 });
+      await expect(matches.first()).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
+    const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`) });
+    const candidates = await exact.count() ? exact : matches;
+    if (await candidates.count() !== 1) throw new Error(`Có nhiều gợi ý khớp "${text}". Nhập tên đầy đủ để chọn đúng bản ghi.`);
+    const item = candidates.first();
     await item.click();
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
@@ -90,12 +94,23 @@ export class FormView {
     const lists = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true });
     await expect(lists.filter({ has: this.page.locator('.o_data_row', { hasText: rowText }) }).first(), `Không thấy dòng có chữ "${rowText}"`).toBeVisible();
     // chọn bảng và dòng theo số thứ tự: khi dòng chuyển sang chế độ sửa (đơn bán), ô sản phẩm thành ô nhập nên không còn khớp theo chữ
-    const has = (t: string) => t.toLowerCase().includes(rowText.toLowerCase());
-    const list = lists.nth((await lists.allInnerTexts()).findIndex(has));
+    const target = rowText.trim().toLowerCase();
+    const candidates: { list: Locator; row: Locator; exact: boolean }[] = [];
+    for (const list of await lists.all()) {
+      for (const row of await list.locator('.o_data_row').all()) {
+        if (!(await row.innerText()).toLowerCase().includes(target)) continue;
+        const labels = await row.locator('td[name="product_id"], td[name="product_template_id"], .o_field_widget[name="product_id"], .o_field_widget[name="product_template_id"]').allInnerTexts();
+        candidates.push({ list, row, exact: labels.some((label) => label.trim().toLowerCase() === target) });
+      }
+    }
+    const exact = candidates.filter((candidate) => candidate.exact);
+    const matches = exact.length ? exact : candidates;
+    if (matches.length !== 1) throw new Error(`Có ${matches.length} dòng khớp "${rowText}". Nhập tên đầy đủ để chọn đúng dòng.`);
+    const { list, row } = matches[0];
     const headers = await list.locator('thead th').allInnerTexts();
     const col = headers.findIndex((h) => h.trim().toLowerCase() === column.trim().toLowerCase());
     if (col < 0) throw new Error(`Không thấy cột "${column}". Các cột: ${headers.map((h) => h.trim()).filter(Boolean).join(', ')}`);
-    return list.locator('.o_data_row').nth((await list.locator('.o_data_row').allInnerTexts()).findIndex(has)).locator('td').nth(col);
+    return row.locator('td').nth(col);
   }
 
   async clickButton(name: string) {
