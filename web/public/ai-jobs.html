@@ -20,6 +20,20 @@
   .ai.bad { border-color: var(--bad); color: var(--bad); }
   .ai pre { white-space: pre-wrap; background: #fff; padding: 8px; border: 1px solid var(--line); font-size: 13px; }
   .ai ul { margin: 6px 0; padding-left: 20px; }
+  /* dòng kết quả: ui.css canh giữa mọi td colspan (dành cho dòng "Chưa có…"), ở đây phải canh trái, chữ thường */
+  #rows tr.res > td { text-align: left; color: inherit; padding: 0 0 8px; }
+  .ai, #rows td { overflow-wrap: anywhere; }
+  /* điện thoại: mỗi việc là một thẻ, không để bảng 6 cột rộng hơn màn hình (kéo theo khung nhận xét rộng và bị cắt) */
+  @media (max-width: 640px) {
+    #jobs thead { display: none; }
+    #jobs, #rows { display: block; overflow: visible; }
+    #rows tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    #rows tr:not(.res) > td { display: block; padding: 0; border: 0; background: none; min-width: 0; max-width: 100%; }
+    #rows tr:not(.res) > td:nth-child(3) { flex: 1 1 100%; order: -1; font-weight: 600; overflow-wrap: anywhere; }
+    #rows tr:not(.res) > td:last-child { margin-left: auto; }
+    #rows tr.res { display: block; padding: 0 12px; }
+    #rows tr.empty > td { display: block; width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -28,7 +42,7 @@
 <h1>Việc AI</h1>
 <p>Mỗi lần bấm <b>Sinh kịch bản</b> hoặc <b>AI kiểm tra</b> là một việc chạy trên máy chủ: đóng trang vẫn chạy tiếp, kết quả giữ 14 ngày để mở lại tại đây. Việc chạy lâu sẽ báo qua kênh thông báo của dự án (nếu admin đã cấu hình).</p>
 <div id="msg" class="muted" role="status"></div>
-<table>
+<table id="jobs">
   <thead><tr><th>Bắt đầu</th><th>Việc</th><th>File</th><th>Người chạy</th><th>Trạng thái</th><th></th></tr></thead>
   <tbody id="rows"><tr><td colspan="6" class="muted">Đang tải…</td></tr></tbody>
 </table>
@@ -50,7 +64,7 @@ function actions(j) {
 }
 function render() {
   $('#rows').innerHTML = jobs.map((j) => `<tr id="j-${j.id}"><td>${time(j.startedAt)}</td><td>${KIND[j.kind] ?? j.kind}</td><td>${esc(j.file)}</td><td>${esc(j.by)}</td><td>${status(j)}</td><td>${actions(j)}</td></tr>
-    ${open.has(j.id) ? `<tr><td colspan="6"><div id="r-${j.id}"></div></td></tr>` : ''}`).join('') || '<tr><td colspan="6" class="muted">Chưa có việc AI nào.</td></tr>';
+    ${open.has(j.id) ? `<tr class="res"><td colspan="6"><div id="r-${j.id}"></div></td></tr>` : ''}`).join('') || '<tr class="empty"><td colspan="6" class="muted">Chưa có việc AI nào.</td></tr>';
   for (const id of open) {
     const j = jobs.find((x) => x.id === id), el = $('#r-' + id);
     if (j && el && results.has(id)) renderAi(el, results.get(id), j.path && j.path.endsWith('.feature') ? applyIn(j.path) : undefined);
