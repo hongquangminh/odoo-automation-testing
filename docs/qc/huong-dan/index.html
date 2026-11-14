@@ -193,6 +193,16 @@ Tính năng: Bán hàng
 </ol>
 <div class="note">Bản nháp đúng tên menu nhưng có thể sai thứ tự thao tác hoặc dữ liệu mẫu: luôn chạy thử trước khi dùng.</div>
 
+<h3 id="chat-ai">Chat với AI trong dự án</h3>
+<p>Vào menu <b>Chat AI</b> để hỏi AI ngay trong dự án đang chọn, ví dụ <i>"Vì sao các kịch bản lần chạy gần nhất bị lỗi?"</i>, <i>"Viết giúp kịch bản cho nghiệp vụ mua hàng"</i> hay <i>"Giải thích cảnh báo này"</i>. AI biết các kịch bản của dự án, kết quả vài lần chạy gần nhất (kịch bản lỗi, bước lỗi) và bản Odoo của môi trường đang chọn; câu trả lời hiện dần từng đoạn, bấm <b>Dừng</b> để ngắt giữa chừng (phần đã trả lời vẫn được giữ).</p>
+<figure><img src="huong-dan/img/28-chat-ai.png" alt="Chat AI trong dự án" loading="lazy"><figcaption>Chat AI: hỏi về lỗi lần chạy gần nhất, nhờ AI viết kịch bản. Ô <b>Đính kèm kịch bản</b> cho AI đọc nguyên một file.</figcaption></figure>
+<ol>
+  <li>Muốn AI nói về một file cụ thể, chọn nó ở ô <b>Đính kèm kịch bản</b> trước khi gửi; máy sẽ kiểm tra cú pháp và nhãn trên Odoo của file đó cho AI.</li>
+  <li>AI <b>chỉ tư vấn</b>, không tự sửa, lưu hay chạy kịch bản. Khi AI đề xuất kịch bản, bấm <b>Mở trong trình soạn thảo</b> dưới khối kịch bản: trang soạn mở bản đề xuất ở trạng thái <b>chưa lưu</b> (file đính kèm thì là bản sửa của file đó, có nút <b>↩ Hoàn tác</b>; không đính kèm thì là kịch bản mới, bạn đặt tên file). Xem lại, bấm <b>Kiểm tra cú pháp</b>, rồi tự bấm <b>Lưu</b>. Máy cũng ghi sẵn dưới khối kịch bản là <i>Cú pháp hợp lệ</i> hay còn lỗi.</li>
+  <li>Lịch sử chat lưu theo <b>dự án và tài khoản của bạn</b> (giữ 100 tin gần nhất); mỗi người một cuộc trò chuyện riêng. Bấm <b>Xoá cuộc trò chuyện</b> để bắt đầu lại.</li>
+</ol>
+<div class="note">AI có thể trả lời sai: kiểm tra lại, và luôn chạy thử kịch bản mới trước khi dùng. Không nhập mật khẩu hay thông tin nhạy cảm vào khung chat. Cần admin đã bật AI.</div>
+
 <h2 id="chay">6. Tìm, lọc và chạy test</h2>
 <h3>Tìm và lọc</h3>
 <ul>

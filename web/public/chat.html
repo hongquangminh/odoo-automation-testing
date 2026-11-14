@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat AI</title>
+<style>
+  :root { --brand: #ffb700; --ok: #1a7f37; --bad: #c62828; --muted: #5e5e5e; --line: #e4e4e4; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 860px; padding: 16px; color: #222; background: #fff; }
+  button { background: var(--brand); color: #212121; border: 0; border-radius: 10px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
+  button.alt { background: #fff; color: #212121; border: 1px solid #d6d6d6; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .head { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  #log { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; min-height: 120px; min-width: 0; }
+  .msg { max-width: 92%; min-width: 0; box-sizing: border-box; padding: 10px 14px; border-radius: 14px; word-wrap: break-word; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: #fff4d6; white-space: pre-wrap; }
+  .msg.assistant { align-self: flex-start; background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 2px #2121210f; }
+  .msg.assistant.err { border-color: var(--bad); color: var(--bad); }
+  .msg p { margin: 6px 0; } .msg ul, .msg ol { margin: 6px 0; padding-left: 22px; }
+  .msg code { background: #f1f1f1; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .msg pre { background: #f6f6f6; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 8px 0; overflow-x: auto; font-size: 13px; line-height: 1.45; white-space: pre; }
+  .msg pre code { background: none; padding: 0; }
+  .file { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: -2px 0 8px; }
+  .tools button { padding: 6px 10px; font-size: 13px; }
+  .chk.ok { color: var(--ok); font-size: 13px; } .chk.bad { color: var(--bad); font-size: 13px; }
+  .tip { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  #ask { position: sticky; position: -webkit-sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); }
+  #ask .row { display: flex; gap: 8px; align-items: flex-end; }
+  #ask textarea { flex: 1; min-width: 0; padding: 10px; font-size: 16px; resize: vertical; min-height: 44px; max-height: 40vh; box-sizing: border-box; }
+  #ask select { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 8px; font-size: 14px; }
+  #ask button { min-height: 44px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .chips button { text-align: left; font-weight: 500; }
+  .note { background: #fff4d6; border-left: 4px solid var(--brand); padding: 8px 12px; border-radius: 4px; margin: 8px 0; }
+  .dots::after { content: '…'; animation: blink 1s infinite; } @keyframes blink { 50% { opacity: .2; } }
+  @media (max-width: 640px) { body { padding: 12px; } .msg { max-width: 100%; } #ask .row { flex-wrap: wrap; } #ask textarea { flex-basis: 100%; } #ask .row button { flex: 1; } }
+</style>
+</head>
+<body>
+<script src="nav.js"></script>
+<div class="head"><h1 style="margin:16px 0 4px">Chat với AI</h1><button type="button" class="alt" id="clear" hidden>Xoá cuộc trò chuyện</button></div>
+<p class="muted" id="intro">AI biết các kịch bản, kết quả chạy gần nhất và bản Odoo của dự án đang chọn. AI chỉ tư vấn, không tự sửa hay lưu kịch bản: khi AI đề xuất kịch bản, bạn bấm nút để mở trong trình soạn thảo, xem lại rồi tự bấm Lưu.</p>
+<div id="off" class="note" hidden>Chưa bật AI cho dự án này. Admin cần nhập API key trong trang Cấu hình (tab AI).</div>
+<div id="log" aria-live="polite" aria-label="Cuộc trò chuyện"></div>
+<div id="chips" class="chips"></div>
+<form id="ask">
+  <label for="file" class="muted">Đính kèm kịch bản để AI đọc (không bắt buộc)</label>
+  <select id="file"><option value="">Không đính kèm, hỏi chung về dự án</option></select>
+  <div class="row">
+    <textarea id="q" rows="2" maxlength="4000" placeholder="Hỏi AI, ví dụ: Vì sao kịch bản lần chạy gần nhất bị lỗi?" aria-label="Câu hỏi cho AI"></textarea>
+    <button type="submit" id="send">Gửi</button><button type="button" class="alt" id="stop" hidden>Dừng</button>
+  </div>
+  <div class="tip">Enter để gửi, Shift+Enter xuống dòng. AI có thể trả lời sai, hãy kiểm tra lại trước khi áp dụng.</div>
+</form>
+<script>
+var $ = function (s) { return document.querySelector(s); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+var msgs = [], busy = false, ctl = null, aiOn = false;
+var shortName = function (p) { return String(p).replace(/^(features|testcases)\/[^/]+\//, ''); };
+
+/** Markdown tối giản (đoạn, danh sách, **đậm**, `mã`, khối ```): HTML đã escape trước nên không chèn được thẻ từ câu trả lời của AI */
+function inline(t) { return esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>'); }
+function blocks(src) { // [{ code, lang }] của các khối ```gherkin đã đóng, theo thứ tự (khớp với chỉ số trong checks)
+  var out = [], re = /```gherkin\n([\s\S]*?)```/g, m;
+  while ((m = re.exec(src))) out.push(m[1]);
+  return out;
+}
+function md(src, mi) {
+  var gi = 0;
+  return src.split(/(```[^\n]*\n[\s\S]*?(?:```|$))/).map(function (part) {
+    if (part.slice(0, 3) === '```') {
+      var lang = /^```([^\n]*)/.exec(part)[1].trim(), closed = /\n```$/.test(part) && part.length > 7;
+      var code = part.replace(/^```[^\n]*\n/, '').replace(/```$/, '');
+      var g = lang === 'gherkin' && closed ? gi++ : -1;
+      var tools = g < 0 ? '' : '<div class="tools" data-m="' + mi + '" data-b="' + g + '"></div>';
+      return '<pre><code>' + esc(code.replace(/\n$/, '')) + '</code></pre>' + tools;
+    }
+    var html = '', list = '';
+    var close = function () { if (list) { html += '</' + list + '>'; list = ''; } };
+    part.split('\n').forEach(function (l) {
+      var li = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(l);
+      if (li) { var kind = li[1] ? 'ol' : 'ul'; if (list !== kind) { close(); html += '<' + kind + '>'; list = kind; } html += '<li>' + inline(li[2]) + '</li>'; return; }
+      close();
+      var h = /^#{1,4}\s+(.*)$/.exec(l);
+      if (h) html += '<p><b>' + inline(h[1]) + '</b></p>'; else if (l.trim()) html += '<p>' + inline(l) + '</p>';
+    });
+    close();
+    return html;
+  }).join('');
+}
+
+function bubble(m, i) {
+  var prev = msgs[i - 1];
+  if (m.role === 'user') return '<div class="msg user">' + (m.file ? '<span class="file">📎 ' + esc(shortName(m.file)) + '</span>' : '') + esc(m.content) + '</div>';
+  if (m.error) return '<div class="msg assistant err">' + (m.content ? md(m.content, i) + '<hr>' : '') + '⚠ ' + esc(m.error) + '</div>';
+  return '<div class="msg assistant">' + (m.content ? md(m.content, i) : '<span class="dots muted">AI đang trả lời</span>') + (m.stopped ? '<div class="muted">(đã dừng)</div>' : '') + '</div>';
+}
+function render() {
+  var log = $('#log'), near = innerHeight + scrollY >= document.documentElement.scrollHeight - 160;
+  log.innerHTML = msgs.map(bubble).join('');
+  [].forEach.call(log.querySelectorAll('.tools'), function (el) {
+    var mi = +el.dataset.m, bi = +el.dataset.b, m = msgs[mi], q = msgs[mi - 1], chk = ((m.checks || []).filter(function (c) { return c.i === bi; })[0]) || null;
+    var onFile = q && q.file && /\.feature$/.test(q.file);
+    el.innerHTML = '<button type="button" data-act="open">' + (onFile ? '✏️ Mở trong trình soạn thảo (sửa ' + esc(shortName(q.file)) + ')' : '✏️ Mở như kịch bản mới') + '</button><button type="button" class="alt" data-act="copy">Sao chép</button>'
+      + (chk ? (chk.errors.length ? '<span class="chk bad">⚠ Còn ' + chk.errors.length + ' lỗi cú pháp: ' + esc(chk.errors.slice(0, 2).join(' | ')) + '. Trong trình soạn thảo bấm Kiểm tra cú pháp để sửa nhanh.</span>' : '<span class="chk ok">✔ Cú pháp hợp lệ</span>') : '');
+  });
+  $('#chips').hidden = msgs.length > 0 || !aiOn;
+  $('#clear').hidden = !msgs.length;
+  if (near) scrollTo(0, document.documentElement.scrollHeight);
+}
+$('#log').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-act]');
+  if (!b) return;
+  var t = b.parentNode, mi = +t.dataset.m, code = blocks(msgs[mi].content)[+t.dataset.b], q = msgs[mi - 1];
+  if (code == null) return;
+  if (b.dataset.act === 'copy') { try { navigator.clipboard.writeText(code); b.textContent = 'Đã sao chép'; } catch (x) { b.textContent = 'Không sao chép được'; } return; }
+  var path = q && q.file && /\.feature$/.test(q.file) ? q.file : '';
+  try { sessionStorage.setItem('qc-ai-apply', JSON.stringify({ path: path, text: code })); } catch (x) { b.textContent = 'Trình duyệt không cho chuyển sang trình soạn thảo, hãy bấm Sao chép'; return; }
+  location.href = 'editor' + (path ? '?path=' + encodeURIComponent(path) : '');
+});
+
+var SUGGEST = ['Vì sao các kịch bản lần chạy gần nhất bị lỗi?', 'Kịch bản nào đang lỗi và nên sửa trước?', 'Viết giúp tôi kịch bản cho nghiệp vụ: tạo đơn mua hàng rồi nhận hàng', 'Dự án này đã có kịch bản cho những phân hệ nào, còn thiếu gì?'];
+$('#chips').innerHTML = SUGGEST.map(function (s) { return '<button type="button" class="alt">' + esc(s) + '</button>'; }).join('');
+$('#chips').addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') { $('#q').value = e.target.textContent; $('#q').focus(); } });
+
+function setBusy(b) { busy = b; $('#send').hidden = b; $('#stop').hidden = !b; $('#q').disabled = !aiOn; $('#file').disabled = b || !aiOn; $('#send').disabled = !aiOn; }
+async function ask(text, file) {
+  msgs.push({ role: 'user', content: text, file: file || undefined });
+  var a = { role: 'assistant', content: '' };
+  msgs.push(a); setBusy(true); render();
+  ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var buf = '';
+  var onEvent = function (d) {
+    if (d.t) { a.content += d.t; }
+    if (d.done) a.checks = d.checks;
+    if (d.error) a.error = d.error;
+  };
+  var feed = function (chunk) {
+    buf += chunk;
+    var parts = buf.split('\n\n'); buf = parts.pop();
+    parts.forEach(function (p) { var m = /^data: (.*)$/m.exec(p); if (m) { try { onEvent(JSON.parse(m[1])); } catch (x) { /* dòng lỗi: bỏ */ } } });
+  };
+  try {
+    var r = await fetch('api/chat', { method: 'POST', body: JSON.stringify({ message: text, file: file || '' }), signal: ctl && ctl.signal });
+    var ct = r.headers.get('content-type') || '';
+    if (!r.ok || ct.indexOf('text/event-stream') < 0) {
+      var d = await r.json().catch(function () { return { errors: ['Máy chủ trả về trang lỗi (HTTP ' + r.status + '). Thử lại; nếu vẫn lỗi, đăng nhập lại hoặc báo admin.'] }; });
+      msgs.splice(-2, 2); render();
+      $('#q').value = text; $('#file').value = file || '';
+      return note((d.errors || ['Lỗi không rõ']).join(' '));
+    }
+    if (r.body && r.body.getReader) {
+      var rd = r.body.getReader(), dec = new TextDecoder(), raf = 0;
+      for (;;) {
+        var x = await rd.read();
+        if (x.done) break;
+        feed(dec.decode(x.value, { stream: true }));
+        if (!raf) raf = requestAnimationFrame(function () { raf = 0; render(); }); // vẽ lại tối đa 1 lần mỗi khung hình
+      }
+    } else feed(await r.text() + '\n\n');
+  } catch (e) {
+    if (e && e.name === 'AbortError') a.stopped = true;
+    else if (!a.error) a.error = 'Mất kết nối giữa chừng. Mở lại trang để xem phần AI đã trả lời, rồi hỏi lại.';
+  }
+  setBusy(false); render();
+}
+function note(t) { var n = $('#off'); n.textContent = t; n.hidden = false; }
+$('#stop').onclick = function () { if (ctl) ctl.abort(); };
+$('#ask').onsubmit = function (e) {
+  e.preventDefault();
+  var t = $('#q').value.trim();
+  if (!t || busy || !aiOn) return;
+  $('#off').hidden = true; $('#q').value = '';
+  ask(t, $('#file').value);
+};
+$('#q').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); $('#ask').requestSubmit ? $('#ask').requestSubmit() : $('#send').click(); } });
+$('#clear').onclick = async function () {
+  if (!await qcConfirm({ title: 'Xoá cuộc trò chuyện?', text: 'Xoá toàn bộ lịch sử chat của bạn trong dự án này. Không xoá được lại.', ok: 'Xoá', danger: true })) return;
+  var r = await fetch('api/chat/clear', { method: 'POST' }).then(function (x) { return x.json(); }).catch(function () { return { errors: ['Không kết nối được máy chủ'] }; });
+  if (r.errors) return note(r.errors.join(' '));
+  msgs = []; render();
+};
+
+async function load() {
+  var st = await fetch('api/state').then(function (r) { return r.json(); });
+  aiOn = !!st.aiEnabled;
+  $('#off').hidden = aiOn;
+  if (st.project) $('#intro').insertAdjacentHTML('afterbegin', 'Dự án <b>' + esc(st.project.name) + '</b>. ');
+  var sel = $('#file');
+  (st.cases || []).forEach(function (c) { sel.insertAdjacentHTML('beforeend', '<option value="' + esc(c.path) + '">' + esc(shortName(c.path)) + '</option>'); });
+  var h = await fetch('api/chat').then(function (r) { return r.json(); });
+  msgs = h.messages || [];
+  setBusy(false); render();
+  if (h.busy) waitBusy();
+  var qs = new URLSearchParams(location.search);
+  if (qs.get('file') && (st.cases || []).some(function (c) { return c.path === qs.get('file'); })) sel.value = qs.get('file');
+  if (qs.get('q')) $('#q').value = qs.get('q').slice(0, 4000);
+  window.scrollTo(0, document.documentElement.scrollHeight);
+}
+/** Tải lại trang lúc AI đang trả lời câu trước: chờ xong rồi hiện đủ lịch sử */
+function waitBusy() {
+  setBusy(true); $('#stop').hidden = true;
+  var t = setInterval(async function () {
+    var h = await fetch('api/chat').then(function (r) { return r.json(); }).catch(function () { return { busy: true }; });
+    if (h.busy) return;
+    clearInterval(t); msgs = h.messages || []; setBusy(false); render();
+  }, 3000);
+}
+load().catch(function () { note('Không tải được dữ liệu, tải lại trang.'); });
+</script>
+</body>
+</html>

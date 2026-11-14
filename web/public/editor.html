@@ -340,6 +340,15 @@ if (path) {
   }, () => msg('Không mở được file ' + path));
 } else {
   $('#text').value = NEW;
+  // kịch bản mới do Chat AI đề xuất (path rỗng): hiện như bản đang soạn, chưa lưu; QC đặt tên file, xem lại rồi mới Lưu
+  try {
+    const a = JSON.parse(sessionStorage.getItem('qc-ai-apply') || 'null');
+    sessionStorage.removeItem('qc-ai-apply');
+    if (a?.path === '' && typeof a.text === 'string') {
+      $('#text').value = a.text; setState(true);
+      $('#applied').innerHTML = '<div class="ai"><b>💬 Kịch bản do Chat AI đề xuất.</b> Chưa lưu: đặt tên file ở ô trên, bấm <b>Kiểm tra cú pháp</b>, xem lại rồi bấm <b>Lưu</b>.</div>';
+    }
+  } catch { /* không có thì mở bản mẫu */ }
 }
 </script>
 </body>

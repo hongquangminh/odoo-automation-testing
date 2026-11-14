@@ -15,7 +15,8 @@ const BASE = `http://localhost:${PORT}`;
 const FEATURE = (name) => `# language: vi\nTính năng: ${name}\n\n  Kịch bản: ${name}\n    * mở menu "Sales > Orders"\n`;
 // lệnh chạy test giả: ghi tiến độ như progress-reporter rồi treo, để thử nút Dừng mà không cần Odoo
 const RUN_CMD = `echo '{"total":3,"done":1,"failed":0,"current":"Tạo báo giá","step":"Khi bấm nút \\"New\\""}' > "$QC_PROGRESS_FILE"; sleep 60`;
-let root, server, cookie, browser;
+let root, server, cookie, browser, gateway;
+let lastChat; // yêu cầu cuối cùng gateway AI giả nhận được
 const TEST_PW = randomBytes(9).toString('hex'); // mật khẩu giả cho tài khoản thử, sinh mới mỗi lần chạy
 
 const meta = (id, over) => writeFileSync(join(root, 'runs', id, 'meta.json'), JSON.stringify({ id, projectId: 'default', envId: 'x', envName: 'Dev', startedAt: '2026-10-01T00:00:00.000Z', status: 'passed', files: [], tests: [], stats: { passed: 0, failed: 0 }, ...over }));
@@ -35,13 +36,24 @@ before(async () => {
   mkdirSync(join(root, 'runs/20260901-000000'), { recursive: true });
   meta('20260901-000000', { projectId: 'khong-ton-tai' });
 
+  // gateway AI giả kiểu OpenAI: trả lời từng đoạn SSE, câu hỏi có chữ "chậm" thì trả rất chậm để thử nút Dừng
+  gateway = http.createServer(async (req, res) => {
+    let b = ''; for await (const c of req) b += c;
+    lastChat = JSON.parse(b);
+    const q = lastChat.messages.at(-1).content;
+    const answer = /chậm/.test(q) ? 'Đang trả lời rất chậm '.repeat(50) : /viết/.test(q) ? 'Đề xuất:\n```gherkin\n# language: vi\nTính năng: Mới\n\n  Kịch bản: Mới\n    Biết mở menu "Sales > Orders"\n```\n' : 'Có **2 file** kịch bản.\n- Bán hàng\n- Kho';
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    for (const w of answer.match(/\S+\s*|\n/g)) { if (res.destroyed) return; res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`); await new Promise((r) => setTimeout(r, /chậm/.test(q) ? 300 : 5)); }
+    res.end('data: [DONE]\n\n');
+  }).listen(0);
+  await new Promise((r) => gateway.on('listening', r));
   server = spawn('node', ['web/server.mjs'], { cwd: root, env: { ...process.env, ODOO_URL: '', ODOO19E_URL: '', AI_API_KEY: 'khoa-gia', PORT, QC_RUN_CMD: RUN_CMD, WEB_PASSWORD: 'x', ADMIN_PASSWORD: 'y', SECRET_KEY: 'z' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, fail) => { server.stdout.on('data', (d) => /Web QC/.test(d) && ok()); server.on('exit', () => fail(new Error('server thoát sớm'))); });
   const r = await fetch(`${BASE}/api/login`, { method: 'POST', body: JSON.stringify({ user: 'admin', password: 'y' }) });
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
 
-after(async () => { await browser?.close(); server?.kill(); rmSync(root, { recursive: true, force: true }); });
+after(async () => { await browser?.close(); server?.kill(); gateway?.close(); rmSync(root, { recursive: true, force: true }); });
 
 test('/huong-dan và ảnh trong trang hướng dẫn mở được (nguồn nằm ngoài web/public)', async () => {
   const page = await fetch(`${BASE}/huong-dan`, { headers: { cookie } });
@@ -1618,3 +1630,66 @@ test('AI kiểm tra chỉ có góp ý: bấm "Nhờ AI tự sửa" gọi lại v
   assert.equal(await page.locator('.ai .retry').count(), 0);
   assert.deepEqual(urls.map((u) => u.includes('fix=1')), [false, true]);
 });
+
+/** Trỏ AI của dự án default tới gateway giả cho riêng bài thử Chat AI (đặt AI qua biến môi trường làm các bài khác mất khoá hệ thống); xong thì trả về mặc định */
+const withGatewayAi = async (fn) => {
+  const save = async (ai) => { const name = (await (await fetch(`${BASE}/api/admin/project`, { headers: { cookie } })).json()).name; await fetch(`${BASE}/api/admin/project`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ name, ai }) }); };
+  await save({ provider: 'custom', baseUrl: `http://127.0.0.1:${gateway.address().port}/v1`, model: 'fake', apiKey: 'khoa-gia' });
+  try { await fn(); } finally { await save({}); }
+};
+
+test('Chat AI: câu trả lời chảy dần, ngữ cảnh dự án tới AI, đề xuất mở trình soạn thảo chưa lưu, Dừng giữ phần đã có, xoá lịch sử', () => withGatewayAi(async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/chat');
+  await page.waitForSelector('#chips button');
+  await page.selectOption('#file', 'features/default/ban-hang/a.feature');
+  await page.fill('#q', 'Có bao nhiêu file?');
+  await page.click('#send');
+  await page.waitForFunction(() => !document.querySelector('#send').hidden && document.querySelector('.msg.assistant b'));
+  assert.match(await page.innerText('.msg.assistant'), /Có 2 file kịch bản\.\s*Bán hàng\s*Kho/); // **đậm** và danh sách được vẽ
+  const sys = lastChat.messages[0].content;
+  assert.match(sys, /features\/default\/kho\/a\.feature/); // danh sách kịch bản của dự án
+  assert.match(sys, /Kịch bản QC đang đính kèm: features\/default\/ban-hang\/a\.feature/);
+  assert.equal(lastChat.stream, true);
+  // kịch bản AI đề xuất: có nút mở trình soạn thảo, cú pháp được máy kiểm tra, mở ra là bản chưa lưu của file đang đính kèm
+  await page.fill('#q', 'viết giúp kịch bản');
+  await page.click('#send');
+  await page.waitForSelector('.tools .chk.ok');
+  assert.match(await page.innerText('.tools'), /sửa ban-hang\/a\.feature/);
+  assert.equal(lastChat.messages.length, 4); // lịch sử 2 lượt gửi kèm cho AI
+  await page.reload(); // lịch sử lưu theo dự án + người dùng
+  await page.waitForSelector('.tools button');
+  assert.equal(await page.locator('.msg').count(), 4);
+  await page.click('button[data-act=open]');
+  await page.waitForURL(/editor\?path=features%2Fdefault%2Fban-hang%2Fa\.feature/);
+  await page.waitForSelector('#undoAi');
+  assert.match(await page.inputValue('#text'), /Tính năng: Mới/);
+  assert.equal(await page.innerText('#state'), '● Chưa lưu');
+  // Dừng giữa chừng: phần đã trả lời được giữ, mở lại vẫn thấy
+  await page.goto(BASE + '/chat');
+  await page.fill('#q', 'trả lời chậm');
+  await page.click('#send');
+  await page.waitForFunction(() => document.querySelector('.msg.assistant:last-child')?.innerText.includes('Đang trả lời'));
+  await page.click('#stop');
+  await page.waitForFunction(() => !document.querySelector('#send').hidden);
+  await page.reload();
+  assert.match(await page.locator('.msg.assistant').last().innerText(), /Đang trả lời[\s\S]*đã dừng/);
+  // xoá lịch sử
+  await page.click('#clear');
+  await page.click('.qc-dlg .ok');
+  await page.waitForFunction(() => !document.querySelector('.msg'));
+  assert.deepEqual((await get('/api/chat')).body.messages, []);
+}));
+
+test('Chat AI: API từ chối câu hỏi rỗng, kịch bản lạ; điện thoại 390px không tràn ngang', () => withGatewayAi(async () => {
+  const post = async (body) => { const r = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { cookie }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  assert.equal((await post({ message: '  ' })).status, 400);
+  assert.match((await post({ message: 'x', file: 'features/default/khong-co.feature' })).body.errors[0], /không còn trong dự án/);
+  assert.equal((await post({ message: 'x', file: '../../etc/passwd' })).status, 400);
+  const page = await (await (browser ??= await chromium.launch()).newContext({ extraHTTPHeaders: { cookie }, viewport: { width: 390, height: 780 }, hasTouch: true })).newPage();
+  await (await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ message: 'viết giúp kịch bản' }) })).text(); // có khối kịch bản (nội dung rộng) trong lịch sử
+  await page.goto(BASE + '/chat');
+  await page.waitForSelector('.tools button');
+  assert.equal(await page.evaluate(() => Math.max(...[...document.querySelectorAll('.msg')].map((e) => e.getBoundingClientRect().right)) <= innerWidth && document.documentElement.scrollWidth <= innerWidth), true);
+  assert.equal(await page.isVisible('#send'), true);
+}));
