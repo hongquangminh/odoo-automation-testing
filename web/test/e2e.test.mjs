@@ -243,6 +243,11 @@ test('Việc AI: liệt kê lịch sử, mở nhận xét của việc kiểm tr
   assert.equal(await page.getAttribute('#j-g1 a', 'href'), 'generate?job=g1');
   await page.click('[data-view=r1]');
   await page.waitForSelector('.ai:has-text("Kịch bản ổn")');
+  // điện thoại: khung nhận xét canh trái và nằm gọn trong màn hình (trước đây canh giữa, rộng hơn màn hình nên chữ bị cắt/phóng to)
+  await page.setViewportSize({ width: 390, height: 844 });
+  const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, right: document.querySelector('.ai').getBoundingClientRect().right, align: getComputedStyle(document.querySelector('.ai')).textAlign }));
+  assert.equal(m.align, 'left');
+  assert.ok(m.sw <= 390 && m.right <= 390, JSON.stringify(m));
 });
 
 test('AI kiểm tra: AI chạy lâu thì trang hỏi api/job đến khi có nhận xét', async () => {
