@@ -62,7 +62,7 @@ test('/huong-dan và ảnh trong trang hướng dẫn mở được (nguồn n�
   assert.equal((await fetch(`${BASE}/huong-dan/img/01-dang-nhap.png`, { headers: { cookie } })).status, 200);
 });
 
-test('/api/run-detail: lần chạy cũ hơn 50 lần vẫn xem được; id lạ hoặc dự án khác thì 404', async () => {
+test('/api/run-detail: lần chạy cũ hơn 50 lần vẫn xem được; id lạ hoặc dự án khác thì 404; /api/job id lạ báo không tìm thấy', async () => {
   const { body } = await get('/api/state');
   assert.equal(body.runs.length, 50);
   assert.ok(!body.runs.some((r) => r.id === '20261001-000000'));
@@ -75,6 +75,8 @@ test('/api/run-detail: lần chạy cũ hơn 50 lần vẫn xem được; id l�
   const inB = await fetch(`${BASE}/api/run-detail?id=20261001-000000`, { headers: { cookie, 'x-project': other } });
   assert.equal(inB.status, 404);
   assert.match((await inB.json()).errors[0], /dự án khác/);
+  // /api/job: id lạ báo không tìm thấy
+  assert.match((await get('/api/job?id=khong-co')).body.errors[0], /Không tìm thấy/);
 });
 
 const newPage = async () => { browser ??= await chromium.launch(); return (await browser.newContext({ extraHTTPHeaders: { cookie } })).newPage(); };
@@ -249,7 +251,7 @@ test('Sinh AI: phải tích đã xem cảnh báo mới lưu được, ghi đè h
   assert.equal(runs, 0);
 });
 
-test('Sinh AI: việc chạy nền, trang hỏi api/job và hiện tiến độ, nút Dừng gửi lệnh dừng', async () => {
+test('Sinh AI: việc chạy nền, trang hỏi api/job và hiện tiến độ, nút Dừng gửi lệnh dừng; mở kết quả một việc đã chạy bằng ?job=', async () => {
   const page = await newPage();
   let polls = 0, stopped = 0;
   const j = (r, o) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
@@ -266,15 +268,13 @@ test('Sinh AI: việc chạy nền, trang hỏi api/job và hiện tiến độ,
   assert.equal(polls, 3);
   assert.equal(stopped, 1);
   assert.match(await page.inputValue('#text'), /Tính năng: AI/);
-});
 
-test('Sinh AI: mở kết quả một việc đã chạy bằng ?job=', async () => {
-  const page = await newPage();
-  await page.route('**/api/job?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Đã sinh', notes: [], warnings: [], feature: FEATURE('Từ việc cũ'), file: 'cu.xlsx', menusKnown: true }) }));
-  await page.goto(BASE + '/generate?job=abc');
-  await page.waitForSelector('#out:not([hidden])');
-  assert.match(await page.inputValue('#text'), /Từ việc cũ/);
-  assert.match(await page.innerText('#source'), /cu\.xlsx.*Việc AI/);
+  const old = await newPage();
+  await old.route('**/api/job?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ summary: 'Đã sinh', notes: [], warnings: [], feature: FEATURE('Từ việc cũ'), file: 'cu.xlsx', menusKnown: true }) }));
+  await old.goto(BASE + '/generate?job=abc');
+  await old.waitForSelector('#out:not([hidden])');
+  assert.match(await old.inputValue('#text'), /Từ việc cũ/);
+  assert.match(await old.innerText('#source'), /cu\.xlsx.*Việc AI/);
 });
 
 test('Việc AI: liệt kê lịch sử, mở nhận xét của việc kiểm tra, việc sinh dẫn sang trang sinh', async () => {
@@ -525,10 +525,6 @@ test('Soạn kịch bản: bấm Lưu không tự gọi AI, chỉ nút AI kiểm
   await page.click('#aibtn');
   await page.waitForFunction(() => document.querySelector('#ai').textContent.includes('Ổn'));
   assert.equal(ai, 1);
-});
-
-test('/api/job: id lạ báo không tìm thấy', async () => {
-  assert.match((await get('/api/job?id=khong-co')).body.errors[0], /Không tìm thấy/);
 });
 
 const aiDraft = async (page) => {

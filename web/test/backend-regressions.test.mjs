@@ -71,16 +71,14 @@ after(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test('#142 /check reports the same cross-file ID conflict as /save', async () => {
+test('#142 /check reports the same cross-file ID conflict as /save, allows replacing the current file and ignores other projects', async () => {
   const text = FEATURE('SO-1');
   const check = await request('/api/check?path=features/default/new.feature', { method: 'POST', body: text });
   const save = await request('/api/save?path=features/default/new.feature', { method: 'POST', body: text });
   assert.equal(save.status, 400);
   assert.match(check.body.errors[0] || '', /@id:SO-1.*features\/default\/a.feature/);
   assert.deepEqual(check.body.errors, save.body.errors);
-});
 
-test('#142 /check allows replacing the current file and ignores other projects', async () => {
   for (const id of ['SO-1', 'OTHER-1']) {
     const checked = await request('/api/check?path=' + FILE, { method: 'POST', body: FEATURE(id) });
     assert.deepEqual(checked.body.errors, []);
@@ -100,13 +98,11 @@ test('#144 startup repairs interrupted schedules and runs older than the first p
   assert.match(run.note, /Server.*khởi động lại/);
 });
 
-test('#145 /state retains UAT history behind more than 200 newer Dev runs', async () => {
+test('#145 /state retains UAT history behind more than 200 newer Dev runs and scans project run history once', async () => {
   const state = await request('/api/state', { headers: { 'x-env': 'uat' } });
   assert.equal(state.body.runs.length, 50);
   assert.deepEqual(state.body.hist[FILE]?.h.map(({ id, status }) => ({ id, status })), [{ id: '20260915-000000', status: 'failed' }]);
-});
 
-test('#145 /state scans project run history once', async () => {
   const before = readFileSync(join(root, 'scans.txt'), 'utf8').split('\n').length;
   assert.equal((await request('/api/state')).status, 200);
   const after = readFileSync(join(root, 'scans.txt'), 'utf8').split('\n').length;

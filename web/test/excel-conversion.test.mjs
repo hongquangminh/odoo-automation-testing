@@ -24,21 +24,17 @@ async function convert(rows) {
   }
 }
 
-test('Excel retains an empty value for filling or checking a field', async () => {
-  const feature = await convert([['Nhập', 'Customer', ''], ['Kiểm tra trường', 'Reference', '']]);
-  assert.match(feature, /\* nhập "Customer" là ""\n/);
-  assert.match(feature, /\* kiểm tra trường "Reference" là ""\n/);
-});
+test('Excel: giữ giá trị rỗng và số 0, giữ quy ước 0/1 đối số, vẫn từ chối thừa đối số', async () => {
+  const empty = await convert([['Nhập', 'Customer', ''], ['Kiểm tra trường', 'Reference', '']]);
+  assert.match(empty, /\* nhập "Customer" là ""\n/);
+  assert.match(empty, /\* kiểm tra trường "Reference" là ""\n/);
 
-test('Excel keeps zero and existing zero/one argument column conventions', async () => {
   const feature = await convert([['Lưu', '', ''], ['Bấm nút', 'New', ''], ['Kiểm tra trạng thái', '', 'Draft'], ['Sửa dòng', 'Item > Quantity', 0]]);
   assert.match(feature, /\* lưu\n/);
   assert.match(feature, /\* bấm nút "New"\n/);
   assert.match(feature, /\* kiểm tra trạng thái là "Draft"\n/);
   assert.match(feature, /\* sửa dòng "Item > Quantity" là "0"\n/);
-});
 
-test('Excel still rejects extra arguments for a one argument action', async () => {
   await assert.rejects(convert([['Bấm nút', 'New', 'unexpected']]), (error) => {
     assert.match(error.stderr, /cần 1 giá trị.*nhưng có 2/);
     return true;
