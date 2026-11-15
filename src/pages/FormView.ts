@@ -40,14 +40,15 @@ export class FormView {
       await expect(menu.locator('.o_loading')).toHaveCount(0, { timeout: 3_000 });
       await expect(matches.first()).toBeVisible({ timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
-    const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`) });
+    // hasText không phân biệt hoa/thường nên so khớp chính xác và kiểm tra giá trị cũng vậy (kịch bản ghi "ncc công ty", Odoo hiện "NCC Công Ty")
+    const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`, 'i') });
     const candidates = await exact.count() ? exact : matches;
     if (await candidates.count() !== 1) throw new Error(`Có nhiều gợi ý khớp "${text}". Nhập tên đầy đủ để chọn đúng bản ghi.`);
     const item = candidates.first();
     await item.click();
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
-    if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
+    if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text), 'i'));
     if (key) this.picked.set(key, { input, text });
   }
 
@@ -81,6 +82,8 @@ export class FormView {
 
   /** Dòng hóa đơn mua ẩn cột Product (cột tùy chọn): bật lên để chọn sản phẩm */
   private async showProductColumn(list: Locator) {
+    // cột đang hiện (nhận theo tên kỹ thuật để không phụ thuộc ngôn ngữ: "Sản phẩm" ở tiếng Việt)
+    if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return;
     if (await list.locator('thead th').filter({ hasText: /^\s*Product\s*$/ }).count()) return;
     const toggle = list.locator('.o_optional_columns_dropdown_toggle, .o_optional_columns_dropdown button').first();
     if (!(await toggle.count())) return;

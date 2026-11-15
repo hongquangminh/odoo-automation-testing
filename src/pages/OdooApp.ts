@@ -36,7 +36,11 @@ export class OdooApp {
     if (item) {
       // đợi màn hình đổi sang menu mới: nếu không, Accounting còn dashboard cũ thì bước kế tiếp bấm nhầm nút của dashboard
       const before = this.page.url();
-      await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: item }).first().click();
+      // khớp nguyên tên trước như openApp: mục ghi "Rules" không được nhận nhầm một mục chứa chữ đó đứng trước (vd "Putaway Rules")
+      const items = this.page.locator('.o-dropdown--menu .dropdown-item');
+      const exact = items.filter({ hasText: new RegExp(`^\\s*${escapeRegex(item)}\\s*$`, 'i') });
+      await items.first().waitFor();
+      await ((await exact.count()) ? exact : items.filter({ hasText: item })).first().click();
       await expect(this.page).not.toHaveURL(before).catch(() => {}); // menu trùng màn hình đang mở thì URL không đổi
     }
     await this.waitReady();
