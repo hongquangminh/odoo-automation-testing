@@ -70,7 +70,8 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Nhập': async ({ page, form }, label, value) => {
     const input = await fieldInput(page, label);
     // many2one (cả biến thể avatar như Customer trên đơn bán): chọn gợi ý khớp trong danh sách thả xuống, không chỉ gõ chữ
-    if (await input.evaluate((el) => el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]'))) {
+    // ô tên đầu form của Liên hệ cũng là ô gợi ý (partner_autocomplete) nhưng tên mới không có trong gợi ý: chỉ gõ chữ
+    if (await input.evaluate((el) => !el.closest('h1') && (el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]')))) {
       const clears = await input.evaluate((el) => !!el.closest('[name="purchase_vendor_bill_id"]'));
       // Odoo 17 không gắn id lên <input> nên fieldInput trả cả ô widget: lấy <input> bên trong
       const box = (await input.evaluate((el) => el.matches('input'))) ? input : input.locator('input').first();
@@ -170,6 +171,12 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
   if (/^(tên|name)\b/i.test(label) && !(await labelEl.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
     const title = page.locator('.o_form_view h1 input:visible').first();
     if (await title.count()) return title;
+  }
+  // Email/Điện thoại ở đầu form là ô có icon và placeholder, không có nhãn
+  const icon = /^e-?mail$/i.test(label) ? 'email' : /^(phone|mobile|điện thoại|di động)$/i.test(label) ? 'phone|mobile' : '';
+  if (icon && !(await labelEl.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
+    const field = page.locator('.o_form_view .o_field_widget').filter({ has: page.locator('input') }).and(page.locator(icon.split('|').map((n) => `[name*="${n}"]`).join(', '))).first();
+    if (await field.count()) return field.locator('input').first();
   }
   await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });
   const id = await labelEl.getAttribute('for');
