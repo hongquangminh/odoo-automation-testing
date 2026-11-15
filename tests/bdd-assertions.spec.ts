@@ -9,6 +9,7 @@ test('field assertions: reject longer input and readonly values; verify an empty
   await expect(expectFieldValue(page.locator('.readonly'), 'Company A', 100)).rejects.toThrow();
   await expectFieldValue(page.locator('#empty'), '');
   await expectFieldValue(page.locator('.widget'), 'Company A');
+  await expectFieldValue(page.locator('.widget'), 'company a'); // hoa/thường không tính
 });
 
 test('line assertions: compare the entire numeric value while allowing Odoo formatting; reject partial text; verify an active edit input', async ({ page }) => {

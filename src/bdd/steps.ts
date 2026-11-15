@@ -79,7 +79,22 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     }
     // field ngày (Bill Date...) là ô bao quanh một <input>
     const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();
-    await field.fill(await localDate(page, value));
+    const text = await localDate(page, value);
+    await field.fill(text);
+    // field lựa chọn (Selection, vd "Loại Liên Hệ") ở Odoo 19 là ô nhập mở danh sách thả xuống: chữ gõ vào chưa phải giá trị, phải bấm dòng khớp
+    const items = page.locator('.o-dropdown--menu [role="menuitem"]').filter({ visible: true });
+    const isSelection = await field.evaluate((el) => !!el.closest('.o_field_selection'));
+    if (await items.first().waitFor({ state: 'visible', timeout: isSelection ? 3_000 : 300 }).then(() => true, () => false)) {
+      const names = (await items.allInnerTexts()).map((t) => t.trim());
+      const same = (t: string) => t.toLowerCase() === text.trim().toLowerCase();
+      const at = names.findIndex(same);
+      if (at < 0 && isSelection) throw new Error(`Không có lựa chọn "${text}" cho "${label}". Các lựa chọn: ${names.join(', ')}`);
+      if (at >= 0) {
+        await items.nth(at).click();
+        await expect(items).toHaveCount(0);
+        return;
+      }
+    }
     await field.press('Tab');
   },
 
@@ -178,8 +193,16 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
     const field = page.locator('.o_form_view .o_field_widget').filter({ has: page.locator('input') }).and(page.locator(icon.split('|').map((n) => `[name*="${n}"]`).join(', '))).first();
     if (await field.count()) return field.locator('input').first();
   }
+  // field nằm ở tab khác của form (Chi Tiết Liên Hệ...): kịch bản của QC không có bước bấm tab nên mở lần lượt từng tab tới khi thấy nhãn
+  if (!(await labelEl.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false))) {
+    const tabs = page.locator('.o_form_view .o_notebook .nav-link:visible');
+    for (let i = 0, n = await tabs.count(); i < n; i++) {
+      await tabs.nth(i).click();
+      if (await labelEl.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) break;
+    }
+  }
   await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });
-  const id = await labelEl.getAttribute('for');
+  const id =await labelEl.getAttribute('for');
   // field chỉ đọc không có input: lấy cả ô widget
   const target = page.locator(`[id="${id}"]`);
   return (await target.count()) ? target : page.locator(`.o_field_widget[name="${id?.replace(/_\d+$/, '')}"]`).first();
