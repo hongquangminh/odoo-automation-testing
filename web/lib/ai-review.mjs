@@ -171,8 +171,8 @@ export async function complete(ai, system, schema, user) {
     return d.choices?.[0]?.message?.content;
   }
   const model = ai.model || DEFAULT_MODEL;
-  // fallbacks/effort chỉ có ở các model Claude đời mới
-  const modern = /^claude-(opus-5|fable-5-1|sonnet-5-5)/.test(model);
+  // fallbacks/effort chỉ có ở các model Claude đời mới (Opus 5/5.5, Sonnet 5.5, Fable 5.1/5.2)
+  const modern = /^claude-(opus-5|fable-5-[12]|sonnet-5-5)/.test(model);
   const response = await new Anthropic({ apiKey: ai.apiKey }).beta.messages.create({
     model,
     max_tokens: 16000,

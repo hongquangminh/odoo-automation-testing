@@ -14,3 +14,7 @@ data
 backup-*
 features
 testcases
+.github
+docs/superpowers
+web/test
+blob-report
