@@ -62,9 +62,10 @@ export async function expectStat(page: Page, labels: string[], value: string, ti
   await expect.poll(read, { timeout }).toBe(value);
 }
 
-/** Dấu "Paid / In Payment / Partial" trên hóa đơn; "Not Paid" = chưa có dấu nào. */
+/** Dấu "Paid / In Payment / Partial" trên hóa đơn; "Not Paid" = chưa có dấu nào. "Paid" chấp nhận cả "In Payment": Odoo chỉ đổi sang Paid sau khi khớp sao kê ngân hàng. */
 export async function expectPayment(page: Page, labels: string[], timeout = 10_000) {
   const want = labels.map((l) => l.trim().toLowerCase());
+  if (want.includes('paid')) want.push('in payment');
   await expect.poll(async () => {
     const ribbons = (await page.locator('.o_form_view .o_widget_web_ribbon .ribbon').filter({ visible: true }).evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim().toLowerCase()))).filter(Boolean);
     return ribbons.length ? ribbons.find((r) => want.includes(r)) ?? ribbons[0] : 'not paid';

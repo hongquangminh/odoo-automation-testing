@@ -26,12 +26,22 @@ if (major >= 18) await call('res.users', 'write', [await call('res.users', 'sear
 for (const name of names('Khách hàng')) await ensure('res.partner', [['name', '=', name]], { name, is_company: true });
 for (const name of names('Nhà cung cấp')) await ensure('res.partner', [['name', '=', name]], { name, is_company: true });
 
-const goods = names('Sản phẩm').filter((n) => !n.startsWith('Dịch vụ'));
+const goods = names('Sản phẩm').filter((n) => !n.startsWith('Dịch vụ'));  // gồm cả hàng tồn kho và thành phẩm
 const services = names('Sản phẩm').filter((n) => n.startsWith('Dịch vụ'));
+// Hai sản phẩm cho mẫu tồn kho / định mức: "Hàng tồn kho Demo" theo dõi tồn kho (Odoo 17: loại lưu kho, 18+: Track Inventory), "Thành phẩm lắp ráp Demo" có BoM 3 nguyên liệu cho 1 thành phẩm
+const tracked = goods.find((n) => n.startsWith('Hàng tồn kho'));
+const assembled = goods.find((n) => n.startsWith('Thành phẩm'));
 // Hàng hóa "consu" (không theo dõi tồn) như môi trường mẫu: phiếu giao luôn ở trạng thái Ready dù kho trống
 const base = { sale_ok: true, purchase_ok: true, available_in_pos: true, list_price: 100000 };
-for (const name of goods) await ensure('product.template', [['name', '=', name]], { ...base, type: 'consu', name });
+const storable = major >= 18 ? { type: 'consu', is_storable: true } : { detailed_type: 'product' };
+for (const name of goods) await ensure('product.template', [['name', '=', name]], { ...base, ...(name === tracked ? storable : { type: 'consu' }), name });
 for (const name of services) await ensure('product.template', [['name', '=', name]], { ...base, type: 'service', name });
+
+const tmpl = (name) => find('product.template', [['name', '=', name]]);
+if (tracked && assembled && !(await find('mrp.bom', [['product_tmpl_id', '=', await tmpl(assembled)]]))) {
+  const component = await find('product.product', [['name', '=', tracked]]);
+  await call('mrp.bom', 'create', [{ product_tmpl_id: await tmpl(assembled), product_qty: 1, bom_line_ids: [[0, 0, { product_id: component, product_qty: 3 }]] }]);
+}
 
 // Cửa hàng POS: mẫu dùng "Cửa Hàng POS" với phương thức "Cash" và "Card". Odoo 17 chỉ có sẵn Cash/Bank và mỗi Cash chỉ gắn được 1 cửa hàng, nên tạo phương thức riêng cho cửa hàng này
 const pos = await ensure('pos.config', [['name', '=', 'Cửa Hàng POS']], { name: 'Cửa Hàng POS' });

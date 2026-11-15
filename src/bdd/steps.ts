@@ -7,7 +7,7 @@ import { escapeRegex } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
 import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
-import { buttonLocator, dismissConfirm, TEXT_ALIASES, textLocator } from './compat';
+import { buttonLocator, dismissConfirm, OPENS_SAME_LABEL_DIALOG, presentLabel, TEXT_ALIASES, textLocator } from './compat';
 import { odooMajor } from '../odoo-version';
 import { config } from '../config';
 import { OdooRpc } from '../odoo-rpc';
@@ -61,7 +61,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     const major = await odooMajor(page.request);
     // hộp thoại xác nhận "Ok" chỉ có từ Odoo 19; bản cũ hủy luôn nên bỏ qua nếu không thấy hộp thoại
     if (await dismissConfirm(page, text, major)) return;
-    await buttonLocator(page, text, await other(page, text)).click();
+    // hộp thoại đang mở thì nút trong hộp thoại thắng nút cùng nhãn nằm sau lớp phủ
+    const dialog = page.locator('.modal:visible');
+    const names = await other(page, text);
+    const scope = (await dialog.count()) ? dialog.last() : page;
+    const label = await presentLabel(scope, text);
+    await (label ? buttonLocator(scope, label, names, false) : buttonLocator(scope, text, names)).click();
+    if (OPENS_SAME_LABEL_DIALOG.has(text) && !(await dialog.count())) await dialog.first().waitFor({ timeout: 10_000 });
     // đổi kiểu xem (List View...): đợi kiểu mới hiện xong, nếu không nút "New" kế tiếp còn bấm vào kiểu cũ (Kanban tạo nhanh) khi máy chủ chậm
     const view = /^(\w+) View$/.exec(text);
     if (view) await page.locator(`.o_switch_view.o_${view[1].toLowerCase()}.active`).waitFor({ timeout: 10_000 }).catch(() => {}); // shortcut: tên class đoán từ nhãn, không khớp thì thôi chờ
