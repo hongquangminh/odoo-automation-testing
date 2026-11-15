@@ -16,4 +16,6 @@ export const lowerJs = (js) => {
 // chỉ <script> inline chạy JS (bỏ qua src=, type=application/json...)
 export const lowerHtml = (html) => html.replace(/(<script(?![^>]*\bsrc=)(?![^>]*\btype=(?!["']?(?:module|text\/javascript)))[^>]*>)([\s\S]*?)(<\/script>)/g, (_, open, js, close) => open + lowerJs(js) + close);
 
-export const COMPAT = `<script>${readFileSync(join(import.meta.dirname, '..', 'public', 'compat.js'), 'utf8')}</script>`;
+const inline = (f) => `<script>${readFileSync(join(import.meta.dirname, '..', 'public', f), 'utf8')}</script>`;
+export const COMPAT = inline('compat.js');
+export const ICONS = inline('icons.js'); // bộ icon SVG thay emoji, chèn cùng COMPAT

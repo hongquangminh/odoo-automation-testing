@@ -89,7 +89,7 @@ export async function handle({ req, res, p, q, url, session, role, visible, ids,
       if (!files.length) return json(res, { errors: [gone ? `Cả ${gone} file lỗi đã bị xoá khỏi dự án, không còn gì để chạy lại` : 'Lần chạy này không có kịch bản lỗi nào'] }, 400);
       return json(res, { id: startRun(files, undefined, project, target, { retryOf: from, titles }), files: files.length, cases, gone });
     }
-    if (!conn.odooUrl || !conn.odooUser || !conn.odooPassword) return json(res, { errors: [env ? `Môi trường "${env.name}" chưa đủ thông tin: admin vào ⚙ Cấu hình dự án, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu` : 'Dự án chưa có môi trường Odoo nào: admin vào ⚙ Cấu hình dự án để thêm'] }, 400);
+    if (!conn.odooUrl || !conn.odooUser || !conn.odooPassword) return json(res, { errors: [env ? `Môi trường "${env.name}" chưa đủ thông tin: admin vào Cấu hình dự án, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu` : 'Dự án chưa có môi trường Odoo nào: admin vào Cấu hình dự án để thêm'] }, 400);
     const tag = q('tag');
     const files = tag ? listCases(project.id).filter((c) => c.tags.includes(tag)).map((c) => c.path)
       : url.searchParams.getAll('file').map(qc).filter((f) => f && existsSync(join(ROOT, f)));

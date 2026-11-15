@@ -67,7 +67,7 @@
 <script src="nav.js"></script>
 <header class="pg-head">
   <div><p class="pg-eyebrow">Quản trị dự án</p><h1>Cấu hình dự án</h1><p class="muted">Quản lý kết nối, quyền truy cập và AI cho <b id="title"></b>. Chỉ áp dụng cho dự án đang chọn ở thanh trên.</p></div>
-  <span><span class="status bad" id="dirtyBadge" role="status" hidden>● Chưa lưu thay đổi</span> <span class="status wait" id="savingBadge" role="status" hidden>Đang lưu…</span></span>
+  <span><span class="status bad" id="dirtyBadge" role="status" hidden><i data-ic="dot"></i> Chưa lưu thay đổi</span> <span class="status wait" id="savingBadge" role="status" hidden>Đang lưu…</span></span>
 </header>
 <div id="page" hidden>
   <div class="tabs" role="tablist">
@@ -81,7 +81,7 @@
 
   <section class="pane" id="p-project" role="tabpanel" aria-labelledby="tab-project">
     <h2>Thông tin dự án</h2>
-    <p class="muted">Mỗi dự án có bộ kịch bản, môi trường và lịch sử chạy riêng. Tên hiện ở thanh trên để QC chọn (vd tên khách hàng). Tạo dự án mới bằng nút ＋ Tạo dự án ở thanh trên.</p>
+    <p class="muted">Mỗi dự án có bộ kịch bản, môi trường và lịch sử chạy riêng. Tên hiện ở thanh trên để QC chọn (vd tên khách hàng). Tạo dự án mới bằng nút Tạo dự án ở thanh trên.</p>
     <form id="fp">
       <input id="name" aria-label="Tên dự án" required>
       <div class="acts"><button type="submit">Lưu tên dự án</button></div>
@@ -137,7 +137,7 @@
       <label for="aiModel">Model <span class="muted">(bấm "Kiểm tra kết nối AI" để chọn trong danh sách, hoặc gõ tên)</span></label>
       <div class="combo" id="modelBox">
         <input id="aiModel" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="modelList">
-        <button type="button" class="combo-toggle alt" id="modelToggle" aria-label="Mở danh sách model" hidden>▾</button>
+        <button type="button" class="combo-toggle alt" id="modelToggle" aria-label="Mở danh sách model" hidden><i data-ic="chevron-down"></i></button>
         <ul class="combo-list" id="modelList" role="listbox" hidden></ul>
       </div>
       <div class="acts">
@@ -196,7 +196,7 @@ let view = null;
 let slots = []; // dữ liệu demo của bộ test mẫu (templates/manifest.json)
 let editing; // undefined = không mở form; null = đang thêm mới; id = đang sửa môi trường đó
 const conn = new Map(); // id môi trường → { cls, text } kết quả "Kiểm tra kết nối" trong phiên này
-const badge = (cls, text) => `<span class="badge ${cls}">${esc(text)}</span>`;
+const badge = (cls, text, icon) => `<span class="badge ${cls}">${icon ? qcIcon(icon) + ' ' : ''}${esc(text)}</span>`;
 const aiForm = () => ({ provider: $('#aiProvider').value, baseUrl: $('#aiBaseUrl').value, apiKey: $('#aiApiKey').value, model: $('#aiModel').value });
 
 const TABS = ['project', 'env', 'users', 'ai', 'schedule', 'notify'];
@@ -234,7 +234,7 @@ const envForm = (e) => `<form class="card" id="fe" data-id="${e ? e.id : ''}">
   <div class="acts"><button type="button" class="alt" data-act="testForm">Kiểm tra kết nối</button><button type="submit">Lưu môi trường</button><button type="button" class="alt" data-act="cancel">Thôi</button><span id="formStatus"></span></div>
 </form>`;
 
-const connBadge = (id) => { const c = conn.get(id); return c ? badge(c.cls, c.text) : badge('', 'Chưa kiểm tra kết nối'); };
+const connBadge = (id) => { const c = conn.get(id); return c ? badge(c.cls, c.text, c.icon) : badge('', 'Chưa kiểm tra kết nối'); };
 const setConn = (id, c) => { conn.set(id, c); const st = $(`.card[data-id="${id}"] .st`); if (st) st.innerHTML = connBadge(id); };
 
 function envCard(e) {
@@ -292,7 +292,7 @@ function nextVN(time, days, from = Date.now()) {
   }
   return null;
 }
-const sendText = () => { const r = recipients(); return r.length ? `Gửi kết quả tới ${r.join(', ')}` : '⚠ Chưa có nơi nhận nào, vào tab Thông báo để thêm'; };
+const sendText = () => { const r = recipients(); return r.length ? `Gửi kết quả tới ${r.join(', ')}` : 'Chưa có nơi nhận nào, vào tab Thông báo để thêm'; };
 const schCard = (s) => `<div class="card" data-id="${s.id}">
   <h3>${esc(s.name)} ${s.enabled ? '' : badge('', 'Đang tắt')} ${s.waiting ? badge('warn', 'Đã đến giờ, đang chờ lần chạy khác xong') : ''}</h3>
   <dl><dt>Môi trường</dt><dd>${esc(view.envs.find((e) => e.id === s.envId)?.name)}</dd><dt>Chạy</dt><dd>${s.tag ? `@${esc(s.tag)}` : 'Tất cả kịch bản'}</dd><dt>Giờ</dt><dd>${s.time} · ${dayText(s.days)}</dd>
@@ -308,7 +308,7 @@ function schSummary() {
   const env = view.envs.find((e) => e.id === $('#sEnv').value)?.name || '(chưa chọn môi trường)';
   const next = $('#sEnabled').checked && days.length ? nextVN(time, days) : null;
   $('#sSum').innerHTML = `<b>Tóm tắt:</b> chạy ${$('#sTag').value ? `kịch bản @${esc($('#sTag').value)}` : 'tất cả kịch bản'} trên <b>${esc(env)}</b> lúc <b>${esc(time)}</b> (giờ Việt Nam), ${days.length ? esc(dayText(days)) : '<b style="color:var(--bad)">chưa chọn ngày nào</b>'}.<br>`
-    + `${$('#sEnabled').checked ? (next ? `Lần chạy tới: <b>${esc(vnTime(next))}</b>.` : '') : 'Lịch đang tắt, sẽ không chạy.'} ${$('#sOnlyFail').checked ? 'Chỉ gửi tin khi có lỗi. ' : 'Gửi tin mỗi lần chạy xong. '}${esc(sendText())}.`;
+    + `${$('#sEnabled').checked ? (next ? `Lần chạy tới: <b>${esc(vnTime(next))}</b>.` : '') : 'Lịch đang tắt, sẽ không chạy.'} ${$('#sOnlyFail').checked ? 'Chỉ gửi tin khi có lỗi. ' : 'Gửi tin mỗi lần chạy xong. '}${recipients().length ? '' : qcIcon('alert') + ' '}${esc(sendText())}.`;
 }
 document.addEventListener('input', (e) => e.target.closest('#fs') && schSummary());
 document.addEventListener('change', (e) => e.target.closest('#fs') && schSummary());
@@ -363,8 +363,8 @@ function toggleBase() {
 }
 // mỗi thao tác lưu trả về cấu hình mới nhất của dự án
 const apply = (ok) => (r) => { if (r.errors) { msg(r.errors.join('\n')); return false; } show(r); msg(ok, 'info'); return true; };
-const aiState = (cls, text) => { const b = $('#aiStatus'); b.hidden = !text; b.className = 'badge ' + cls; b.textContent = text; };
-const result = (r) => (r.ok ? { cls: 'ok', text: '✔ ' + r.message } : { cls: 'bad', text: '✘ ' + (r.message || r.errors.join(' ')) });
+const aiState = (cls, text, icon) => { const b = $('#aiStatus'); b.hidden = !text; b.className = 'badge ' + cls; b.innerHTML = (icon && text ? qcIcon(icon) + ' ' : '') + esc(text); };
+const result = (r) => (r.ok ? { cls: 'ok', icon: 'check', text: r.message } : { cls: 'bad', icon: 'x', text: r.message || r.errors.join(' ') });
 
 let dirtyForm = null; // form đang có thay đổi chưa lưu, để "Lưu rồi tiếp tục" gửi đúng form đó
 /** Còn thay đổi chưa lưu: hỏi ở lại / bỏ / lưu rồi tiếp tục. true = được đi tiếp (đã bỏ hoặc đã lưu thành công) */
@@ -437,7 +437,7 @@ $('#envs').onclick = async (e) => {
     const form = $('#fe'), status = $('#formStatus'), body = envBody();
     status.innerHTML = badge('', 'Đang kiểm tra…');
     const r = result(await testPost(e.target, 'api/admin/env/test', body));
-    if (form.isConnected) status.innerHTML = JSON.stringify(envBody()) === JSON.stringify(body) ? badge(r.cls, r.text) : badge('', 'Thông tin đã đổi, kiểm tra lại để cập nhật kết quả');
+    if (form.isConnected) status.innerHTML = JSON.stringify(envBody()) === JSON.stringify(body) ? badge(r.cls, r.text, r.icon) : badge('', 'Thông tin đã đổi, kiểm tra lại để cập nhật kết quả');
   }
   const used = view.schedules.filter((x) => x.envId === id);
   if (act === 'del' && await ask({ title: `Xoá môi trường ${env.name}?`, text: `${used.length ? `${used.length} lịch chạy dùng môi trường này cũng bị xoá (${used.map((x) => x.name).join(', ')}). ` : ''}Link ticket đã gắn cho môi trường này cũng bị gỡ. Lịch sử chạy cũ vẫn giữ tên môi trường.`, ok: used.length ? 'Xoá môi trường và lịch' : 'Xoá môi trường', danger: true })) {
@@ -488,10 +488,10 @@ $('#fn').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu nơi nh�
 $('#testNotify').onclick = async () => {
   const b = $('#notifyStatus'); b.hidden = false; b.className = 'badge'; b.textContent = 'Đang gửi…'; $('#notifyDetail').innerHTML = '';
   const r = await testPost($('#testNotify'), 'api/admin/notify/test');
-  if (r.errors) { b.className = 'badge bad'; b.textContent = '✘ ' + r.errors.join(' '); return; }
-  b.className = 'badge ' + (r.ok ? 'ok' : 'bad'); b.textContent = r.ok ? '✔ Đã gửi tin thử' : '✘ ' + (r.channels.length ? 'Có kênh gửi lỗi' : r.message);
+  if (r.errors) { b.className = 'badge bad'; b.innerHTML = qcIcon('x') + ' ' + esc(r.errors.join(' ')); return; }
+  b.className = 'badge ' + (r.ok ? 'ok' : 'bad'); b.innerHTML = qcIcon(r.ok ? 'check' : 'x') + ' ' + esc(r.ok ? 'Đã gửi tin thử' : r.channels.length ? 'Có kênh gửi lỗi' : r.message);
   // kết quả từng kênh, kênh lỗi kèm lý do
-  $('#notifyDetail').innerHTML = r.channels.map((c) => `<p>${badge(c.ok ? 'ok' : 'bad', c.ok ? '✔ ' + c.channel + ': gửi được' : '✘ ' + c.channel + ': ' + c.message)}</p>`).join('');
+  $('#notifyDetail').innerHTML = r.channels.map((c) => `<p>${badge(c.ok ? 'ok' : 'bad', c.ok ? c.channel + ': gửi được' : c.channel + ': ' + c.message, c.ok ? 'check' : 'x')}</p>`).join('');
 };
 
 // Tab AI
@@ -518,7 +518,7 @@ $('#testAi').onclick = async () => {
   const ai = aiForm(), r = await testPost($('#testAi'), 'api/admin/ai-models', { ai });
   if (JSON.stringify(aiForm()) !== JSON.stringify(ai)) return aiState('', 'Thông tin AI đã đổi, kiểm tra lại để lấy danh sách model');
   setModels(r.models || []);
-  const s = result(r); aiState(s.cls, s.text + (r.ok ? '. Bấm vào ô Model để chọn rồi Lưu.' : ''));
+  const s = result(r); aiState(s.cls, s.text + (r.ok ? '. Bấm vào ô Model để chọn rồi Lưu.' : ''), s.icon);
   if (r.ok) openModels(true);
 };
 $('#fa').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu cấu hình AI.')(await post('api/admin/project', { name: view.name, ai: aiForm() })); };

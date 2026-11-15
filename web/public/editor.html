@@ -36,7 +36,7 @@
 <script src="nav.js"></script>
 <header class="pg-head">
   <div><p class="pg-eyebrow">Soạn thảo</p><h1>Soạn kịch bản Gherkin</h1></div>
-  <div class="pg-actions"><a class="btn alt" href="./">← Kịch bản kiểm thử</a></div>
+  <div class="pg-actions"><a class="btn alt" href="./"><i data-ic="arrow-left"></i> Kịch bản kiểm thử</a></div>
 </header>
 <div class="grid">
   <div>
@@ -54,7 +54,7 @@
     <div id="ai"></div>
     <div class="row">
       <button id="check" class="alt">Kiểm tra cú pháp</button>
-      <button id="aibtn" class="alt" hidden>🤖 AI kiểm tra</button>
+      <button id="aibtn" class="alt" hidden><i data-ic="bot"></i> AI kiểm tra</button>
       <button id="save" class="alt">Lưu</button>
       <button id="run">Lưu và chạy</button>
     </div>
@@ -95,7 +95,7 @@ const setState = (isDirty) => {
   if (!isDirty) { $('#applied').innerHTML = ''; $('#undo').hidden = true; undoState = null; } // đã lưu thì không còn gì để hoàn tác
   dirty = isDirty;
   const st = $('#state'); st.hidden = !isDirty && !savedPath;
-  st.textContent = isDirty ? '● Chưa lưu' : '✔ Đã lưu'; st.className = 'status ' + (isDirty ? 'bad' : '');
+  st.innerHTML = isDirty ? qcIcon('dot') + ' Chưa lưu' : qcIcon('check') + ' Đã lưu'; st.className = 'status ' + (isDirty ? 'bad' : '');
 };
 addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 let project = '';
@@ -278,7 +278,7 @@ async function check() {
   if (counts.other) parts.push(`${counts.other} cảnh báo khác`);
   const sum = [parts.length && `Tổng hợp: ${parts.join(', ')}.`, counts.pos && `Đã bỏ qua ${counts.pos} bước trong màn hình bán hàng POS (không đối chiếu được với form Odoo).`].filter(Boolean).join(' ');
   const head = rest.length ? 'Cú pháp đúng, nhưng có nhãn không thấy trên Odoo:' : placeholders.length ? 'Cú pháp đúng, nhưng còn giá trị giữ chỗ chưa điền.' : 'Cú pháp đúng, mọi bước đều hợp lệ và khớp nhãn trên Odoo.';
-  msg([head, sum, rest.length && '⚠ ' + rest.join('\n⚠ ')].filter(Boolean).join('\n'), warnings.length ? 'warn' : 'info');
+  msg([head, sum, rest.length && '• ' + rest.join('\n• ')].filter(Boolean).join('\n'), warnings.length ? 'warn' : 'info');
   if (fixes.length || placeholders.length) showHelp(fixes, placeholders);
   return true;
 }
@@ -301,7 +301,7 @@ async function save() {
     savedPath = r.path;
     history.replaceState(null, '', '?path=' + encodeURIComponent(r.path));
     setState($('#text').value !== body || $('#name').value !== name); // vừa sửa tiếp trong lúc chờ lưu thì vẫn còn chưa lưu
-    msg('Đã lưu ' + r.path + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length ? 'warn' : 'info');
+    msg('Đã lưu ' + r.path + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n• ' + r.warnings.join('\n• ') : ''), r.warnings.length ? 'warn' : 'info');
     return r.path;
   } finally { saving = false; }
 }
@@ -319,14 +319,14 @@ fetch('api/state').then((r) => r.json()).then((st) => { project = st.project?.id
 function applyAi(after, before, wasDirty) {
   $('#text').value = after; setState(true); msg('');
   const ch = aiChangedScenarios(before, after);
-  $('#applied').innerHTML = `<div class="ai"><b>✨ AI đã sửa ${ch ? `${ch.length} kịch bản` : 'kịch bản'}</b>${ch?.length ? `: ${ch.slice(0, 5).map(esc).join(', ')}${ch.length > 5 ? ` và ${ch.length - 5} kịch bản khác` : ''}` : ''}. Chưa lưu: xem lại trong ô soạn, hài lòng thì bấm <b>Lưu</b>. <button type="button" class="alt" id="undoAi">↩ Hoàn tác</button></div>`;
+  $('#applied').innerHTML = `<div class="ai"><b>${qcIcon('sparkles')} AI đã sửa ${ch ? `${ch.length} kịch bản` : 'kịch bản'}</b>${ch?.length ? `: ${ch.slice(0, 5).map(esc).join(', ')}${ch.length > 5 ? ` và ${ch.length - 5} kịch bản khác` : ''}` : ''}. Chưa lưu: xem lại trong ô soạn, hài lòng thì bấm <b>Lưu</b>. <button type="button" class="alt" id="undoAi">${qcIcon('undo')} Hoàn tác</button></div>`;
   $('#undoAi').onclick = () => { $('#text').value = before; setState(wasDirty); $('#applied').innerHTML = ''; };
 }
 const applyFromAi = (t) => applyAi(t, $('#text').value, dirty);
 const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, applyFromAi);
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
-$('#save').onclick = save; // AI chỉ chạy khi QC bấm 🤖 AI kiểm tra, không tự chạy mỗi lần lưu để khỏi tốn lượt AI
+$('#save').onclick = save; // AI chỉ chạy khi QC bấm AI kiểm tra, không tự chạy mỗi lần lưu để khỏi tốn lượt AI
 $('#run').onclick = async () => {
   const p = await save();
   if (!p) return;
@@ -355,7 +355,7 @@ if (path) {
     sessionStorage.removeItem('qc-ai-apply');
     if (a?.path === '' && typeof a.text === 'string') {
       $('#text').value = a.text; setState(true);
-      $('#applied').innerHTML = '<div class="ai"><b>💬 Kịch bản do Chat AI đề xuất.</b> Chưa lưu: đặt tên file ở ô trên, bấm <b>Kiểm tra cú pháp</b>, xem lại rồi bấm <b>Lưu</b>.</div>';
+      $('#applied').innerHTML = '<div class="ai"><b>' + qcIcon('chat') + ' Kịch bản do Chat AI đề xuất.</b> Chưa lưu: đặt tên file ở ô trên, bấm <b>Kiểm tra cú pháp</b>, xem lại rồi bấm <b>Lưu</b>.</div>';
     }
   } catch { /* không có thì mở bản mẫu */ }
 }

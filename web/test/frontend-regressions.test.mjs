@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 let browser;
+const ICONS = `<script>${readFileSync(new URL('../public/icons.js', import.meta.url), 'utf8')}</script>`; // server chèn icons.js vào <head> (withUi); trang tĩnh ở đây phải có như vậy
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
@@ -33,7 +34,7 @@ async function openPage(path, handle) {
     if (url.pathname === '/api/ai/last') return route.fulfill({ json: {} });
     if (url.pathname === '/api/templates') return route.fulfill({ json: { modules: [], data: [] } });
     const name = url.pathname.slice(1);
-    if (['', 'editor', 'ai-jobs', 'settings'].includes(name)) return route.fulfill({ contentType: 'text/html', body: readFileSync(new URL(`../public/${name || 'index'}.html`, import.meta.url), 'utf8') });
+    if (['', 'editor', 'ai-jobs', 'settings'].includes(name)) return route.fulfill({ contentType: 'text/html', body: readFileSync(new URL(`../public/${name || 'index'}.html`, import.meta.url), 'utf8').replace('</head>', () => ICONS + '</head>') });
     if (['nav.js', 'ai.js'].includes(name)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8') });
     return route.abort();
   });
@@ -98,7 +99,7 @@ test('Editor: saving filled placeholders clears Undo for the superseded saved ve
     await page.click('[data-af=all]');
     assert.equal(await page.locator('#undo').isVisible(), true);
     await page.click('#save');
-    await page.waitForFunction(() => document.querySelector('#state').textContent === '✔ Đã lưu');
+    await page.waitForFunction(() => document.querySelector('#state').textContent.trim() === 'Đã lưu');
     assert.match(saved, /Azure Interior/);
     assert.equal(await page.locator('#undo').isHidden(), true, 'Undo must not restore older content while marking it already saved');
     assert.equal(await page.inputValue('#text'), saved);

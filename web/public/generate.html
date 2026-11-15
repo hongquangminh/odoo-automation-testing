@@ -44,7 +44,7 @@
 <input id="file" type="file" accept=".xlsx,.csv,.txt,.md" class="filebox">
 <label for="paste">Hoặc dán nội dung test case</label>
 <textarea id="paste" rows="8" placeholder="vd: TC-01 Tạo báo giá cho khách A, 2 sản phẩm B, xác nhận. Kết quả: đơn chuyển sang Sales Order."></textarea>
-<div class="row"><button id="gen" disabled>🤖 Sinh kịch bản</button><button id="stop" class="alt" hidden>Dừng</button><span class="muted" id="hint">AI có thể mất 1–3 phút với file dài. File rất dài được tự chia thành nhiều phần, sinh lần lượt rồi ghép lại. AI chạy trên máy chủ, đóng trang vẫn chạy tiếp, xem lại ở mục Việc AI.</span></div>
+<div class="row"><button id="gen" disabled><i data-ic="bot"></i> Sinh kịch bản</button><button id="stop" class="alt" hidden>Dừng</button><span class="muted" id="hint">AI có thể mất 1–3 phút với file dài. File rất dài được tự chia thành nhiều phần, sinh lần lượt rồi ghép lại. AI chạy trên máy chủ, đóng trang vẫn chạy tiếp, xem lại ở mục Việc AI.</span></div>
 <dialog id="dlg"><form method="dialog">
   <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
   <div class="acts"><button type="button" id="dlgNo" class="alt">Thôi</button><button type="submit" id="dlgYes" value="yes"></button></div>
@@ -104,18 +104,18 @@ let jobId = '';
 function waiting(d) {
   jobId = d.pending;
   $('#stop').hidden = !(d.total > 1);
-  $('#hint').textContent = d.total > 1
-    ? `🤖 File dài nên được chia ${d.total} phần, đã sinh ${d.done}/${d.total}. Có thể đóng trang, kết quả xem lại ở mục Việc AI.`
-    : '🤖 AI đang đọc test case và đối chiếu menu trên Odoo… Có thể đóng trang, kết quả xem lại ở mục Việc AI.';
+  $('#hint').innerHTML = d.total > 1
+    ? `${qcIcon('bot')} File dài nên được chia ${d.total} phần, đã sinh ${d.done}/${d.total}. Có thể đóng trang, kết quả xem lại ở mục Việc AI.`
+    : `${qcIcon('bot')} AI đang đọc test case và đối chiếu menu trên Odoo… Có thể đóng trang, kết quả xem lại ở mục Việc AI.`;
 }
 $('#stop').onclick = () => { $('#stop').disabled = true; $('#hint').textContent = 'Đang dừng sau các phần đang chạy…'; fetch('api/job/stop?id=' + encodeURIComponent(jobId), { method: 'POST' }); };
 
 function showResult(d, source) {
-  $('#summary').innerHTML = `<b>🤖 ${esc(d.summary)}</b>${d.menusKnown ? '' : '<p class="muted">Chưa đọc được menu từ Odoo (kiểm tra môi trường trong Cấu hình) nên AI không đối chiếu được tên menu.</p>'}`;
+  $('#summary').innerHTML = `<b>${qcIcon('bot')} ${esc(d.summary)}</b>${d.menusKnown ? '' : '<p class="muted">Chưa đọc được menu từ Odoo (kiểm tra môi trường trong Cấu hình) nên AI không đối chiếu được tên menu.</p>'}`;
   $('#notes').hidden = !d.notes.length;
   $('#notes').innerHTML = `<b>Cần bạn xem:</b>${checklist(d.notes)}`;
   $('#warns').hidden = !d.warnings.length;
-  $('#warns').innerHTML = `<b>⚠ Máy kiểm tra thấy:</b>${checklist(d.warnings)}`;
+  $('#warns').innerHTML = `<b>${qcIcon('alert')} Máy kiểm tra thấy:</b>${checklist(d.warnings)}`;
   $('#source').textContent = source;
   setState(false); updateSave();
   $('#text').value = d.feature;
@@ -126,7 +126,7 @@ function showResult(d, source) {
 async function run(start, source) {
   msg('');
   $('#gen').disabled = true; working = true;
-  $('#hint').textContent = '🤖 AI đang đọc test case và đối chiếu menu trên Odoo…';
+  $('#hint').innerHTML = qcIcon('bot') + ' AI đang đọc test case và đối chiếu menu trên Odoo…';
   try {
     const d = await start();
     if (d.errors) return msg(d.errors.join('\n'));
@@ -174,7 +174,7 @@ async function save() {
   if (r.errors.length) { msg('Chưa lưu được:\n' + r.errors.join('\n')); return null; }
   const same = $('#text').value === body && $('#name').value === name;
   if (same) setState(true);
-  msg((same ? 'Đã lưu ' : 'Đã lưu bản trước khi bạn sửa tiếp vào ') + r.path + (same ? '' : '. Bản hiện tại trên màn hình chưa lưu.') + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n⚠ ' + r.warnings.join('\n⚠ ') : ''), r.warnings.length || !same ? 'warn' : 'info');
+  msg((same ? 'Đã lưu ' : 'Đã lưu bản trước khi bạn sửa tiếp vào ') + r.path + (same ? '' : '. Bản hiện tại trên màn hình chưa lưu.') + (r.warnings.length ? '\nNhãn không thấy trên Odoo:\n• ' + r.warnings.join('\n• ') : ''), r.warnings.length || !same ? 'warn' : 'info');
   return same ? r.path : null; // đã sửa tiếp thì không chuyển trang, tránh mất phần sửa
 }
 // đi sang trang khác / đổi dự án khi bản nháp chưa lưu: hỏi ở lại / bỏ / lưu rồi tiếp tục (lưu chỉ khi đã tích xem hết ghi chú và cảnh báo)

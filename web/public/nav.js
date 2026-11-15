@@ -1,4 +1,4 @@
-// Khung điều hướng: sidebar trái (nhóm Kiểm thử/Quản trị, tài khoản + Đăng xuất) và thanh trên (Dự án → Môi trường, ＋ Tạo dự án); bố cục do ui.css quyết định, ngăn kéo trên mobile. Hết phiên (API trả 401) thì chuyển về trang đăng nhập.
+// Khung điều hướng: sidebar trái (nhóm Kiểm thử/Quản trị, tài khoản + Đăng xuất) và thanh trên (Dự án → Môi trường, nút Tạo dự án); bố cục do ui.css quyết định, ngăn kéo trên mobile. Hết phiên (API trả 401) thì chuyển về trang đăng nhập.
 // Dự án/môi trường đang chọn nhớ trong trình duyệt và gửi kèm mọi lời gọi API qua header x-project, x-env.
 const toLogin = () => location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search));
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -137,7 +137,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   bar.className = 'qc-nav'; bar.id = 'qcNav'; bar.setAttribute('aria-label', 'Menu chính');
   bar.innerHTML = `<a class="qc-brand" href="/">Odoo QC</a><div class="qc-sub">Test management</div>
     <div class="qc-links">${groups.map(([g, ls]) => `<div class="qc-group">${g}</div>${ls.map(([href, name, d]) => `<a href="${href}" ${location.pathname === href ? 'aria-current="page"' : ''}>${icon(d)}${name}</a>`).join('')}`).join('')}</div>
-    ${st.canConfig ? '<button type="button" class="qc-new-side alt">＋ Tạo dự án</button>' : ''}
+    ${st.canConfig ? `<button type="button" class="qc-new-side alt">${qcIcon('plus')} Tạo dự án</button>` : ''}
     <div class="qc-user"><span class="qc-avatar" aria-hidden="true"></span><span class="qc-who"><b></b><small>${role}</small></span><button type="button">Đăng xuất</button></div>`;
   bar.querySelector('.qc-avatar').textContent = st.user.slice(0, 2);
   bar.querySelector('.qc-who b').textContent = st.user;
@@ -145,10 +145,10 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   const priv = st.projects.find((p) => p.id === st.project?.id)?.private;
   const top = document.createElement('header');
   top.className = 'qc-top';
-  top.innerHTML = `<button type="button" class="qc-menu alt" aria-label="Mở menu" aria-expanded="false" aria-controls="qcNav">☰</button>
+  top.innerHTML = `<button type="button" class="qc-menu alt" aria-label="Mở menu" aria-expanded="false" aria-controls="qcNav">${qcIcon('menu')}</button>
     <label>Dự án <select id="navProject"></select></label>${st.project ? `<span class="qc-badge ${priv ? 'own' : ''}">${priv ? 'Riêng tư' : 'Dự án chung'}</span>` : ''}
     <label>Môi trường <select id="navEnv"></select></label>
-    ${st.canConfig ? '<span class="qc-sep"></span><button type="button" class="qc-new alt" aria-label="Tạo dự án"><span aria-hidden="true">＋</span><span class="qc-new-t"> Tạo dự án</span></button>' : ''}`;
+    ${st.canConfig ? `<span class="qc-sep"></span><button type="button" class="qc-new alt" aria-label="Tạo dự án">${qcIcon('plus')}<span class="qc-new-t"> Tạo dự án</span></button>` : ''}`;
   const fill = (id, list, cur, empty, aria) => {
     const sel = top.querySelector(id);
     sel.setAttribute('aria-label', aria);
@@ -168,7 +168,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
     await rawFetch('/api/logout', { method: 'POST' });
     location.assign('/login');
   };
-  // ngăn kéo trên mobile: ☰ mở/đóng, Esc hoặc bấm nền tối để đóng, chọn mục thì tự đóng
+  // ngăn kéo trên mobile: nút menu mở/đóng, Esc hoặc bấm nền tối để đóng, chọn mục thì tự đóng
   const scrim = Object.assign(document.createElement('div'), { className: 'qc-scrim' });
   const menu = top.querySelector('.qc-menu');
   const toggle = (open) => { bar.classList.toggle('open', open); scrim.classList.toggle('open', open); menu.setAttribute('aria-expanded', open); if (!open) menu.focus({ preventScroll: true }); };
@@ -191,7 +191,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   skip.onclick = (e) => { e.preventDefault(); h1?.focus(); };
   document.body.prepend(skip, bar, top, scrim);
   if (!st.project) { // chưa được giao dự án nào: trạng thái trống rõ ràng thay vì để từng trang tự báo lỗi
-    const b = Object.assign(document.createElement('div'), { className: 'banner qc-noproject', role: 'status', textContent: st.canConfig ? 'Bạn chưa có dự án nào. Bấm ＋ Tạo dự án ở thanh trên để bắt đầu.' : 'Tài khoản này chưa được giao dự án nào. Nhờ admin hệ thống thêm bạn vào dự án (Cấu hình → Quyền truy cập) rồi tải lại trang.' });
+    const b = Object.assign(document.createElement('div'), { className: 'banner qc-noproject', role: 'status', textContent: st.canConfig ? 'Bạn chưa có dự án nào. Bấm Tạo dự án ở thanh trên để bắt đầu.' : 'Tài khoản này chưa được giao dự án nào. Nhờ admin hệ thống thêm bạn vào dự án (Cấu hình → Quyền truy cập) rồi tải lại trang.' });
     scrim.after(b);
   }
 });

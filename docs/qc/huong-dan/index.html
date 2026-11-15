@@ -59,7 +59,7 @@
 <p>Thanh bên trái có các mục:</p>
 <ul>
   <li><b>Tổng quan</b>: việc cần xử lý trước (lỗi mới, lỗi lặp lại, kịch bản chập chờn, lịch chạy thất bại), tỷ lệ đạt và số liệu theo phân hệ.</li>
-  <li><b>Kịch bản kiểm thử</b>: danh sách kịch bản và nút chạy; nút <b>＋ Thêm kịch bản</b> gom bốn cách có kịch bản: tự soạn, chọn bộ mẫu, nhập file, sinh bằng AI. <b>Kết quả chạy</b>: lịch sử và chi tiết từng lần chạy.</li>
+  <li><b>Kịch bản kiểm thử</b>: danh sách kịch bản và nút chạy; nút <b>Thêm kịch bản</b> gom bốn cách có kịch bản: tự soạn, chọn bộ mẫu, nhập file, sinh bằng AI. <b>Kết quả chạy</b>: lịch sử và chi tiết từng lần chạy.</li>
   <li><b>Bộ test mẫu</b>, <b>Sinh bằng AI</b>, <b>Soạn kịch bản</b>: đi thẳng tới từng cách thêm kịch bản.</li>
   <li><b>Cấu hình</b>: admin thấy, sửa dự án đang chọn (xem <a href="#admin">phần 10</a>). <b>Tài khoản hệ thống</b>: chỉ Admin hệ thống thấy. <b>Hướng dẫn</b>: trang bạn đang đọc.</li>
 </ul>
@@ -71,7 +71,7 @@
 <div class="warn"><b>Chú ý:</b> test thao tác thật trên Odoo: tạo báo giá, xác nhận đơn, nhập kho... nên để lại dữ liệu trên môi trường bạn chọn. Chỉ chạy trên Dev/UAT, không chạy trên môi trường đang dùng thật. Ô chọn bị mờ nghĩa là chỉ có 1 lựa chọn; cần thêm thì nhờ admin. Chọn dự án khác hoặc môi trường khác thì cả danh sách, lịch sử và nút chạy đều đổi theo.</div>
 
 <h2 id="bo-mau">3. Bắt đầu nhanh bằng bộ test mẫu</h2>
-<p>Chưa biết viết gì thì bắt đầu từ <b>Bộ test mẫu</b> (vào từ menu bên trái hoặc từ <b>＋ Thêm kịch bản → Chọn bộ test mẫu</b> ở trang Kịch bản kiểm thử).</p>
+<p>Chưa biết viết gì thì bắt đầu từ <b>Bộ test mẫu</b> (vào từ menu bên trái hoặc từ <b>Thêm kịch bản → Chọn bộ test mẫu</b> ở trang Kịch bản kiểm thử).</p>
 <figure><img src="huong-dan/img/04-bo-test-mau.png" alt="Trang Bộ test mẫu" loading="lazy"><figcaption>Bộ test mẫu theo phân hệ: CRM, Bán hàng, Mua hàng, Kho, Kế toán, Sản xuất, Điểm bán hàng.</figcaption></figure>
 <ol>
   <li>Đọc dòng ghi chú dưới tên phân hệ: cho biết app Odoo nào phải có và tài khoản test cần quyền gì. Thiếu app hoặc quyền thì kịch bản báo "không thấy menu/nút".</li>
@@ -87,11 +87,11 @@
 <h3>Cách 1: Soạn trên web (Gherkin)</h3>
 <figure><img src="huong-dan/img/05-soan-kich-ban.png" alt="Trang Soạn kịch bản" loading="lazy"><figcaption>Trang <b>Soạn kịch bản</b>: tên file và nội dung bên trái, các bước có sẵn bên phải.</figcaption></figure>
 <ol>
-  <li>Bấm <b>Soạn kịch bản</b> ở thanh bên trái, hoặc <b>＋ Thêm kịch bản → Tự soạn bằng Gherkin</b> (hoặc bấm <b>Sửa</b> cạnh một file trong danh sách để sửa kịch bản có sẵn).</li>
+  <li>Bấm <b>Soạn kịch bản</b> ở thanh bên trái, hoặc <b>Thêm kịch bản → Tự soạn bằng Gherkin</b> (hoặc bấm <b>Sửa</b> cạnh một file trong danh sách để sửa kịch bản có sẵn).</li>
   <li>Điền <b>Tên file</b>, vd <code>ban-hang/tao-bao-gia.feature</code> (phải kết thúc bằng <code>.feature</code>).</li>
   <li>Gõ vài chữ vào ô <b>Thêm bước</b> (vd "bấm") rồi chọn bước và nhấn Enter, hoặc bấm vào bước ở danh sách <b>Các bước có sẵn</b> bên phải để chèn vào vị trí con trỏ.</li>
   <li>Điền chữ trên màn hình Odoo vào giữa hai dấu <code>""</code>. Khi con trỏ nằm trong dấu <code>""</code>, khung <b>Gợi ý từ Odoo</b> hiện menu, nút, ô, trạng thái, tên khách hàng/sản phẩm có thật trên Odoo: bấm vào gợi ý để điền.</li>
-  <li>Bấm <b>Kiểm tra cú pháp</b> trước khi lưu, rồi <b>Lưu</b> hoặc <b>Lưu và chạy</b>. Cạnh ô <b>Tên file</b> có nhãn <b>● Chưa lưu</b> / <b>✔ Đã lưu</b>; bước sai cú pháp được báo kèm số dòng và các mẫu câu hợp lệ. Lỗi đơn giản (dấu nháy cong, thiếu dấu nháy, sai chính tả nhẹ, từ khóa tiếng Anh, thiếu dòng <i>Tính năng:</i>, tag <code>@id</code> trùng) có gợi ý <b>Sửa nhanh</b> dưới thông báo lỗi: bấm <i>Sửa</i> từng dòng hoặc <i>Sửa tất cả</i>, chưa lưu cho tới khi bấm Lưu. Cảnh báo vàng "nhãn không thấy trên Odoo" cũng có gợi ý khi có đúng một nhãn gần giống trên Odoo (vd <code>Confirn</code> → <code>Confirm</code>), nhưng chỉ sửa từng dòng vì nút/ô nằm trong cửa sổ bật lên có thể không cần sửa. Giá trị giữ chỗ do AI hoặc Excel để lại (<code>&lt;QC điền kho&gt;</code>, <code>[QC điền kho nhận]</code>, <code>Kho hàng cần QC điền</code>) không bị báo là "Odoo chưa có": được gom theo ô vào khung <b>Cần QC điền giá trị thật</b>, chọn giá trị có thật trên Odoo (hoặc gõ tay) rồi bấm <i>Áp dụng</i> để thay ở mọi dòng của nhóm. Nhiều nhóm thì bấm <b>Tự điền dữ liệu test</b> đầu khung: máy điền sẵn mọi ô (ưu tiên khách hàng, sản phẩm, điều khoản... có thật trên Odoo; ô chữ/mã thì dùng dữ liệu mẫu kèm 4 ký tự riêng để không trùng lần chạy khác; tên menu/nút/ô thì để trống cho QC chọn; khách hàng/nhà cung cấp bỏ qua tài khoản đăng nhập như Administrator). Dưới ô lấy từ Odoo có vài nút <b>Chọn khác</b>. Xem lại, sửa ô nào cần, bấm <b>Áp dụng tất cả</b>; muốn quay lại bấm <b>Hoàn tác</b> (chưa lưu cho tới khi bấm Lưu). Các bước trong màn hình bán hàng POS (sau <i>mở quầy</i>, hoặc trong menu Point of Sale) không đối chiếu với form Odoo vì chạy ở màn hình khác; đầu hộp cảnh báo có dòng <i>Tổng hợp</i> đếm theo loại. Đang soạn dở mà bấm sang trang khác, một hộp hỏi hiện ra: <b>Lưu rồi tiếp tục</b>, <b>Bỏ thay đổi</b> hoặc <b>Ở lại</b>. Cảnh báo vàng "nhãn không thấy trên Odoo" không chặn lưu; nút hoặc ô nằm trong cửa sổ bật lên (vd khi bấm <i>Create Invoice</i>) không có trên form chính nên có thể bị cảnh báo nhầm.</li>
+  <li>Bấm <b>Kiểm tra cú pháp</b> trước khi lưu, rồi <b>Lưu</b> hoặc <b>Lưu và chạy</b>. Cạnh ô <b>Tên file</b> có nhãn <b><i data-ic="dot"></i> Chưa lưu</b> / <b><i data-ic="check"></i> Đã lưu</b>; bước sai cú pháp được báo kèm số dòng và các mẫu câu hợp lệ. Lỗi đơn giản (dấu nháy cong, thiếu dấu nháy, sai chính tả nhẹ, từ khóa tiếng Anh, thiếu dòng <i>Tính năng:</i>, tag <code>@id</code> trùng) có gợi ý <b>Sửa nhanh</b> dưới thông báo lỗi: bấm <i>Sửa</i> từng dòng hoặc <i>Sửa tất cả</i>, chưa lưu cho tới khi bấm Lưu. Cảnh báo vàng "nhãn không thấy trên Odoo" cũng có gợi ý khi có đúng một nhãn gần giống trên Odoo (vd <code>Confirn</code> → <code>Confirm</code>), nhưng chỉ sửa từng dòng vì nút/ô nằm trong cửa sổ bật lên có thể không cần sửa. Giá trị giữ chỗ do AI hoặc Excel để lại (<code>&lt;QC điền kho&gt;</code>, <code>[QC điền kho nhận]</code>, <code>Kho hàng cần QC điền</code>) không bị báo là "Odoo chưa có": được gom theo ô vào khung <b>Cần QC điền giá trị thật</b>, chọn giá trị có thật trên Odoo (hoặc gõ tay) rồi bấm <i>Áp dụng</i> để thay ở mọi dòng của nhóm. Nhiều nhóm thì bấm <b>Tự điền dữ liệu test</b> đầu khung: máy điền sẵn mọi ô (ưu tiên khách hàng, sản phẩm, điều khoản... có thật trên Odoo; ô chữ/mã thì dùng dữ liệu mẫu kèm 4 ký tự riêng để không trùng lần chạy khác; tên menu/nút/ô thì để trống cho QC chọn; khách hàng/nhà cung cấp bỏ qua tài khoản đăng nhập như Administrator). Dưới ô lấy từ Odoo có vài nút <b>Chọn khác</b>. Xem lại, sửa ô nào cần, bấm <b>Áp dụng tất cả</b>; muốn quay lại bấm <b>Hoàn tác</b> (chưa lưu cho tới khi bấm Lưu). Các bước trong màn hình bán hàng POS (sau <i>mở quầy</i>, hoặc trong menu Point of Sale) không đối chiếu với form Odoo vì chạy ở màn hình khác; đầu hộp cảnh báo có dòng <i>Tổng hợp</i> đếm theo loại. Đang soạn dở mà bấm sang trang khác, một hộp hỏi hiện ra: <b>Lưu rồi tiếp tục</b>, <b>Bỏ thay đổi</b> hoặc <b>Ở lại</b>. Cảnh báo vàng "nhãn không thấy trên Odoo" không chặn lưu; nút hoặc ô nằm trong cửa sổ bật lên (vd khi bấm <i>Create Invoice</i>) không có trên form chính nên có thể bị cảnh báo nhầm.</li>
 </ol>
 <figure><img src="huong-dan/img/27-chua-luu.png" alt="Hộp hỏi khi rời trang soạn dở" loading="lazy"><figcaption>Rời trang khi còn thay đổi chưa lưu: chọn lưu rồi đi tiếp, bỏ thay đổi hoặc ở lại soạn tiếp.</figcaption></figure>
 <p>Ví dụ một kịch bản (mỗi dòng bắt đầu bằng <code>Biết</code> / <code>Khi</code> / <code>Thì</code> / <code>Và</code>, nghĩa như nhau, chỉ để dễ đọc):</p>
@@ -161,7 +161,7 @@ Tính năng: Bán hàng
   <li>Ở trang <b>Kịch bản kiểm thử</b> bấm <b>Tải Excel mẫu</b>.</li>
   <li><b>Mỗi sheet là 1 kịch bản</b> (tên sheet là tên kịch bản), <b>mỗi dòng là 1 bước</b>. Cột <b>Hành động</b> chọn từ danh sách thả xuống; cột <b>Đối tượng</b> và <b>Giá trị</b> điền như bảng trên.</li>
   <li>Tag: thêm một dòng Hành động <code>Tag</code>, cột Đối tượng ghi tên tag (nhiều tag cách nhau bằng dấu cách).</li>
-  <li>Bấm <b>＋ Thêm kịch bản → Nhập file Excel / Gherkin</b> và chọn file. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay, kèm số dòng lỗi. Trước khi nhập, hộp <b>Nhập file vào dự án</b> liệt kê tên các kịch bản trong từng file: file mới, file <b>thay file cũ cùng tên</b> (lịch sử chạy vẫn giữ) và file lỗi (sẽ bị bỏ qua, kèm lý do). Bấm <b>Nhập</b> mới ghi vào dự án, bấm <b>Thôi</b> thì không có gì thay đổi.</li>
+  <li>Bấm <b>Thêm kịch bản → Nhập file Excel / Gherkin</b> và chọn file. File sai mẫu (hành động không có trong danh sách, thiếu giá trị...) bị từ chối ngay, kèm số dòng lỗi. Trước khi nhập, hộp <b>Nhập file vào dự án</b> liệt kê tên các kịch bản trong từng file: file mới, file <b>thay file cũ cùng tên</b> (lịch sử chạy vẫn giữ) và file lỗi (sẽ bị bỏ qua, kèm lý do). Bấm <b>Nhập</b> mới ghi vào dự án, bấm <b>Thôi</b> thì không có gì thay đổi.</li>
 </ol>
 <figure><img src="huong-dan/img/26-nhap-file.png" alt="Xem trước khi nhập file" loading="lazy"><figcaption>Xem trước khi nhập file: file mới, file thay file cũ, file lỗi bị bỏ qua.</figcaption></figure>
 <table class="xl">
@@ -179,11 +179,11 @@ Tính năng: Bán hàng
 <p class="muted">Muốn thêm kịch bản: chuột phải vào sheet mẫu, chọn <i>Move or Copy</i> rồi <i>Create a copy</i> để giữ danh sách thả xuống. Không xóa hoặc sửa sheet ẩn <code>_TuKhoa</code>.</p>
 
 <h2 id="ai">5. AI nhận xét kịch bản</h2>
-<p>Nếu admin đã bật, cạnh mỗi file ở trang Kịch bản kiểm thử có nút <b>AI kiểm tra</b> (và nút <b>🤖 AI kiểm tra</b> ở trang soạn; bấm Lưu không tự gọi AI). AI đọc kịch bản và góp ý: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm <b>✨ AI sửa tất cả</b> ngay dưới nhận xét: AI sửa mọi chỗ một lần, mở trình soạn thảo với bản đã sửa kèm tóm tắt đã sửa kịch bản nào và nút <b>↩ Hoàn tác</b>; chưa lưu cho tới khi bấm Lưu. Nếu AI chỉ nhận xét mà chưa kèm bản sửa thì bấm <b>🤖 Nhờ AI tự sửa các góp ý này</b>. Muốn bỏ bớt chỗ nào thì mở phần gập <i>Tuỳ chọn: xem và bỏ bớt chỗ AI sửa</i>, không bắt buộc). Việc này mất vài giây đến vài chục giây.</p>
+<p>Nếu admin đã bật, cạnh mỗi file ở trang Kịch bản kiểm thử có nút <b>AI kiểm tra</b> (và nút <b><i data-ic="bot"></i> AI kiểm tra</b> ở trang soạn; bấm Lưu không tự gọi AI). AI đọc kịch bản và góp ý: bước có thể sai, thiếu bước kiểm tra, thứ tự chưa hợp lý, kèm bản đề xuất sửa (bấm <b><i data-ic="sparkles"></i> AI sửa tất cả</b> ngay dưới nhận xét: AI sửa mọi chỗ một lần, mở trình soạn thảo với bản đã sửa kèm tóm tắt đã sửa kịch bản nào và nút <b><i data-ic="undo"></i> Hoàn tác</b>; chưa lưu cho tới khi bấm Lưu. Nếu AI chỉ nhận xét mà chưa kèm bản sửa thì bấm <b><i data-ic="bot"></i> Nhờ AI tự sửa các góp ý này</b>. Muốn bỏ bớt chỗ nào thì mở phần gập <i>Tuỳ chọn: xem và bỏ bớt chỗ AI sửa</i>, không bắt buộc). Việc này mất vài giây đến vài chục giây.</p>
 <figure><img src="huong-dan/img/09-ai-nhan-xet.png" alt="AI nhận xét" loading="lazy"><figcaption>Khung <b>AI nhận xét</b>: nhận xét chung và từng dòng cần chú ý.</figcaption></figure>
 <div class="note">AI chỉ <b>góp ý tham khảo, có thể sai</b>. Kịch bản vẫn chạy bình thường dù không làm theo.</div>
 <h3>Sinh kịch bản từ file test case</h3>
-<p>Vào menu <b>Sinh bằng AI</b> (hoặc <b>＋ Thêm kịch bản → Sinh bằng AI</b>), tải file test case (Excel, CSV, văn bản) hoặc dán nội dung rồi bấm <b>Sinh kịch bản</b>. AI đọc menu thật trên môi trường đang chọn và viết <b>bản nháp</b> dùng đúng bộ từ khóa. Mỗi file nên dưới khoảng 30 test case.</p>
+<p>Vào menu <b>Sinh bằng AI</b> (hoặc <b>Thêm kịch bản → Sinh bằng AI</b>), tải file test case (Excel, CSV, văn bản) hoặc dán nội dung rồi bấm <b>Sinh kịch bản</b>. AI đọc menu thật trên môi trường đang chọn và viết <b>bản nháp</b> dùng đúng bộ từ khóa. Mỗi file nên dưới khoảng 30 test case.</p>
 <figure><img src="huong-dan/img/20-sinh-ai.png" alt="Bản nháp AI sinh ra, chờ xem lại" loading="lazy"><figcaption>Bản nháp kèm danh sách <b>Cần bạn xem</b> và <b>Máy kiểm tra thấy</b>. Nút Lưu chỉ mở sau khi bạn tích từng mục đã đọc.</figcaption></figure>
 <ol>
   <li>Phía trên bản nháp ghi <b>nguồn</b> (file hoặc nội dung bạn dán) và trạng thái <b>Bản nháp, chưa lưu</b>.</li>
@@ -198,7 +198,7 @@ Tính năng: Bán hàng
 <figure><img src="huong-dan/img/28-chat-ai.png" alt="Chat AI trong dự án" loading="lazy"><figcaption>Chat AI: hỏi về lỗi lần chạy gần nhất, nhờ AI viết kịch bản. Ô <b>Đính kèm kịch bản</b> cho AI đọc nguyên một file.</figcaption></figure>
 <ol>
   <li>Muốn AI nói về một file cụ thể, chọn nó ở ô <b>Đính kèm kịch bản</b> trước khi gửi; máy sẽ kiểm tra cú pháp và nhãn trên Odoo của file đó cho AI.</li>
-  <li>AI <b>chỉ tư vấn</b>, không tự sửa, lưu hay chạy kịch bản. Khi AI đề xuất kịch bản, bấm <b>Mở trong trình soạn thảo</b> dưới khối kịch bản: trang soạn mở bản đề xuất ở trạng thái <b>chưa lưu</b> (file đính kèm thì là bản sửa của file đó, có nút <b>↩ Hoàn tác</b>; không đính kèm thì là kịch bản mới, bạn đặt tên file). Xem lại, bấm <b>Kiểm tra cú pháp</b>, rồi tự bấm <b>Lưu</b>. Máy cũng ghi sẵn dưới khối kịch bản là <i>Cú pháp hợp lệ</i> hay còn lỗi.</li>
+  <li>AI <b>chỉ tư vấn</b>, không tự sửa, lưu hay chạy kịch bản. Khi AI đề xuất kịch bản, bấm <b>Mở trong trình soạn thảo</b> dưới khối kịch bản: trang soạn mở bản đề xuất ở trạng thái <b>chưa lưu</b> (file đính kèm thì là bản sửa của file đó, có nút <b><i data-ic="undo"></i> Hoàn tác</b>; không đính kèm thì là kịch bản mới, bạn đặt tên file). Xem lại, bấm <b>Kiểm tra cú pháp</b>, rồi tự bấm <b>Lưu</b>. Máy cũng ghi sẵn dưới khối kịch bản là <i>Cú pháp hợp lệ</i> hay còn lỗi.</li>
   <li>Lịch sử chat lưu theo <b>dự án và tài khoản của bạn</b> (giữ 100 tin gần nhất); mỗi người một cuộc trò chuyện riêng. Bấm <b>Xoá cuộc trò chuyện</b> để bắt đầu lại.</li>
 </ol>
 <div class="note">AI có thể trả lời sai: kiểm tra lại, và luôn chạy thử kịch bản mới trước khi dùng. Không nhập mật khẩu hay thông tin nhạy cảm vào khung chat. Cần admin đã bật AI.</div>
@@ -215,7 +215,7 @@ Tính năng: Bán hàng
 <ol>
   <li>Kiểm tra <b>Dự án</b> và <b>Môi trường</b> ở thanh trên cùng.</li>
   <li>Tick các file cần chạy (tick ô tên phân hệ để chọn cả nhóm; bấm tên nhóm để thu gọn). Mặc định tất cả đã tick. Ô tick đầu bảng chỉ chọn các file <b>đang hiện sau khi lọc</b>; dải dưới bảng cho biết còn bao nhiêu file đang bị lọc ẩn <b>vẫn được chạy</b> nếu đã tick.</li>
-  <li>Bấm <b>▶ Chạy các file đã chọn</b>. Hoặc chọn một tag rồi bấm <b>▶ Chạy theo tag</b> để chạy mọi kịch bản có tag đó (vd <code>smoke</code>).</li>
+  <li>Bấm <b><i data-ic="play"></i> Chạy các file đã chọn</b>. Hoặc chọn một tag rồi bấm <b><i data-ic="play"></i> Chạy theo tag</b> để chạy mọi kịch bản có tag đó (vd <code>smoke</code>).</li>
   <li>Trang tự cập nhật khi đang chạy: thanh tiến độ ghi <b>đã xong k/N kịch bản</b>, kịch bản và bước đang chạy (ở trang Kịch bản và ở <b>Kết quả chạy</b>). <b>Mỗi lần chỉ chạy 1 lượt</b> (dùng chung 1 tài khoản Odoo); trong lúc chạy không upload hoặc sửa kịch bản được, đợi xong rồi làm tiếp.</li>
   <li>Chạy nhầm hoặc quá lâu: bấm <b>Dừng</b> rồi xác nhận. Kịch bản đang chạy bị ngắt, lần chạy ghi <b>Đã dừng</b>; các kịch bản chưa chạy không tính là lỗi.</li>
 </ol>
@@ -224,10 +224,10 @@ Tính năng: Bán hàng
 <p>Bấm <b>Xóa</b> cạnh file để xóa kịch bản (hỏi xác nhận trước khi xóa).</p>
 
 <h2 id="ket-qua">7. Đọc kết quả</h2>
-<p>Trang <b>Kết quả chạy</b> (menu bên trái) liệt kê các lần chạy của môi trường đang chọn: thời gian, môi trường, nguồn (↻ chạy lại lỗi, ⏰ chạy theo lịch, tag), ✔ <b>Đạt</b> hoặc ✘ <b>Lỗi</b> kèm số kịch bản đạt/lỗi.</p>
-<figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b>▸ Chi tiết N kịch bản</b>: danh sách kịch bản mở ngay dưới lần chạy, trải hết bề ngang bảng. Kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt, ảnh màn hình lúc lỗi (ảnh minh họa, không phải Odoo thật) và dòng <b>Ticket</b> nếu đã gắn.</figcaption></figure>
+<p>Trang <b>Kết quả chạy</b> (menu bên trái) liệt kê các lần chạy của môi trường đang chọn: thời gian, môi trường, nguồn (<i data-ic="retry"></i> chạy lại lỗi, <i data-ic="alarm"></i> chạy theo lịch, tag), <i data-ic="check"></i> <b>Đạt</b> hoặc <i data-ic="x"></i> <b>Lỗi</b> kèm số kịch bản đạt/lỗi.</p>
+<figure><img src="huong-dan/img/07-ket-qua-chi-tiet.png" alt="Chi tiết một lần chạy có lỗi" loading="lazy"><figcaption>Bấm <b><i data-ic="chevron-right"></i> Chi tiết N kịch bản</b>: danh sách kịch bản mở ngay dưới lần chạy, trải hết bề ngang bảng. Kịch bản lỗi hiện <b>bước lỗi</b>, lý do bằng tiếng Việt, ảnh màn hình lúc lỗi (ảnh minh họa, không phải Odoo thật) và dòng <b>Ticket</b> nếu đã gắn.</figcaption></figure>
 <ul>
-  <li><b>Bước lỗi</b>: dòng trong kịch bản mà test dừng lại. Lỗi so sánh giá trị hiện riêng <b>Mong đợi</b> và <b>Thực tế</b>; mỗi loại lỗi thường gặp có dòng <b>💡 gợi ý</b> cách xử lý.</li>
+  <li><b>Bước lỗi</b>: dòng trong kịch bản mà test dừng lại. Lỗi so sánh giá trị hiện riêng <b>Mong đợi</b> và <b>Thực tế</b>; mỗi loại lỗi thường gặp có dòng <b><i data-ic="bulb"></i> gợi ý</b> cách xử lý.</li>
   <li><b>Ảnh màn hình</b>: bấm vào ảnh để phóng to. Đây là thứ Odoo đang hiển thị lúc lỗi, xem trước để biết nút hoặc ô có mặt không.</li>
   <li><b>Thông báo gốc (cho người kỹ thuật)</b>: gửi kèm cho dev khi cần báo lỗi.</li>
   <li><b>Xem báo cáo</b>: báo cáo chi tiết từng bước, có video và từng thao tác. <b>Log</b>: nhật ký chạy. <b>Excel</b>: tải kết quả lần chạy này.</li>
@@ -245,22 +245,22 @@ Tính năng: Bán hàng
 <figure><img src="huong-dan/img/19-so-sanh.png" alt="So sánh hai lần chạy" loading="lazy"><figcaption>So sánh hai lần chạy: lỗi mới, đã hết lỗi, còn lỗi, không đổi và chưa đủ dữ liệu.</figcaption></figure>
 <ul>
   <li><b>So sánh</b>: tích chọn đúng 2 lần chạy <b>đã chạy xong, cùng môi trường</b> ở cột đầu, bấm <b>So sánh 2 lần đã chọn</b>. Lần chạy cũ hơn được lấy làm mốc: đạt → lỗi là <b>lỗi mới</b>, lỗi → đạt là <b>đã hết lỗi</b>, lỗi ở cả hai là <b>còn lỗi</b>. Kịch bản chỉ có ở một lần hoặc bị bỏ qua là <b>chưa đủ dữ liệu</b>, không tự coi là đã hết lỗi.</li>
-  <li><b>Chạy lại lỗi</b>: nút ở lần chạy có kịch bản lỗi. Hệ thống hỏi xác nhận rồi chạy lại các <b>file</b> có kịch bản lỗi (không phải chỉ riêng kịch bản lỗi), trên <b>cùng môi trường</b> và bằng <b>nội dung kịch bản hiện tại</b>. File đã bị xóa thì bị bỏ qua và được báo số lượng. Kết quả là một lần chạy mới có nhãn ↻ chạy lại lỗi; lần chạy gốc và ảnh lỗi của nó giữ nguyên. Đang có lần chạy khác thì nút bị khóa.</li>
+  <li><b>Chạy lại lỗi</b>: nút ở lần chạy có kịch bản lỗi. Hệ thống hỏi xác nhận rồi chạy lại các <b>file</b> có kịch bản lỗi (không phải chỉ riêng kịch bản lỗi), trên <b>cùng môi trường</b> và bằng <b>nội dung kịch bản hiện tại</b>. File đã bị xóa thì bị bỏ qua và được báo số lượng. Kết quả là một lần chạy mới có nhãn <i data-ic="retry"></i> chạy lại lỗi; lần chạy gốc và ảnh lỗi của nó giữ nguyên. Đang có lần chạy khác thì nút bị khóa.</li>
 </ul>
 <h3>Cột "10 lần chạy gần nhất"</h3>
-<figure><img src="huong-dan/img/08-lich-su-kich-ban.png" alt="Lịch sử từng kịch bản" loading="lazy"><figcaption>Bấm <b>▸ N kịch bản</b> dưới tên file để xem lịch sử của từng kịch bản.</figcaption></figure>
+<figure><img src="huong-dan/img/08-lich-su-kich-ban.png" alt="Lịch sử từng kịch bản" loading="lazy"><figcaption>Bấm <b><i data-ic="chevron-right"></i> N kịch bản</b> dưới tên file để xem lịch sử của từng kịch bản.</figcaption></figure>
 <ul>
   <li><span class="dot"></span> xanh = đạt, <span class="dot r"></span> đỏ = lỗi, <span class="dot y"></span> vàng = lần đầu lỗi nhưng chạy lại thì đạt. Rê chuột vào chấm để xem thời gian.</li>
-  <li><b>⚠ chập chờn</b> = lúc đạt lúc lỗi mà không ai sửa gì: thường do Odoo chậm hoặc kịch bản chưa chắc chắn. Báo dev xem trước khi ghi nhận là lỗi của Odoo.</li>
+  <li><b><i data-ic="alert"></i> chập chờn</b> = lúc đạt lúc lỗi mà không ai sửa gì: thường do Odoo chậm hoặc kịch bản chưa chắc chắn. Báo dev xem trước khi ghi nhận là lỗi của Odoo.</li>
 </ul>
 
 <h2 id="dashboard">8. Tổng quan và xuất Excel</h2>
 <figure><img src="huong-dan/img/10-dashboard.png" alt="Trang Tổng quan" loading="lazy"><figcaption>Trang <b>Tổng quan</b>: mục <b>Cần xử lý</b> ở trên cùng, số liệu bên dưới.</figcaption></figure>
 <ul>
-  <li><b>Cần xử lý</b> (theo khoảng thời gian và môi trường đang chọn, lỗi xếp trước): kịch bản <b>✘ Lỗi mới</b> (lần chạy trước đạt), <b>✘ Lỗi lặp lại · N lần liên tiếp</b> (lần trước cũng lỗi) và <b>⚠ Chập chờn</b>. Kịch bản mới có 1 lần chạy trong khoảng này thì hiện <b>✘ Đang lỗi</b> kèm ghi chú "chưa đủ lịch sử": hệ thống không đoán là lỗi mới. Mỗi kịch bản lỗi có dòng <b>🎫 Ticket</b> nếu đã <a href="#ticket">gắn link</a> (hoặc <b>Chưa có ticket</b>), để biết lỗi đã có người xử lý chưa trước khi báo. Bấm <b>Kiểm tra lỗi</b> để mở đúng lần chạy và ảnh màn hình.</li>
-  <li><b>⏰ Lịch thất bại</b>: lịch chạy tự động có lần gần nhất không chạy được hoặc có lỗi (kèm lý do). Admin có nút <b>Mở cấu hình lịch</b>; tài khoản User thấy "Liên hệ admin để kiểm tra lịch".</li>
+  <li><b>Cần xử lý</b> (theo khoảng thời gian và môi trường đang chọn, lỗi xếp trước): kịch bản <b><i data-ic="x"></i> Lỗi mới</b> (lần chạy trước đạt), <b><i data-ic="x"></i> Lỗi lặp lại · N lần liên tiếp</b> (lần trước cũng lỗi) và <b><i data-ic="alert"></i> Chập chờn</b>. Kịch bản mới có 1 lần chạy trong khoảng này thì hiện <b><i data-ic="x"></i> Đang lỗi</b> kèm ghi chú "chưa đủ lịch sử": hệ thống không đoán là lỗi mới. Mỗi kịch bản lỗi có dòng <b><i data-ic="ticket"></i> Ticket</b> nếu đã <a href="#ticket">gắn link</a> (hoặc <b>Chưa có ticket</b>), để biết lỗi đã có người xử lý chưa trước khi báo. Bấm <b>Kiểm tra lỗi</b> để mở đúng lần chạy và ảnh màn hình.</li>
+  <li><b><i data-ic="alarm"></i> Lịch thất bại</b>: lịch chạy tự động có lần gần nhất không chạy được hoặc có lỗi (kèm lý do). Admin có nút <b>Mở cấu hình lịch</b>; tài khoản User thấy "Liên hệ admin để kiểm tra lịch".</li>
   <li>Số liệu: tỷ lệ đạt, số lần chạy, số kịch bản đang lỗi (kèm bao nhiêu mới/lặp lại), kịch bản chập chờn, kết quả theo ngày và theo phân hệ Odoo, các lần chạy gần đây. Lọc theo <b>môi trường</b> và <b>7 / 30 / 90 ngày</b>.</li>
-  <li><b>Xuất Excel</b>: ở trang Kết quả chạy, chọn <i>từ ngày – đến ngày</i> rồi bấm <b>⬇ Xuất Excel</b>; hoặc bấm <b>Excel</b> cạnh một lần chạy. File có 2 sheet: <i>Các lần chạy</i> và <i>Kịch bản</i> (mỗi dòng 1 kịch bản: kết quả, bước lỗi, lý do lỗi và cột <b>Ticket</b> là link ticket đã gắn, bấm mở được) để gửi báo cáo cho quản lý.</li>
+  <li><b>Xuất Excel</b>: ở trang Kết quả chạy, chọn <i>từ ngày – đến ngày</i> rồi bấm <b><i data-ic="download"></i> Xuất Excel</b>; hoặc bấm <b>Excel</b> cạnh một lần chạy. File có 2 sheet: <i>Các lần chạy</i> và <i>Kịch bản</i> (mỗi dòng 1 kịch bản: kết quả, bước lỗi, lý do lỗi và cột <b>Ticket</b> là link ticket đã gắn, bấm mở được) để gửi báo cáo cho quản lý.</li>
 </ul>
 
 <h2 id="loi">9. Gặp lỗi thì làm gì</h2>
@@ -330,7 +330,7 @@ Tính năng: Bán hàng
 <ol>
   <li>Bấm <b>+ Thêm lịch</b> (cần có ít nhất một môi trường), đặt <b>Tên lịch</b>, chọn <b>Môi trường</b> và <b>Chạy</b> (tất cả kịch bản hoặc chỉ một tag, vd <code>@smoke</code>).</li>
   <li>Chọn <b>Giờ chạy</b> (giờ Việt Nam) và các <b>ngày trong tuần</b> (ít nhất một ngày). Tick <b>Chỉ gửi tin khi có lỗi</b> nếu không cần báo khi đạt; bỏ tick <b>Đang bật</b> để tạm dừng lịch mà không xóa.</li>
-  <li>Đến giờ hệ thống tự chạy; mỗi lịch chỉ chạy một lần mỗi ngày. Nếu đang có lần chạy khác thì đợi chạy xong, quá <b>3 giờ</b> sau giờ hẹn thì bỏ lần đó và báo lý do. Lần chạy theo lịch hiện ở <b>Kết quả chạy</b> với nhãn ⏰ tên lịch.</li>
+  <li>Đến giờ hệ thống tự chạy; mỗi lịch chỉ chạy một lần mỗi ngày. Nếu đang có lần chạy khác thì đợi chạy xong, quá <b>3 giờ</b> sau giờ hẹn thì bỏ lần đó và báo lý do. Lần chạy theo lịch hiện ở <b>Kết quả chạy</b> với nhãn <i data-ic="alarm"></i> tên lịch.</li>
   <li>Thẻ lịch ghi <b>Lần chạy tiếp theo</b> (giờ Việt Nam; nếu lần hôm nay đang chờ lượt thì ghi rõ), nơi nhận tin và <b>Lần gần nhất</b>. Khi sửa lịch, dòng tóm tắt ngay trong form đọc lại lịch bằng lời (vd "Thứ 2 đến thứ 6 lúc 02:00, chỉ gửi tin khi có lỗi") và cảnh báo nếu dự án chưa có nơi nhận tin. Lịch thất bại (không đăng nhập được Odoo, không có kịch bản nào gắn tag, hoặc có kịch bản lỗi) cũng hiện ở mục <b>Cần xử lý</b> của trang Tổng quan. Xóa lịch không xóa lịch sử đã chạy; xóa một môi trường thì xóa luôn các lịch chạy trên môi trường đó.</li>
 </ol>
 
@@ -356,11 +356,11 @@ Tính năng: Bán hàng
 <p>Có thể mở trang này trên điện thoại để chạy test, xem kết quả và theo dõi lỗi khi không ngồi máy tính. Ba trang dùng nhiều nhất là <b>Kịch bản kiểm thử</b>, <b>Kết quả chạy</b> và <b>Tổng quan</b>. Các trang <b>Cấu hình</b>, <b>Soạn kịch bản</b>, <b>Sinh bằng AI</b>, <b>Bộ test mẫu</b> và <b>Tài khoản hệ thống</b> cũng xem và thao tác được ở bề ngang điện thoại.</p>
 <div class="shots">
 <figure><img src="huong-dan/img/22-di-dong-kich-ban.png" alt="Trang Kịch bản kiểm thử trên điện thoại" loading="lazy"><figcaption>Kịch bản kiểm thử: <b>Dự án</b> và <b>Môi trường</b> ở thanh trên cùng, bộ lọc xếp theo hàng.</figcaption></figure>
-<figure><img src="huong-dan/img/23-di-dong-menu.png" alt="Menu bên trái mở bằng nút ☰ trên điện thoại" loading="lazy"><figcaption>Bấm <b>☰</b> để mở menu, bấm ra ngoài hoặc phím Esc để đóng.</figcaption></figure>
+<figure><img src="huong-dan/img/23-di-dong-menu.png" alt="Menu bên trái mở bằng nút menu trên điện thoại" loading="lazy"><figcaption>Bấm <b><i data-ic="menu" data-label="menu"></i></b> để mở menu, bấm ra ngoài hoặc phím Esc để đóng.</figcaption></figure>
 <figure><img src="huong-dan/img/24-di-dong-ket-qua.png" alt="Trang Kết quả chạy trên điện thoại" loading="lazy"><figcaption>Kết quả chạy: mỗi lần chạy là một thẻ gồm giờ chạy, môi trường, kết quả, file và các nút.</figcaption></figure>
 </div>
 <ul>
-  <li>Bảng chuyển thành từng thẻ; nút xếp xuống nhiều hàng khi hẹp. Thanh tab của <b>Cấu hình</b> cuộn ngang được, tab đang chọn tự đưa vào khung nhìn. Cách dùng giống hệt trên máy tính: tích chọn, chạy, mở <b>▸ Chi tiết N kịch bản</b>, <a href="#ticket">gắn ticket</a>, so sánh hai lần chạy.</li>
+  <li>Bảng chuyển thành từng thẻ; nút xếp xuống nhiều hàng khi hẹp. Thanh tab của <b>Cấu hình</b> cuộn ngang được, tab đang chọn tự đưa vào khung nhìn. Cách dùng giống hệt trên máy tính: tích chọn, chạy, mở <b><i data-ic="chevron-right"></i> Chi tiết N kịch bản</b>, <a href="#ticket">gắn ticket</a>, so sánh hai lần chạy.</li>
   <li>Ảnh minh họa phần còn lại của hướng dẫn chụp ở màn hình máy tính, nên bố cục trên điện thoại sẽ khác nhưng tên nút và các bước giữ nguyên.</li>
 </ul>
 
