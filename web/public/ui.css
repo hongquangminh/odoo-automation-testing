@@ -393,3 +393,6 @@ body.login button:disabled { cursor: progress; }
 .ic-play, .ic-stop, .ic-dot { width: .85em; height: .85em; vertical-align: -.1em; }
 .ic-dot { width: .7em; height: .7em; vertical-align: -.05em; }
 .ic-chevron-right, .ic-chevron-down { width: 1em; height: 1em; vertical-align: -.17em; }
+.ai-done { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ai-done span { flex: 1 1 200px; }
+.ai-full > summary { cursor: pointer; padding: 6px 0; }

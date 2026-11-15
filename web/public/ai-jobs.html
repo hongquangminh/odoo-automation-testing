@@ -101,7 +101,7 @@ const want = new URLSearchParams(location.search).get('job');
 if (want) fetch('api/jobs').then((r) => r.json()).then(async ({ jobs: l }) => {
   const j = l.find((x) => x.id === want);
   if (j?.kind === 'generate') location.replace('generate?job=' + want);
-  else if (j) { open.add(want); results.set(want, await (await fetch('api/job?id=' + want)).json()); jobs = l; render(); $('#j-' + want)?.scrollIntoView(); }
+  else if (j) { open.add(want); results.set(want, await pollAi('api/job?id=' + encodeURIComponent(want), {})); jobs = l; render(); $('#j-' + want)?.scrollIntoView(); }
 });
 </script>
 </body>

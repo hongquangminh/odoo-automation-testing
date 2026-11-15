@@ -92,7 +92,7 @@ async function post(url, body) {
 }
 let dirty = false, savedPath = path; // dirty: có chỗ sửa chưa lưu; savedPath: file đã có trên server mà trang này đang mở/đã lưu
 const setState = (isDirty) => {
-  if (!isDirty) $('#applied').innerHTML = ''; // đã lưu thì không còn gì để hoàn tác
+  if (!isDirty) { $('#applied').innerHTML = ''; $('#undo').hidden = true; undoState = null; } // đã lưu thì không còn gì để hoàn tác
   dirty = isDirty;
   const st = $('#state'); st.hidden = !isDirty && !savedPath;
   st.innerHTML = isDirty ? qcIcon('dot') + ' Chưa lưu' : qcIcon('check') + ' Đã lưu'; st.className = 'status ' + (isDirty ? 'bad' : '');
@@ -264,7 +264,10 @@ $('#fixes').addEventListener('click', (e) => {
 $('#fixes').addEventListener('focusin', (e) => { const i = e.target.dataset?.phIn; if (i !== undefined) fillPlaceholderList(help.placeholders[+i], e.target.list); });
 $('#text').addEventListener('input', () => { $('#fixes').innerHTML = ''; $('#undo').hidden = true; undoState = null; }); // gợi ý theo số dòng của bản đã kiểm tra, sửa tay rồi thì hết đúng
 async function check() {
-  const { errors, fixes = [], warnings = [], placeholders = [], counts = {} } = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value);
+  const text = $('#text').value, name = $('#name').value;
+  const r = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), text);
+  if ($('#text').value !== text || $('#name').value !== name) return false; // số dòng và gợi ý chỉ đúng với bản đã kiểm tra
+  const { errors, fixes = [], warnings = [], placeholders = [], counts = {} } = r;
   if (errors.length) { msg('Có lỗi:\n' + errors.join('\n')); if (fixes.length) showHelp(fixes, []); return false; }
   // mỗi nhóm giá trị giữ chỗ đã có khung điền riêng nên không lặp lại trong danh sách cảnh báo
   const rest = warnings.filter((w) => !w.endsWith('QC cần điền giá trị thật'));

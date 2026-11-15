@@ -165,8 +165,9 @@ async function ask(text, file) {
   } catch (e) {
     if (e && e.name === 'AbortError') a.stopped = true;
     else if (!a.error) a.error = 'Mất kết nối giữa chừng. Mở lại trang để xem phần AI đã trả lời, rồi hỏi lại.';
+  } finally {
+    setBusy(false); render();
   }
-  setBusy(false); render();
 }
 function note(t) { var n = $('#off'); n.textContent = t; n.hidden = false; }
 $('#stop').onclick = function () { if (ctl) ctl.abort(); };

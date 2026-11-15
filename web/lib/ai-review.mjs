@@ -307,16 +307,23 @@ export async function aiReviewParts(text, review, name = 'kịch bản', { progr
   const issues = parts.flatMap((p, i) => (!got[i] || got[i].error
     ? [{ line: p.start + 1, level: 'cảnh báo', message: `Phần này (từ dòng ${p.start + 1}) AI chưa kiểm tra được: ${got[i]?.error ?? 'đã dừng trước khi tới phần này'}. Bấm AI kiểm tra lại.` }]
     : got[i].issues.map((x) => ({ ...x, line: x.line > p.head ? p.start + (x.line - p.head) : x.line }))));
-  const heads = parts[0].text.split('\n').slice(0, parts[0].head);
-  const bodies = parts.map((p, i) => {
+  const originalHead = parts[0].text.split('\n').slice(0, parts[0].head);
+  const proposals = parts.map((p, i) => {
     const orig = p.text.split('\n').slice(p.head);
     const sg = got[i]?.suggestion?.split('\n') ?? [];
     const at = scenarioStarts(sg);
-    return at.length && at.length === scenarioStarts(orig).length ? sg.slice(at[0]) : orig;
+    return at.length && at.length === scenarioStarts(orig).length ? { head: sg.slice(0, at[0]), body: sg.slice(at[0]) } : { head: originalHead, body: orig };
   });
+  // Bối cảnh và tag của Tính năng áp dụng cho cả file: giữ bản sửa đầu file nếu các phần đồng ý, không tự chọn giữa các bản sửa mâu thuẫn.
+  const headText = (head) => head.join('\n').trimEnd();
+  const editedHeads = proposals.map((p) => p.head).filter((head) => headText(head) !== headText(originalHead));
+  const headConflict = new Set(editedHeads.map(headText)).size > 1;
+  if (headConflict) issues.push({ line: 0, level: 'cảnh báo', message: 'Các phần AI đề xuất sửa phần đầu file (Tính năng/Bối cảnh) khác nhau nên hệ thống chưa ghép bản sửa. Hãy kiểm tra phần đầu file rồi chạy AI kiểm tra lại.' });
+  const heads = editedHeads[0] ?? originalHead;
+  const bodies = proposals.map((p) => p.body);
   const merged = [...heads, ...bodies.flat()].join('\n');
-  const changed = merged.trim() !== text.trim() && checkFeature(merged, name).length <= checkFeature(text, name).length; // lỗi sẵn có ở file gốc không làm mất bản sửa
-  const fixed = bodies.filter((b, i) => b.join('\n') !== parts[i].text.split('\n').slice(parts[i].head).join('\n')).length;
+  const changed = !headConflict && merged.trim() !== text.trim() && checkFeature(merged, name).length <= checkFeature(text, name).length; // lỗi sẵn có ở file gốc không làm mất bản sửa
+  const fixed = proposals.filter((p, i) => headText(p.head) !== headText(originalHead) || p.body.join('\n') !== parts[i].text.split('\n').slice(parts[i].head).join('\n')).length;
   return {
     summary: `File dài nên được kiểm tra theo ${parts.length} phần. ${changed ? `AI đề xuất sửa ở ${fixed}/${parts.length} phần, bản đề xuất đã ghép lại cả file (phần không sửa giữ nguyên). ` : 'AI không đề xuất bản sửa. '}${got.filter((g) => g && !g.error).map((g) => g.summary).filter(Boolean).slice(0, 3).join(' ')}`.trim(),
     issues,

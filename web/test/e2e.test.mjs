@@ -311,7 +311,7 @@ test('AI kiểm tra: mở lại trang vẫn thấy kết quả gần nhất kèm
   await page.route('**/api/file?**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: FEATURE('Gốc') }));
   let last = job({});
   await page.route('**/api/ai/last**', (r) => j(r, last));
-  const open = async () => { await page.goto(BASE + '/editor?path=features/default/a.feature'); await page.waitForSelector('#ai .ai-when'); };
+  const open = async () => { await page.goto(BASE + '/editor?path=features/default/a.feature'); await page.waitForSelector('#ai .ai'); };
   await open();
   assert.match(await page.innerText('#ai'), /Kết quả AI kiểm tra gần nhất/);
   await page.click('#ai .apply');
@@ -322,10 +322,24 @@ test('AI kiểm tra: mở lại trang vẫn thấy kết quả gần nhất kèm
   assert.match(await page.innerText('#ai'), /đã đổi sau lần kiểm tra/);
   assert.equal(await page.locator('#ai .apply').count(), 1);
   last = job({ applied: true }); await open();
-  assert.match(await page.innerText('#ai'), /không còn gì để áp dụng/);
+  await page.waitForSelector('#ai .ai-done');
+  assert.match(await page.innerText('#ai'), /đã áp dụng hết/); // hết việc: chỉ một dòng, không có nút áp dụng
   assert.equal(await page.locator('#ai .apply').count(), 0);
-  last = job({}); await page.goto(BASE + '/'); // trang Kịch bản cũng thấy lại
+  await page.click('#ai [data-act=more]');
+  assert.match(await page.innerText('#ai'), /Nên sửa tên/);
+  await page.click('#ai [data-act=less]');
+  await page.waitForSelector('#ai .ai-done');
+  await page.click('#ai [data-act=hide]'); // Ẩn: mở lại trang không hiện nữa
+  assert.equal(await page.locator('#ai .ai').count(), 0);
+  await page.reload(); await page.waitForSelector('#text');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#ai .ai').count(), 0);
+  last = job({ id: 'r2' }); await page.goto(BASE + '/'); // trang Kịch bản cũng thấy lại; nhận xét dài gập lại ở điện thoại
   await page.waitForSelector('#ai .ai-when');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload(); await page.waitForSelector('#ai .ai-when');
+  assert.equal(await page.locator('#ai .ai-full[open]').count(), 0);
+  assert.equal(await page.locator('#ai .apply').isVisible(), true); // nút áp dụng nằm ngoài phần gập
 });
 
 test('AI kiểm tra: AI chạy lâu thì trang hỏi api/job đến khi có nhận xét', async () => {

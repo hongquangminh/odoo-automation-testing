@@ -13,6 +13,10 @@ export const TEXT_ALIASES: Record<string, string[]> = {
   Contact: ['Customer'], // field liên hệ của cơ hội CRM (17)
 };
 
+/** Cùng một bộ nhãn cho cả kiểm tra có và không có chữ trên màn hình. */
+export const textLocator = (page: Page, text: string): Locator => [text, ...(TEXT_ALIASES[text] ?? [])]
+  .map((name) => page.getByText(name)).reduce((a, b) => a.or(b));
+
 /** Nút theo nhãn hiển thị (và nhãn cũ nếu có). Thanh giai đoạn (CRM) là nút dạng radio; nút chuyển kiểu xem (List View...) từ 17/18 chỉ có icon + tooltip. */
 export function buttonLocator(page: Page, text: string): Locator {
   const names = [text, ...(BUTTON_ALIASES[text] ?? [])];

@@ -12,15 +12,21 @@ const live = new Map(); // id → { meta, done: Promise, stop: boolean }; shortc
 
 const file = (id) => join(DIR, `${id}.json`);
 const save = (meta) => { writeFileSync(`${file(meta.id)}.tmp`, JSON.stringify(meta)); renameSync(`${file(meta.id)}.tmp`, file(meta.id)); };
-const read = (id) => { try { return JSON.parse(readFileSync(file(id), 'utf8')); } catch { return undefined; } };
+const read = (id) => {
+  try {
+    const m = JSON.parse(readFileSync(file(id), 'utf8'));
+    // Máy chủ có thể chạy nhiều tuần: dọn cả khi đọc lịch sử, không chỉ lúc khởi động; việc còn chạy giữ trong live.
+    if (!live.has(id) && Date.now() - Date.parse(m.startedAt) > KEEP_MS) { rmSync(file(id), { force: true }); return undefined; }
+    return m;
+  } catch { return undefined; }
+};
 const ids = () => readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
 
 // Khởi động: việc đang chạy dở của lần chạy trước thì đánh dấu lỗi, việc quá cũ thì xoá
 for (const id of ids()) {
   const m = read(id);
   if (!m) continue;
-  if (Date.now() - Date.parse(m.startedAt) > KEEP_MS) rmSync(file(id), { force: true });
-  else if (m.status === 'running') save({ ...m, status: 'error', finishedAt: new Date().toISOString(), result: { errors: ['Máy chủ khởi động lại khi việc này đang chạy. Hãy chạy lại.'] } });
+  if (m.status === 'running') save({ ...m, status: 'error', finishedAt: new Date().toISOString(), result: { errors: ['Máy chủ khởi động lại khi việc này đang chạy. Hãy chạy lại.'] } });
 }
 
 /**

@@ -1,11 +1,12 @@
 import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
+import { expectFieldValue, expectLineValue, expectTextAbsent } from './assertions';
 import { escapeRegex } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
 import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
-import { buttonLocator, dismissConfirm, TEXT_ALIASES } from './compat';
+import { buttonLocator, dismissConfirm, TEXT_ALIASES, textLocator } from './compat';
 import { odooMajor } from '../odoo-version';
 
 /**
@@ -84,18 +85,11 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra trạng thái': async ({ form }, status) => form.expectStatus(status),
 
   'Kiểm tra trường': async ({ page }, label, value) => {
-    const input = await fieldInput(page, label);
-    if (await input.evaluate((el) => el.matches('input, textarea, select'))) return expect(input).toHaveValue(new RegExp(escapeRegex(value)));
-    // ô many2one ở chế độ sửa (Odoo 17) để chữ trong <input> bên trong chứ không phải chữ trên trang
-    await expect(async () => {
-      const inner = input.locator('input').first();
-      const shown = (await input.innerText()) + '\n' + ((await inner.count()) ? await inner.inputValue() : '');
-      expect(shown).toContain(value);
-    }).toPass({ timeout: 10_000 });
+    await expectFieldValue(await fieldInput(page, label), value);
   },
 
   'Kiểm tra dòng': async ({ form }, target, value) => {
-    await expect(await form.lineCell(...lineTarget(target))).toContainText(value);
+    await expectLineValue(await form.lineCell(...lineTarget(target)), value);
   },
 
   // 4 từ khóa dưới đây chạy trên màn hình bán hàng tại quầy của Point of Sale (cần mở bằng "Mở quầy" trước)
@@ -112,19 +106,16 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Đóng quầy': async ({ page }) => new PosTerminal(page).close(),
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
-    await expect(anyText(page, text).filter({ visible: true }).first()).toBeVisible();
+    await expect(textLocator(page, text).filter({ visible: true }).first()).toBeVisible();
   },
 
   // test phân quyền: vai trò này không được thấy menu/nút/ô đó
   'Kiểm tra không thấy chữ': async ({ page }, text) => {
-    await expect(page.getByText(text).filter({ visible: true })).toHaveCount(0);
+    await expectTextAbsent(page, text);
   },
 
   'Đăng nhập với vai trò': async ({ page }, role) => new LoginPage(page).loginAs(role),
 };
-
-/** Chữ trên màn hình, kèm chữ cũ của bản Odoo khác nếu có. */
-const anyText = (page: Page, text: string) => [text, ...(TEXT_ALIASES[text] ?? [])].map((t) => page.getByText(t)).reduce((a, b) => a.or(b));
 
 /** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */
 async function fieldInput(page: Page, label: string): Promise<Locator> {

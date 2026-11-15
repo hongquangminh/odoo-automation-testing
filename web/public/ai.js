@@ -32,7 +32,7 @@ function aiChangedScenarios(a, b) {
   const name = (blk) => /^\s*(?:Khung )?kịch bản[^:]*:\s*(.*)$/mi.exec(blk)?.[1] || 'Kịch bản không tên';
   return y.flatMap((blk, i) => (blk.trim() === x[i].trim() ? [] : [name(blk)]));
 }
-function renderAi(el, r, onApply, again) {
+function renderAi(el, r, onApply, again, fold) {
   const esc = aiEsc;
   if (r.errors) { el.innerHTML = `<div class="ai bad">${r.errors.map(esc).join('<br>')}</div>`; return; }
   const icon = { 'lỗi': qcIcon('x'), 'cảnh báo': qcIcon('alert'), 'gợi ý': qcIcon('bulb') };
@@ -42,10 +42,13 @@ function renderAi(el, r, onApply, again) {
     : `<p class="ai-apply"><button type="button" class="apply">${qcIcon('sparkles')} ${esc(onApply.label || 'AI sửa tất cả')}</button></p>`;
   // có góp ý nhưng AI chưa kèm bản sửa: một nút để nhờ AI tự sửa
   const retry = again && !r.suggestion && r.issues.length && !r.fix ? `<p class="ai-apply"><button type="button" class="retry">${qcIcon('bot')} Nhờ AI tự sửa các góp ý này</button></p>` : '';
-  el.innerHTML = `<div class="ai"><b>${qcIcon('bot')} AI nhận xét${r.file ? ` (${esc(r.file)})` : ''}:</b> ${esc(r.summary)}
-    ${apply}${retry}
-    ${r.issues.length ? `<ul>${r.issues.map((i) => `<li>${icon[i.level] || ''} ${i.line ? `Dòng ${i.line}: ` : ''}${esc(i.message)}</li>`).join('')}</ul>` : '<p>Không thấy vấn đề.</p>'}
-    ${r.suggestion && r.changes ? aiPickHtml(r.changes) : r.suggestion ? `<details><summary>Xem bản AI đề xuất sửa</summary><pre>${esc(r.suggestion)}</pre></details>` : ''}
+  const body = `${r.issues.length ? `<ul>${r.issues.map((i) => `<li>${icon[i.level] || ''} ${i.line ? `Dòng ${i.line}: ` : ''}${esc(i.message)}</li>`).join('')}</ul>` : '<p>Không thấy vấn đề.</p>'}
+    ${r.suggestion && r.changes ? aiPickHtml(r.changes) : r.suggestion ? `<details><summary>Xem bản AI đề xuất sửa</summary><pre>${esc(r.suggestion)}</pre></details>` : ''}`;
+  const head = `<b>${qcIcon('bot')} AI nhận xét${r.file ? ` (${esc(r.file)})` : ''}</b>`;
+  // fold: nhận xét dài gập lại, chỉ để lại tiêu đề + nút áp dụng (nút nằm ngoài phần gập)
+  el.innerHTML = `<div class="ai">${fold ? `${head}${r.issues.length ? ` <span class="muted">· ${r.issues.length} góp ý</span>` : ''}${apply}${retry}
+    <details class="ai-full"><summary>Xem nhận xét đầy đủ</summary><p>${esc(r.summary)}</p>${body}</details>`
+    : `${head}: ${esc(r.summary)}${apply}${retry}${body}`}
     <p class="muted">AI chỉ góp ý để tham khảo, có thể sai. Vẫn chạy được bình thường.</p></div>`;
   if (r.changes) {
     const boxes = [...el.querySelectorAll('.pick input')], btn = el.querySelector('.apply'), all = el.querySelector('.pick-all');
@@ -105,8 +108,22 @@ async function aiRestore(el, path, mkApply) {
   if (!j || el.innerHTML.trim()) return;
   const apply = mkApply(j.path), again = () => askAi(el, 'api/ai?path=' + encodeURIComponent(j.path) + '&fix=1', '', apply);
   if (j.status === 'running') { el.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc kịch bản…</div>`; renderAi(el, await aiWait(el, 'api/job?id=' + encodeURIComponent(j.id), {}), apply, again); aiReveal(el); return; }
-  renderAi(el, d.result, j.applied ? undefined : apply, again);
-  const note = j.applied ? 'Bản đã lưu của file này đã giống bản AI sửa, không còn gì để áp dụng.' : j.stale ? 'Kịch bản đã đổi sau lần kiểm tra này, kết quả có thể đã cũ. Cần chắc thì bấm AI kiểm tra lại.' : '';
-  el.querySelector('.ai')?.insertAdjacentHTML('afterbegin', `<p class="muted ai-when">Kết quả AI kiểm tra gần nhất, lúc ${aiEsc(new Date(j.startedAt).toLocaleString('vi-VN'))} (lưu 14 ngày). ${j.stale && !j.applied ? qcIcon('alert') + ' ' : ''}${aiEsc(note)}</p>`);
+  const hideKey = 'qc-ai-hidden:' + j.id;
+  try { if (localStorage.getItem(hideKey)) return; } catch { /* không có localStorage thì vẫn hiện */ }
+  const when = aiEsc(new Date(j.startedAt).toLocaleString('vi-VN'));
+  const hide = () => { el.innerHTML = ''; try { localStorage.setItem(hideKey, '1'); } catch { /* bỏ qua */ } };
+  if (j.applied) { // hết việc cần làm: một dòng gọn, mở chi tiết khi cần
+    const line = () => {
+      el.innerHTML = `<div class="ai ai-done">${qcIcon('check')} <span>Kết quả AI kiểm tra lúc ${when} đã áp dụng hết.</span> <button type="button" class="alt" data-act="more">Xem chi tiết</button> <button type="button" class="alt" data-act="hide">Ẩn</button></div>`;
+      el.querySelector('[data-act=more]').onclick = () => { renderAi(el, d.result, undefined, again); el.querySelector('.ai').insertAdjacentHTML('afterbegin', '<p><button type="button" class="alt" data-act="less">Thu gọn</button> <button type="button" class="alt" data-act="hide">Ẩn</button></p>'); el.querySelector('[data-act=less]').onclick = line; el.querySelector('[data-act=hide]').onclick = hide; };
+      el.querySelector('[data-act=hide]').onclick = hide;
+    };
+    line();
+    return;
+  }
+  renderAi(el, d.result, apply, again, true);
+  const note = j.stale ? 'Kịch bản đã đổi sau lần kiểm tra này, kết quả có thể đã cũ. Cần chắc thì bấm AI kiểm tra lại.' : '';
+  el.querySelector('.ai')?.insertAdjacentHTML('afterbegin', `<p class="muted ai-when">Kết quả AI kiểm tra gần nhất, lúc ${when} (lưu 14 ngày). ${j.stale ? qcIcon('alert') + ' ' : ''}${aiEsc(note)} <button type="button" class="link" data-act="hide">Ẩn</button></p>`);
+  el.querySelector('[data-act=hide]').onclick = hide;
   aiReveal(el); // ở trình soạn thảo khung nằm dưới ô soạn dài, cuộn tới để QC thấy ngay
 }

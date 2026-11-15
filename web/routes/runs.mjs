@@ -13,12 +13,12 @@ import { aiOf, store } from '../lib/store.mjs';
 
 export async function handle({ req, res, p, q, url, session, role, visible, ids, project, env, conn, qc, noProject }) {
   if (req.method === 'GET' && p === '/api/state') {
-    const runs = project ? listRuns(project.id) : [];
+    const runs = project ? listRuns(project.id, Infinity) : [];
     return json(res, {
       role, user: session.user, aiEnabled: aiReady(aiOf(project)), running: current.id, canConfig: role === 'admin' || store.selfManaged(session.user),
       projects: visible.map(({ id, name, owner }) => ({ id, name, private: !!owner })), project: project && { id: project.id, name: project.name },
       envs: project?.envs.map(({ id, name, url, roles = [] }) => ({ id, name, url, roles: roles.map((r) => r.name) })) ?? [], env: env?.id ?? null,
-      tickets: project?.tickets ?? [], cases: project ? listCases(project.id) : [], runs, hist: histories(forEnv(project ? listRuns(project.id, 200) : [], env?.id)), // lịch sử theo môi trường đang chọn
+      tickets: project?.tickets ?? [], cases: project ? listCases(project.id) : [], runs: runs.slice(0, 50), hist: histories(forEnv(runs, env?.id)), // lịch sử theo môi trường đang chọn
       owners: Object.fromEntries(visible.filter((x) => x.owner).map((x) => [x.id, x.owner])), // admin hệ thống thấy dự án riêng: nhãn "riêng của ..."
     });
   }
