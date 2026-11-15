@@ -156,7 +156,7 @@ test('tạo báo giá cho khách mới', async ({ odoo, list, saleOrder, rpc }) 
 
 ## 6. Khác biệt giữa Odoo 17 / 18 / 19
 
-Bộ `templates/` (39 kịch bản) chạy xanh trên Odoo 17, 18 và 19 Community (`TEMPLATES=1 npm run test:matrix`, workflow **Odoo matrix**). Kịch bản viết theo nhãn của bản 19; engine bù các khác biệt sau (`src/bdd/compat.ts`, `src/pages/`):
+Bộ `templates/` (39 kịch bản) chạy xanh trên Odoo 17, 18 và 19 Community (`TEMPLATES=1 npm run test:matrix`, workflow **Odoo matrix**: PR chỉ chạy Odoo 19, đủ 17/18/19 chạy mỗi đêm 01:00 giờ VN và khi chạy tay). Kịch bản viết theo nhãn của bản 19; engine bù các khác biệt sau (`src/bdd/compat.ts`, `src/pages/`):
 
 | Chỗ khác | Odoo 17 | Odoo 18 | Cách xử lý |
 |---|---|---|---|

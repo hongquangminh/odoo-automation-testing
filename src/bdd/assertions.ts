@@ -27,6 +27,6 @@ export async function expectLineValue(cell: Locator, value: string, timeout = 10
   await expect.poll(async () => comparable(await shownValue(cell)), { timeout }).toBe(comparable(value));
 }
 
-export async function expectTextAbsent(page: Page, value: string, timeout = 10_000) {
-  await expect(textLocator(page, value).filter({ visible: true })).toHaveCount(0, { timeout });
+export async function expectTextAbsent(page: Page, value: string, timeout = 10_000, extra: string[] = []) {
+  await expect(textLocator(page, value, extra).filter({ visible: true })).toHaveCount(0, { timeout });
 }

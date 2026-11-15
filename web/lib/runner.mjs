@@ -12,6 +12,9 @@ import { store } from './store.mjs';
 
 // Lệnh chạy test (nhận bộ lọc file qua "$@"); QC_RUN_CMD chỉ để test tự động thay bằng lệnh giả, không cần Odoo
 const RUN_CMD = process.env.QC_RUN_CMD || 'npm run pretest --silent && npx playwright test --project=qc --reporter=list,html,json,./web/lib/progress-reporter.mjs "$@"';
+// Tiến trình test chỉ nhận biến môi trường cần thiết, không nhận WEB_PASSWORD, ADMIN_PASSWORD, SECRET_KEY, khoá AI của server
+const CHILD_ENV = /^(PATH|HOME|USER|SHELL|LANG|TZ|TMPDIR|CI|FORCE_COLOR|(NODE|PLAYWRIGHT|ODOO|QC|LC|NPM|npm)_.*|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|SSL_CERT_.*)$/;
+export const childEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => CHILD_ENV.test(k)));
 /** Lần chạy hiện tại: id + tiến trình test của nó ({ child, stoppedBy }; nút Dừng ngắt nhóm tiến trình này). Chạy lần lượt vì dùng chung 1 tài khoản Odoo */
 export const current = { id: null, proc: null };
 
@@ -46,7 +49,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, onD
   const child = spawn('sh', ['-c', RUN_CMD, 'sh', ...filters], {
     cwd: ROOT, detached: true, // nhóm tiến trình riêng để Dừng ngắt được cả npm/playwright/trình duyệt
     env: {
-      ...process.env,
+      ...childEnv(),
       ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO_ROLES: JSON.stringify(s.odooRoles), ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
       CI: '1', FORCE_COLOR: '0',
       PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',

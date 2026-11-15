@@ -43,7 +43,7 @@ test('lastReview: việc AI kiểm tra gần nhất của file, bỏ qua việc 
   await new Promise((r) => setTimeout(r, 5));
   const second = run({ input: 'v2', work: async () => ({ summary: 'hai' }) }); await second.done;
   await run({ work: async () => { throw new Error('hỏng'); } }).done; // lỗi không che mất kết quả tốt trước đó
-  await new Promise((r) => setTimeout(r, 5)); // startedAt tính theo ms: tránh hai việc trùng mốc thời gian
+  await new Promise((r) => setTimeout(r, 5)); // startedAt chỉ chính xác tới mili giây: hai việc cùng mili giây thì thứ tự gần nhất không xác định
   await run({ path: 'features/p4/b.feature', work: async () => ({ summary: 'khác file' }) }).done;
   assert.equal(lastReview('p4', 'features/p4/a.feature').id, second.id);
   assert.equal(lastReview('p4', 'features/p4/a.feature').inputHash, hashText('v2'));
