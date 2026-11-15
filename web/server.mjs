@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import { sessionOf } from './lib/auth.mjs';
 import { PORT } from './lib/config.mjs';
-import { json, send } from './lib/http.mjs';
+import { json, sameOriginWrite, send } from './lib/http.mjs';
 import { Invalid } from './lib/projects.mjs';
 import { qcPath } from './lib/cases.mjs';
 import { listRuns, writeMeta } from './lib/runs.mjs';
@@ -29,6 +29,10 @@ const server = createServer(async (req, res) => {
     return json(res, { errors: ['URL không hợp lệ'] }, 400);
   }
   const q = (k) => url.searchParams.get(k);
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('x-frame-options', 'SAMEORIGIN');
+  res.setHeader('referrer-policy', 'same-origin');
+  if (!sameOriginWrite(req)) return json(res, { errors: ['Yêu cầu đến từ trang khác nên bị từ chối'] }, 403);
   try {
     const session = sessionOf(req);
     await auth.handle({ req, res, p, session });
@@ -56,7 +60,7 @@ const server = createServer(async (req, res) => {
   } catch (e) {
     if (e instanceof Invalid) return json(res, { errors: [e.message] }, 400);
     console.error(e);
-    json(res, { errors: [String(e.message || e)] }, 500);
+    json(res, { errors: [e.expose ? e.message : 'Lỗi máy chủ, nhờ admin xem log'] }, e.status || 500);
   }
 });
 

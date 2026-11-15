@@ -51,7 +51,7 @@ Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lầ
 
 ### 3. Chạy thử
 
-**Actions → CI/CD → Run workflow** trên `main`. Xanh hết là trang web đã chạy trên VPS.
+**Actions → CI/CD → Run workflow** trên `main`. Chạy tay ở nhánh khác chỉ chạy kiểm tra, không build và không đổi production (workflow bỏ qua bước build/deploy khi nhánh không phải `main`). Xanh hết là trang web đã chạy trên VPS.
 
 > Muốn duyệt tay trước khi deploy: **Settings → Environments → production → Required reviewers** → thêm tên anh. Mỗi lần merge, job deploy sẽ chờ anh bấm **Approve**.
 

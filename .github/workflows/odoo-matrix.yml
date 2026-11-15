@@ -1,6 +1,6 @@
 # Chạy kịch bản smoke và toàn bộ bộ templates/ trên Odoo 17, 18, 19 (Docker, Community, không demo) để bắt lỗi lệch phiên bản trước khi QC gặp.
 # Chạy tay, hằng tuần (Odoo cập nhật image mỗi đêm), và khi sửa engine. Cùng lệnh chạy được ở máy: npm run test:matrix
-# Odoo 20: thêm "20" vào matrix khi image odoo:20.0 có trên Docker Hub (script tự bỏ qua bản chưa có image).
+# Odoo 20: thêm "20" vào matrix khi image odoo:20.0 có trên Docker Hub (đặt MATRIX_OPTIONAL: '20' ở bước chạy cho đến khi bản đó được hỗ trợ chính thức; bản khác không dựng được thì job đỏ).
 name: Odoo matrix
 
 on:

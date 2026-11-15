@@ -2,6 +2,7 @@
 # Chạy kịch bản smoke trên nhiều bản Odoo (Docker): bash scripts/odoo-matrix.sh [17 18 19 20]
 # Mỗi bản: dựng Odoo + Postgres (Community, không demo), tạo 1 khách + 1 sản phẩm, chạy "tạo báo giá → xác nhận" và test code tests/sales.
 # TEMPLATES=1: cài thêm CRM, Purchase, Inventory, Accounting (Invoicing), POS, Manufacturing, nạp dữ liệu mẫu (scripts/matrix/seed.mjs) và chạy luôn cả bộ templates/ (39 kịch bản, ~5-10 phút mỗi bản).
+# Bản được chỉ định mà không dựng được thì script thoát lỗi; chỉ bản nằm trong MATRIX_OPTIONAL (vd MATRIX_OPTIONAL="20" cho bản chưa có image) mới được bỏ qua. Không chạy được bản nào cũng là lỗi.
 # Dùng để kiểm tra trước khi nâng cấp Odoo hoặc sửa engine. Cần Docker, `npm ci` và Chromium của Playwright.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -15,15 +16,21 @@ else DBP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); docker run -d -
 # Odoo tạo sẵn tài khoản quản trị có tên đăng nhập trùng mật khẩu (giá trị mặc định của Odoo, DB tạm thời trên máy chạy test)
 ADM=admin
 MODS=sale_management; [ -n "${TEMPLATES:-}" ] && MODS=sale_management,crm,purchase,stock,account,point_of_sale,mrp
-rc=0
+rc=0; ran=0
 call() { curl -s -b "$JAR" -X POST "$URL/web/dataset/call_kw" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"model\":\"$1\",\"method\":\"create\",\"args\":[$2],\"kwargs\":{}}}" >/dev/null; }
 for v in "${VERSIONS[@]}"; do
   URL=http://localhost:80$v JAR=$(mktemp)
   if ! docker inspect "o$v" >/dev/null 2>&1; then
     docker run -d --name "o$v" --network qn -p "80$v:8069" -e HOST=pg -e USER=$DBU -e PASSWORD=$DBP "$IMG/odoo:$v.0" \
-      odoo -d "q$v" -i $MODS --without-demo=all --db_host=pg --db_user=$DBU --db_password=$DBP >/dev/null 2>&1 || { echo "== Odoo $v: không có image $IMG/odoo:$v.0, bỏ qua"; continue; }
+      odoo -d "q$v" -i $MODS --without-demo=all --db_host=pg --db_user=$DBU --db_password=$DBP >/dev/null 2>&1 || {
+        case " ${MATRIX_OPTIONAL:-} " in
+          *" $v "*) echo "== Odoo $v: không dựng được $IMG/odoo:$v.0, bỏ qua (bản thử nghiệm trong MATRIX_OPTIONAL)" ;;
+          *) echo "== Odoo $v: KHÔNG dựng được $IMG/odoo:$v.0 (thiếu image, lỗi tải, trùng cổng 80$v...)"; rc=1 ;;
+        esac
+        continue
+      }
   fi
-  echo "== Odoo $v"
+  echo "== Odoo $v"; ran=$((ran + 1))
   for _ in $(seq 120); do curl -sf -o /dev/null -X POST "$URL/web/webclient/version_info" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","method":"call","params":{}}' && break; sleep 5; done
   curl -s -c "$JAR" -X POST "$URL/web/session/authenticate" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"db\":\"q$v\",\"login\":\"$ADM\",\"password\":\"$ADM\"}}" >/dev/null
   CUST="Smoke Customer $v" PROD="Smoke Product $v"
@@ -41,4 +48,6 @@ for v in "${VERSIONS[@]}"; do
   npx playwright test --project=qc --project=chromium _matrix tests/sales ${TEMPLATES:+_tpl} --reporter=line --retries=0 || rc=1
   rm -rf features/_matrix features/_tpl
 done
+echo "== Ma trận Odoo: yêu cầu ${#VERSIONS[@]} bản, đã chạy $ran"
+[ "$ran" -gt 0 ] || rc=1
 exit $rc

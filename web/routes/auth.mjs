@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLogin, cookie, SESSION_MS, SESSIONS } from '../lib/auth.mjs';
 import { ROOT } from '../lib/config.mjs';
+import { clientIp, lockedFor, recordFail, recordOk } from '../lib/login-limit.mjs';
 import { json, MIME, readBody, withUi } from '../lib/http.mjs';
 
 export async function handle({ req, res, p, session }) {
@@ -11,8 +12,12 @@ export async function handle({ req, res, p, session }) {
   if (req.method === 'GET' && p === '/login') return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }).end(withUi(readFileSync(join(ROOT, 'web', 'public', 'login.html'), 'utf8')));
   if (req.method === 'POST' && p === '/api/login') {
     const { user = '', password = '' } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
-    const acc = checkLogin(String(user).trim(), String(password));
-    if (!acc) return json(res, { errors: ['Sai tài khoản hoặc mật khẩu'] }, 401);
+    const ip = clientIp(req), name = String(user).trim();
+    const wait = lockedFor(ip, name);
+    if (wait) return res.writeHead(429, { 'content-type': MIME['.json'], 'retry-after': wait }).end(JSON.stringify({ errors: [`Đăng nhập sai quá nhiều lần, thử lại sau ${Math.ceil(wait / 60)} phút`] }));
+    const acc = checkLogin(name, String(password));
+    if (!acc) { recordFail(ip, name); return json(res, { errors: ['Sai tài khoản hoặc mật khẩu'] }, 401); }
+    recordOk(name);
     const token = randomBytes(24).toString('base64url');
     SESSIONS.set(token, { role: acc[0], user: acc[1], expires: Date.now() + SESSION_MS });
     res.setHeader('set-cookie', cookie(req, token, SESSION_MS / 1000));
