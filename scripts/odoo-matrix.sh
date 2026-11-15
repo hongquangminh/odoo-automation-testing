@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Chạy kịch bản smoke trên nhiều bản Odoo (Docker): bash scripts/odoo-matrix.sh [17 18 19 20]
 # Mỗi bản: dựng Odoo + Postgres (Community, không demo), tạo 1 khách + 1 sản phẩm, chạy "tạo báo giá → xác nhận" và test code tests/sales.
-# TEMPLATES=1: cài thêm CRM, Purchase, Inventory, Accounting (Invoicing), POS, Manufacturing, nạp dữ liệu mẫu (scripts/matrix/seed.mjs) và chạy luôn cả bộ templates/ (38 kịch bản, ~5-10 phút mỗi bản).
+# TEMPLATES=1: cài thêm CRM, Purchase, Inventory, Accounting (Invoicing), POS, Manufacturing, nạp dữ liệu mẫu (scripts/matrix/seed.mjs) và chạy luôn cả bộ templates/ (47 kịch bản, ~5-10 phút mỗi bản).
 # Bản được chỉ định mà không dựng được thì script thoát lỗi; chỉ bản nằm trong MATRIX_OPTIONAL (vd MATRIX_OPTIONAL="20" cho bản chưa có image) mới được bỏ qua. Không chạy được bản nào cũng là lỗi.
 # Dùng để kiểm tra trước khi nâng cấp Odoo hoặc sửa engine. Cần Docker, `npm ci` và Chromium của Playwright.
 set -uo pipefail

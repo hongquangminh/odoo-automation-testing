@@ -40,3 +40,23 @@ Tính năng: Lệnh sản xuất (Manufacturing Orders)
     Và bấm nút "Cancel"
     Và bấm nút "Confirm"
     Thì kiểm tra trạng thái là "Cancelled"
+
+  Kịch bản: Sản xuất theo định mức tiêu hao nguyên vật liệu
+    Biết mở menu "Inventory > Operations > Receipts"
+    Khi bấm nút "New"
+    Và nhập "Receive From" là "Nhà cung cấp Demo HN"
+    Và thêm dòng sản phẩm "Hàng tồn kho Demo" số lượng "10"
+    Và lưu
+    Và bấm nút "Mark as Todo"
+    Và bấm nút "Validate"
+    Thì kiểm tra trạng thái là "Done"
+    Khi mở menu "Manufacturing > Operations > Manufacturing Orders"
+    Và ghi nhớ tồn kho của "Hàng tồn kho Demo"
+    Và bấm nút "New"
+    Và nhập "Product" là "Thành phẩm lắp ráp Demo"
+    Và nhập "Quantity" là "2"
+    Và lưu
+    Và bấm nút "Confirm"
+    Và bấm nút "Produce All"
+    Thì kiểm tra trạng thái là "Done"
+    Và kiểm tra tồn kho của "Hàng tồn kho Demo" thay đổi "-6"

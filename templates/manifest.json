@@ -66,6 +66,16 @@
       "demo": "Dịch vụ bảo trì hằng tháng"
     },
     {
+      "group": "Sản phẩm",
+      "label": "Sản phẩm theo dõi tồn kho",
+      "demo": "Hàng tồn kho Demo"
+    },
+    {
+      "group": "Sản phẩm",
+      "label": "Thành phẩm có định mức (BoM)",
+      "demo": "Thành phẩm lắp ráp Demo"
+    },
+    {
       "group": "Cửa hàng POS",
       "label": "Cửa hàng POS",
       "demo": "Cửa Hàng POS"
@@ -114,14 +124,14 @@
         {
           "file": "don-mua-hang",
           "name": "Đơn mua hàng và nhận hàng",
-          "description": "Xác nhận, nhận đủ, nhận một phần."
+          "description": "Xác nhận, nhận đủ, nhận một phần (không đợi / đợi phần còn lại)."
         }
       ]
     },
     {
       "id": "kho",
       "name": "Kho (Inventory)",
-      "needs": "Cần app Inventory, tài khoản test có quyền Inventory mức User. Phiếu kho chỉ nhận sản phẩm hàng hóa (không nhận dịch vụ). Dữ liệu mẫu dùng: \"Nhà cung cấp Demo HN\", \"Công ty TNHH Demo An Phát\"; sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\".",
+      "needs": "Cần app Inventory, tài khoản test có quyền Inventory mức User. Phiếu kho chỉ nhận sản phẩm hàng hóa (không nhận dịch vụ). Dữ liệu mẫu dùng: \"Nhà cung cấp Demo HN\", \"Công ty TNHH Demo An Phát\"; sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\". Bộ \"Tồn kho\" cần sản phẩm \"Hàng tồn kho Demo\" bật Track Inventory (loại sản phẩm lưu kho), nếu không Odoo không tính tồn.",
       "suites": [
         {
           "file": "nhap-kho",
@@ -132,6 +142,11 @@
           "file": "xuat-kho",
           "name": "Xuất kho giao hàng",
           "description": "Giao một hoặc nhiều sản phẩm, hủy."
+        },
+        {
+          "file": "ton-kho",
+          "name": "Tồn kho",
+          "description": "Nhập kho tăng tồn, xuất kho giảm tồn, trả hàng cho nhà cung cấp."
         }
       ]
     },
@@ -149,18 +164,23 @@
           "file": "hoa-don-nha-cung-cap",
           "name": "Hóa đơn nhà cung cấp",
           "description": "Tạo nháp, nhập giá, xác nhận (ghi sổ), tạo từ đơn mua đã nhận hàng (Auto-Complete)."
+        },
+        {
+          "file": "thanh-toan",
+          "name": "Thanh toán và credit note",
+          "description": "Thu tiền đủ và hai đợt, trả tiền nhà cung cấp, tạo credit note."
         }
       ]
     },
     {
       "id": "san-xuat",
       "name": "Sản xuất (Manufacturing)",
-      "needs": "Cần app Manufacturing, tài khoản test có quyền Manufacturing mức User. Lệnh sản xuất tạo không cần định mức (BoM), nên mẫu không cần dữ liệu BoM. Dữ liệu mẫu dùng: sản phẩm \"Máy in laser A4\", \"Mực in (hộp)\".",
+      "needs": "Cần app Manufacturing, tài khoản test có quyền Manufacturing mức User. Bốn mẫu đầu không cần định mức (BoM). Mẫu \"Sản xuất theo định mức\" cần sản phẩm \"Thành phẩm lắp ráp Demo\" có BoM gồm 3 \"Hàng tồn kho Demo\" cho 1 thành phẩm (sản phẩm lưu kho, bật Track Inventory) và cần thêm quyền Inventory mức User. Dữ liệu mẫu dùng: sản phẩm \"Máy in laser A4\", \"Mực in (hộp)\".",
       "suites": [
         {
           "file": "lenh-san-xuat",
           "name": "Lệnh sản xuất",
-          "description": "Tạo nháp, xác nhận, hoàn thành, hủy."
+          "description": "Tạo nháp, xác nhận, hoàn thành, hủy, sản xuất theo định mức tiêu hao nguyên vật liệu."
         }
       ]
     },
