@@ -84,16 +84,21 @@ async function pollAi(url, opts, onWait = () => {}) {
 }
 /** Khung kết quả nằm đầu trang còn nút bấm ở cuối danh sách: cuộn tới khung nếu nó đang ngoài màn hình để QC thấy tiến độ và kết quả */
 const aiReveal = (el) => { el.style.scrollMarginTop = '80px'; const t = el.getBoundingClientRect().top; if (t < 0 || t > innerHeight * 0.6) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+/** Khung kết quả có thể được dùng lại (kiểm tra file khác, kiểm tra lại) khi lần trước còn đang chờ: mỗi lần dùng nhận số lượt mới, kết quả của lượt cũ đến trễ thì bỏ, không ghi đè kết quả mới */
+const aiClaim = (el) => (el.aiSeq = (el.aiSeq || 0) + 1);
 /** Chờ việc AI xong và hiện tiến độ (có nút Dừng cho việc nhiều phần) */
-const aiWait = (el, url, opts) => pollAi(url, opts, (d) => {
+const aiWait = (el, url, opts, seq = el.aiSeq) => pollAi(url, opts, (d) => {
+  if (el.aiSeq !== seq) return;
   el.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc kịch bản${d.total > 1 ? `, đã xong ${d.done}/${d.total} phần` : ''}… Có thể đóng trang, kết quả xem lại ở mục <a href="ai-jobs?job=${encodeURIComponent(d.pending)}">Việc AI</a>.
     ${d.total > 1 ? `<button type="button" class="alt" data-stop="${encodeURIComponent(d.pending)}">Dừng</button>` : ''}</div>`;
   el.querySelector('[data-stop]')?.addEventListener('click', (e) => { e.target.disabled = true; fetch('api/job/stop?id=' + e.target.dataset.stop, { method: 'POST' }); });
 });
 async function askAi(el, url, body, onApply) {
+  const seq = aiClaim(el);
   el.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc kịch bản…</div>`;
   aiReveal(el);
-  const data = await aiWait(el, url, { method: 'POST', body });
+  const data = await aiWait(el, url, { method: 'POST', body }, seq);
+  if (el.aiSeq !== seq) return;
   renderAi(el, data, onApply, () => askAi(el, url + '&fix=1', body, onApply));
   aiReveal(el);
 }
@@ -103,11 +108,17 @@ async function askAi(el, url, body, onApply) {
  */
 async function aiRestore(el, path, mkApply) {
   let d;
+  const seq = aiClaim(el);
   try { d = await (await fetch('api/ai/last' + (path ? '?path=' + encodeURIComponent(path) : ''))).json(); } catch { return; }
   const j = d.job;
-  if (!j || el.innerHTML.trim()) return;
+  if (!j || el.aiSeq !== seq || el.innerHTML.trim()) return;
   const apply = mkApply(j.path), again = () => askAi(el, 'api/ai?path=' + encodeURIComponent(j.path) + '&fix=1', '', apply);
-  if (j.status === 'running') { el.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc kịch bản…</div>`; renderAi(el, await aiWait(el, 'api/job?id=' + encodeURIComponent(j.id), {}), apply, again); aiReveal(el); return; }
+  if (j.status === 'running') {
+    el.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc kịch bản…</div>`;
+    const r = await aiWait(el, 'api/job?id=' + encodeURIComponent(j.id), {}, seq);
+    if (el.aiSeq === seq) { renderAi(el, r, apply, again); aiReveal(el); }
+    return;
+  }
   const hideKey = 'qc-ai-hidden:' + j.id;
   try { if (localStorage.getItem(hideKey)) return; } catch { /* không có localStorage thì vẫn hiện */ }
   const when = aiEsc(new Date(j.startedAt).toLocaleString('vi-VN'));
