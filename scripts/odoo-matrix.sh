@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Chạy kịch bản smoke trên nhiều bản Odoo (Docker): bash scripts/odoo-matrix.sh [17 18 19 20]
 # Mỗi bản: dựng Odoo + Postgres (Community, không demo), tạo 1 khách + 1 sản phẩm, chạy "tạo báo giá → xác nhận" và test code tests/sales.
-# TEMPLATES=1: cài thêm CRM, Purchase, Inventory, Accounting (Invoicing), POS, Manufacturing, nạp dữ liệu mẫu (scripts/matrix/seed.mjs) và chạy luôn cả bộ templates/ (39 kịch bản, ~5-10 phút mỗi bản).
+# TEMPLATES=1: cài thêm CRM, Purchase, Inventory, Accounting (Invoicing), POS, Manufacturing, nạp dữ liệu mẫu (scripts/matrix/seed.mjs) và chạy luôn cả bộ templates/ (38 kịch bản, ~5-10 phút mỗi bản).
 # Bản được chỉ định mà không dựng được thì script thoát lỗi; chỉ bản nằm trong MATRIX_OPTIONAL (vd MATRIX_OPTIONAL="20" cho bản chưa có image) mới được bỏ qua. Không chạy được bản nào cũng là lỗi.
 # Dùng để kiểm tra trước khi nâng cấp Odoo hoặc sửa engine. Cần Docker, `npm ci` và Chromium của Playwright.
 set -uo pipefail
@@ -33,7 +33,7 @@ for v in "${VERSIONS[@]}"; do
   echo "== Odoo $v"; ran=$((ran + 1))
   for _ in $(seq 120); do curl -sf -o /dev/null -X POST "$URL/web/webclient/version_info" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","method":"call","params":{}}' && break; sleep 5; done
   curl -s -c "$JAR" -X POST "$URL/web/session/authenticate" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"db\":\"q$v\",\"login\":\"$ADM\",\"password\":\"$ADM\"}}" >/dev/null
-  CUST="Smoke Customer $v" PROD="Smoke Product $v"
+  U=$(date +%s) CUST="Smoke Customer $v-$U" PROD="Smoke Product $v-$U"  # hậu tố giờ: chạy lại trên container cũ không tạo tên trùng
   call res.partner "{\"name\":\"$CUST\",\"is_company\":true}"
   call product.template "{\"name\":\"$PROD\",\"list_price\":10,\"type\":\"consu\",\"sale_ok\":true}"
   mkdir -p features/_matrix

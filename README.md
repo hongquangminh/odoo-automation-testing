@@ -156,7 +156,7 @@ test('tạo báo giá cho khách mới', async ({ odoo, list, saleOrder, rpc }) 
 
 ## 6. Khác biệt giữa Odoo 17 / 18 / 19
 
-Bộ `templates/` (39 kịch bản) chạy xanh trên Odoo 17, 18 và 19 Community (`TEMPLATES=1 npm run test:matrix`, workflow **Odoo matrix**: PR chỉ chạy Odoo 19, đủ 17/18/19 chạy mỗi đêm 01:00 giờ VN và khi chạy tay). Kịch bản viết theo nhãn của bản 19; engine bù các khác biệt sau (`src/bdd/compat.ts`, `src/pages/`):
+Bộ `templates/` (38 kịch bản) chạy xanh trên Odoo 17, 18 và 19 Community (`TEMPLATES=1 npm run test:matrix`, workflow **Odoo matrix**: PR chỉ chạy Odoo 19, đủ 17/18/19 chạy mỗi đêm 01:00 giờ VN và khi chạy tay). Kịch bản viết theo nhãn của bản 19; engine bù các khác biệt sau (`src/bdd/compat.ts`, `src/pages/`):
 
 | Chỗ khác | Odoo 17 | Odoo 18 | Cách xử lý |
 |---|---|---|---|
@@ -175,4 +175,4 @@ Lưu ý khi chạy trên Odoo mới dựng:
 - **Tắt gợi ý "tour" của người dùng test** (Odoo 18+, Preferences > Onboarding hints): con trỏ tour đè lên menu và chặn click, kịch bản treo ở bước mở app. `scripts/matrix/seed.mjs` tắt sẵn cho tài khoản matrix.
 - **Hàng hóa dùng cho phiếu giao phải là loại không theo dõi tồn** (Goods, tắt Track Inventory; Odoo 17: Consumable). Hàng theo dõi tồn mà kho trống thì `Validate` phiếu giao báo "Invalid Operation".
 - **Phương thức thanh toán POS**: Odoo 17 chỉ có sẵn `Cash` và `Bank`; mẫu dùng `Card` nên cần tạo thêm, và mỗi `Cash` chỉ gắn được vào 1 cửa hàng. Seed làm sẵn.
-- **Odoo Enterprise**: matrix chỉ chạy Community (Docker, không có license Enterprise); Enterprise 19 chạy xanh riêng trên `o19e` (lần gần nhất 2026-11-01), Enterprise 18 chạy xanh trên `o18e` (2026-11-03, 39/39). Enterprise 17 chưa thử. Trên Enterprise 18 cần chuẩn bị: ngôn ngữ **English (US)** phải đang bật và là ngôn ngữ của người dùng test (nếu không giao diện ra tiếng Việt, mọi nhãn lệch); người dùng test cần có **email** (mở phiên POS và lưu hóa đơn báo "configure the sender's email address" nếu thiếu); menu `Point of Sale > Orders > Sessions` ở Odoo 18 chỉ hiện cho nhóm **POS Administrator**; phương thức `Cash`/`Card` phải gắn sổ nhật ký (seed làm sẵn, DB nhiều công ty thì sổ phải cùng công ty với cửa hàng).
+- **Odoo Enterprise**: matrix chỉ chạy Community (Docker, không có license Enterprise); Enterprise 19 chạy xanh riêng trên `o19e` (lần gần nhất 2026-11-01), Enterprise 18 chạy xanh trên `o18e` (2026-11-03, 38/38). Enterprise 17 chưa thử. Trên Enterprise 18 cần chuẩn bị: ngôn ngữ **English (US)** phải đang bật và là ngôn ngữ của người dùng test (nếu không giao diện ra tiếng Việt, mọi nhãn lệch); người dùng test cần có **email** (mở phiên POS và lưu hóa đơn báo "configure the sender's email address" nếu thiếu); menu `Point of Sale > Orders > Sessions` ở Odoo 18 chỉ hiện cho nhóm **POS Administrator**; phương thức `Cash`/`Card` phải gắn sổ nhật ký (seed làm sẵn, DB nhiều công ty thì sổ phải cùng công ty với cửa hàng).

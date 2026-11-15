@@ -128,6 +128,13 @@ Tính năng: Bán hàng
     <tr><td><b>Kiểm tra trạng thái</b></td><td><code>kiểm tra trạng thái là "..."</code></td><td><code>kiểm tra trạng thái là "Sales Order"</code></td></tr>
     <tr><td><b>Kiểm tra trường</b></td><td><code>kiểm tra trường "&lt;nhãn ô&gt;" là "&lt;giá trị&gt;"</code></td><td><code>kiểm tra trường "Customer" là "Công ty TNHH Demo An Phát"</code></td></tr>
     <tr><td><b>Kiểm tra dòng</b></td><td><code>kiểm tra dòng "&lt;chữ trên dòng&gt; &gt; &lt;tên cột&gt;" là "&lt;giá trị&gt;"</code></td><td><code>kiểm tra dòng "Mực in (hộp) &gt; Quantity" là "5"</code></td></tr>
+    <tr><td><b>Kiểm tra tổng</b></td><td><code>kiểm tra tổng "&lt;nhãn dòng tổng&gt;" là "&lt;số tiền&gt;"</code></td><td><code>kiểm tra tổng "Untaxed Amount" là "500000"</code></td></tr>
+    <tr><td><b>Kiểm tra nút thống kê</b></td><td><code>kiểm tra nút thống kê "&lt;nhãn nút&gt;" là "&lt;số&gt;"</code></td><td><code>kiểm tra nút thống kê "Delivery" là "1"</code></td></tr>
+    <tr><td><b>Kiểm tra thanh toán</b></td><td><code>kiểm tra thanh toán là "..."</code></td><td><code>kiểm tra thanh toán là "Partial"</code></td></tr>
+    <tr><td><b>Ghi nhớ tồn kho</b></td><td><code>ghi nhớ tồn kho của "&lt;sản phẩm&gt;"</code></td><td><code>ghi nhớ tồn kho của "Mực in (hộp)"</code></td></tr>
+    <tr><td><b>Kiểm tra tồn kho</b></td><td><code>kiểm tra tồn kho của "&lt;sản phẩm&gt;" thay đổi "&lt;số&gt;"</code></td><td><code>kiểm tra tồn kho của "Mực in (hộp)" thay đổi "-4"</code></td></tr>
+    <tr><td><b>Ghi nhớ mã chứng từ</b></td><td><code>ghi nhớ mã chứng từ hiện tại</code></td><td>Nhớ mã đơn đang mở (vd P00008)</td></tr>
+    <tr><td><b>Nhập mã đã ghi nhớ</b></td><td><code>nhập mã đã ghi nhớ vào "&lt;nhãn ô&gt;"</code></td><td><code>nhập mã đã ghi nhớ vào "Auto-Complete"</code></td></tr>
     <tr><td><b>Kiểm tra thấy chữ</b></td><td><code>kiểm tra thấy chữ "..."</code></td><td><code>kiểm tra thấy chữ "Quotation sent"</code></td></tr>
     <tr><td><b>Kiểm tra không thấy chữ</b> (test phân quyền)</td><td><code>kiểm tra không thấy chữ "..."</code></td><td><code>kiểm tra không thấy chữ "Quotations"</code></td></tr>
     <tr><td><b>Đăng nhập với vai trò</b></td><td><code>đăng nhập với vai trò "&lt;tên vai trò&gt;"</code></td><td><code>đăng nhập với vai trò "Kế toán"</code></td></tr>
@@ -141,7 +148,10 @@ Tính năng: Bán hàng
   <li><b>Nhập</b> vào ô chọn từ danh sách (Khách hàng, Sản phẩm...): test tự gõ rồi chọn dòng gợi ý khớp. Giá trị phải là <b>dữ liệu có sẵn</b> trong Odoo; tài khoản test không có quyền tạo mới sản phẩm.</li>
   <li><b>Sửa dòng</b> / <b>Kiểm tra dòng</b>: tìm dòng có chứa chữ bên trái dấu <code>&gt;</code>, rồi lấy ô ở cột có tiêu đề bên phải dấu <code>&gt;</code>.</li>
   <li>Hộp thoại xác nhận bật lên (vd khi Hủy đơn, hỏi tạo phiếu còn lại) cũng bấm bằng <b>bấm nút</b> như nút thường, vd <code>bấm nút "Ok"</code>.</li>
-  <li>Cần hành động chưa có trong bảng (vd chọn ngày)? Báo nhóm dev bổ sung.</li>
+  <li><b>Kiểm tra tổng</b> dùng dòng <code>Untaxed Amount</code> (chưa thuế) cho ổn định; muốn kiểm số tiền thì đặt giá trước bằng <code>sửa dòng "&lt;sản phẩm&gt; &gt; Unit Price" là "500000"</code> (hóa đơn dùng cột <code>Price</code>).</li>
+  <li><b>Kiểm tra tồn kho</b> chỉ chạy với sản phẩm bật <b>Track Inventory</b>; so tồn trước (<b>ghi nhớ tồn kho</b>) và sau thao tác.</li>
+  <li>Ngày ghi dạng <code>2026-01-15</code>, test tự đổi theo định dạng ngày của tài khoản.</li>
+  <li>Cần hành động chưa có trong bảng? Báo nhóm dev bổ sung.</li>
 </ul>
 
 <h3 id="vai-tro">Chạy bằng vai trò Odoo khác (test phân quyền)</h3>

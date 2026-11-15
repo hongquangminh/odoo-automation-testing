@@ -12,6 +12,7 @@ Tính năng: Xuất kho giao hàng (Deliveries)
     Thì kiểm tra trạng thái là "Ready"
     Khi bấm nút "Validate"
     Thì kiểm tra trạng thái là "Done"
+    Và kiểm tra dòng "Mực in (hộp) > Quantity" là "2"
 
   Kịch bản: Giao hàng nhiều sản phẩm
     Biết mở menu "Inventory > Operations > Deliveries"
@@ -23,6 +24,7 @@ Tính năng: Xuất kho giao hàng (Deliveries)
     Khi bấm nút "Mark as Todo"
     Và bấm nút "Validate"
     Thì kiểm tra trạng thái là "Done"
+    Và kiểm tra dòng "Máy in laser A4 > Quantity" là "1"
     Và kiểm tra dòng "Màn hình 24 inch > Quantity" là "2"
 
   Kịch bản: Hủy phiếu giao hàng

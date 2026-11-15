@@ -1,7 +1,8 @@
 import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
-import { expectFieldValue, expectLineValue, expectTextAbsent } from './assertions';
+import { expectFieldValue, expectLineValue, expectPayment, expectStat, expectTextAbsent, expectTotal } from './assertions';
+import { expectStockChange, recalledCode, rememberCode, rememberStock } from './stock';
 import { escapeRegex } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
 import { PosTerminal } from '../pages/PosTerminal';
@@ -9,6 +10,7 @@ import keywords from './keywords.json';
 import { buttonLocator, dismissConfirm, TEXT_ALIASES, textLocator } from './compat';
 import { odooMajor } from '../odoo-version';
 import { config } from '../config';
+import { OdooRpc } from '../odoo-rpc';
 import { aliases, fieldAliases, menuPath } from './i18n';
 
 /** Nhãn của ngôn ngữ khác đang có trên máy chủ (vd "New" ↔ "Mới"), để kịch bản chạy được dù tài khoản để tiếng nào. */
@@ -76,9 +78,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     }
     // field ngày (Bill Date...) là ô bao quanh một <input>
     const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();
-    await field.fill(value);
+    await field.fill(await localDate(page, value));
     await field.press('Tab');
   },
+
+  'Ghi nhớ mã': async ({ page }) => rememberCode(page),
+
+  'Nhập mã đã ghi nhớ': async (f, label) => actions['Nhập'](f, label, recalledCode(f.page)),
 
   'Thêm dòng sản phẩm': async ({ form }, product, qty) => {
     await form.addProduct(product, qty ? Number(qty) : undefined);
@@ -110,6 +116,16 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     await expectLineValue(await form.lineCell(...lineTarget(target)), value);
   },
 
+  'Kiểm tra tổng': async ({ page }, label, value) => expectTotal(page, [label, ...(await other(page, label))], value),
+
+  'Kiểm tra nút thống kê': async ({ page }, label, value) => expectStat(page, [label, ...(await other(page, label))], value),
+
+  'Kiểm tra thanh toán': async ({ page }, status) => expectPayment(page, [status, ...(await other(page, status))]),
+
+  'Ghi nhớ tồn kho': async ({ page }, product) => rememberStock(page, product),
+
+  'Kiểm tra tồn kho': async ({ page }, product, delta) => expectStockChange(page, product, delta),
+
   // 4 từ khóa dưới đây chạy trên màn hình bán hàng tại quầy của Point of Sale (cần mở bằng "Mở quầy" trước)
   'Mở quầy': async ({ page, odoo }, shop) => {
     await odoo.openApp('Point of Sale');
@@ -134,6 +150,16 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
   'Đăng nhập với vai trò': async ({ page }, role) => new LoginPage(page).loginAs(role),
 };
+
+/** Ngày ghi dạng 2026-01-15 → định dạng ngày của tài khoản (01/15/2026 ở English US, 15/01/2026 ở tiếng Việt), để kịch bản không phụ thuộc ngôn ngữ. Giá trị khác giữ nguyên. */
+async function localDate(page: Page, value: string): Promise<string> {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!m) return value;
+  const rpc = new OdooRpc(page.request);
+  const { lang } = await rpc.call('res.users', 'context_get');
+  const [{ date_format }] = await rpc.call('res.lang', 'search_read', [[['code', '=', lang]]], { fields: ['date_format'], limit: 1 });
+  return date_format.replace('%Y', m[1]).replace('%y', m[1].slice(2)).replace('%m', m[2]).replace('%d', m[3]);
+}
 
 /** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */
 async function fieldInput(page: Page, label: string): Promise<Locator> {

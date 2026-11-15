@@ -1,4 +1,4 @@
-// Tạo dữ liệu mẫu mà templates/ cần (khách, nhà cung cấp, sản phẩm, cửa hàng POS, 1 đơn mua chưa lập hóa đơn) trên Odoo trống.
+// Tạo dữ liệu mẫu mà templates/ cần (khách, nhà cung cấp, sản phẩm, cửa hàng POS) trên Odoo trống.
 // Dùng: node scripts/matrix/seed.mjs <url> <db> [user] [password]   (chạy lại được, có rồi thì bỏ qua)
 import { readFileSync } from 'node:fs';
 const [url, db, user = 'admin', password = 'admin'] = process.argv.slice(2);
@@ -50,11 +50,4 @@ for (const [name, type] of [['Cash', 'cash'], ['Card', 'bank']]) {
   await call('pos.config', 'write', [[pos], { payment_method_ids: [[4, id]] }]);
 }
 
-// Đơn mua đã xác nhận, chưa lập hóa đơn (mẫu "tạo hóa đơn từ đơn mua" chọn đơn đầu tiên trong danh sách)
-if (!(await find('purchase.order', [['state', '=', 'purchase']]))) {
-  const vendor = await find('res.partner', [['name', '=', names('Nhà cung cấp')[0]]]);
-  const product = await find('product.product', [['name', '=', goods[0]]]);
-  const po = await call('purchase.order', 'create', [{ partner_id: vendor, order_line: [[0, 0, { product_id: product, product_qty: 1, price_unit: 1000 }]] }]);
-  await call('purchase.order', 'button_confirm', [[po]]);
-}
 console.log(`seed Odoo ${major} OK (pos.config ${pos})`);

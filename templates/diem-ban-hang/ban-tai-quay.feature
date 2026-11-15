@@ -15,3 +15,5 @@ Tính năng: Điểm bán hàng (Point of Sale) - bán tại quầy
     Khi chọn sản phẩm "Màn hình 24 inch" số lượng "1"
     Và thanh toán bằng "Card"
     Và đóng quầy
+    Thì mở menu "Point of Sale > Orders > Sessions"
+    Và kiểm tra thấy chữ "Closed & Posted"
