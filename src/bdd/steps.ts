@@ -9,7 +9,7 @@ import keywords from './keywords.json';
 import { buttonLocator, dismissConfirm, TEXT_ALIASES, textLocator } from './compat';
 import { odooMajor } from '../odoo-version';
 import { config } from '../config';
-import { aliases, menuPath } from './i18n';
+import { aliases, fieldAliases, menuPath } from './i18n';
 
 /** Nhãn của ngôn ngữ khác đang có trên máy chủ (vd "New" ↔ "Mới"), để kịch bản chạy được dù tài khoản để tiếng nào. */
 const key = `${config.url}|${config.db}`;
@@ -137,7 +137,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
 /** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */
 async function fieldInput(page: Page, label: string): Promise<Locator> {
-  const names = [label, ...(TEXT_ALIASES[label] ?? []), ...(await other(page, label))];
+  const names = [label, ...(TEXT_ALIASES[label] ?? []), ...(await other(page, label)), ...(await fieldAliases(page.request, key, label))];
   const labelEl = page.locator('.o_form_view label.o_form_label')
     .filter({ hasText: new RegExp(`^\\s*(${names.map(escapeRegex).join('|')})\\s*\\??\\s*$`, 'i') }).first();
   await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });

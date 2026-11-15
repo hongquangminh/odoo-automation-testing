@@ -21,16 +21,28 @@ export function labelAliases(pack: Pack, label: string): string[] {
   return [...out].slice(0, 6);
 }
 
+/** Mọi mục nằm dưới `level` ở bất kỳ độ sâu nào. */
+function descendants(rows: MenuRow[], level: MenuRow[]): MenuRow[] {
+  const out: MenuRow[] = [];
+  for (let next = level; next.length; out.push(...next)) {
+    const ids = new Set(next.map((r) => r.id));
+    next = rows.filter((r) => r.parent && ids.has(r.parent));
+  }
+  return out;
+}
+
 /** "Liên hệ > Cấu hình" (hoặc "Contacts > Configuration") → tên menu theo ngôn ngữ `cur`; đoạn nào không tìm thấy thì giữ nguyên chữ gốc. */
 export function localizeMenu(rows: MenuRow[], cur: string, path: string[]): string[] {
   let level: MenuRow[] = rows.filter((r) => !r.parent);
   const out: string[] = [];
   for (const token of path) {
     const same = (r: MenuRow) => Object.values(r.names).some((n) => n.trim().toLowerCase() === token.trim().toLowerCase());
+    // mục có thể nằm dưới một tiêu đề nhóm của dropdown (Cấu hình > Thông tin liên hệ > Độ tuổi): không thấy ở cấp kế thì tìm sâu hơn
     const hit = level.filter(same);
-    if (!hit.length) { out.push(token); level = []; continue; }
-    out.push(hit[0].names[cur] ?? token);
-    const ids = new Set(hit.map((r) => r.id));
+    const found = hit.length ? hit : descendants(rows, level).filter(same);
+    if (!found.length) { out.push(token); level = []; continue; }
+    out.push(found[0].names[cur] ?? token);
+    const ids = new Set(found.map((r) => r.id));
     level = rows.filter((r) => r.parent && ids.has(r.parent));
   }
   return out;
@@ -110,5 +122,24 @@ export async function menuPath(request: APIRequestContext, key: string, path: st
     return localizeMenu(rows, cur, path);
   } catch {
     return path;
+  }
+}
+
+/** Nhãn field của model theo ngôn ngữ của tài khoản (field tự thêm thường chỉ có nhãn Việt trong kịch bản, giao diện tiếng Anh hiện bản dịch). */
+export async function fieldAliases(request: APIRequestContext, key: string, label: string): Promise<string[]> {
+  try {
+    const [cur, all] = [await currentLang(request), await langs(request, key)];
+    return await cached(`field|${key}|${cur}|${label}`, async () => {
+      const ids = new Set<number>();
+      for (const lang of all) {
+        const rows = await rpc(request, 'ir.model.fields', 'search_read', [[['field_description', '=', label]]], { fields: ['id'], limit: 20, context: { lang } });
+        rows.forEach((r: { id: number }) => ids.add(r.id));
+      }
+      if (!ids.size) return [];
+      const rows = await rpc(request, 'ir.model.fields', 'read', [[...ids], ['field_description']], { context: { lang: cur } });
+      return [...new Set<string>(rows.map((r: { field_description: string }) => r.field_description))].filter((n) => n && n !== label).slice(0, 6);
+    });
+  } catch {
+    return [];
   }
 }
