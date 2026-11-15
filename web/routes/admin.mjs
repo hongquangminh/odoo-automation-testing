@@ -25,6 +25,7 @@ const adminView = (p, listUsers) => ({
 });
 
 /** Bản Odoo hỗ trợ chính thức (20: chưa phát hành bản ổn định, đang giả định giống 18/19; xem src/odoo-version.ts) */
+// Bản Odoo hỗ trợ chính thức (nguồn duy nhất). 20 chưa có bản ổn định: giả định giống 18/19, sai thì sửa ở src/pages `OdooApp`/`FormView`.
 const SUPPORTED_ODOO = [17, 18, 19, 20];
 
 async function testOdoo(s) {

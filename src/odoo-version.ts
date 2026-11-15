@@ -1,9 +1,6 @@
 import { APIRequestContext } from '@playwright/test';
 import { config } from './config';
 
-/** Bản Odoo hỗ trợ chính thức. 20 chưa phát hành bản ổn định: đang giả định giống 18/19, chạy được thì ghi nhận, sai thì sửa ở `OdooApp`/`FormView`. */
-export const SUPPORTED_MAJOR = [17, 18, 19, 20];
-
 const cache = new Map<string, number>();
 
 /** Số phiên bản chính của máy chủ (17, 18, 19...), lấy từ endpoint công khai /web/webclient/version_info; lưu lại cho cả lần chạy. */
