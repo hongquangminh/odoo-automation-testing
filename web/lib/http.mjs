@@ -16,7 +16,7 @@ export const sendFile = (res, file, download) => {
 export const readBody = async (req) => {
   const chunks = [];
   let size = 0;
-  for await (const c of req) { if ((size += c.length) > 10e6) throw new Error('File quá lớn (tối đa 10MB)'); chunks.push(c); }
+  for await (const c of req) { if ((size += c.length) > 10e6) throw Object.assign(new Error('File quá lớn (tối đa 10MB)'), { expose: true, status: 413 }); chunks.push(c); }
   return Buffer.concat(chunks);
 };
 export const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -25,3 +25,11 @@ export const busy = (res) => json(res, { errors: ['Đang chạy test, đợi ch�
 
 /** Chèn compat.js + icons.js + giao diện chung (ui.css) sau <style> của trang để đè lên kiểu riêng; ?v= để Cloudflare không giữ bản CSS cũ. Script inline được hạ cú pháp cho Safari cũ (legacy.mjs) */
 export const withUi = (html) => lowerHtml(html).replace('</head>', () => `${COMPAT}\n${ICONS}\n<link rel="stylesheet" href="ui.css?v=${BOOT}">\n</head>`);
+
+/** Request ghi (không phải GET/HEAD) có header Origin thì phải cùng host với trang này (hoặc nằm trong ALLOWED_ORIGINS, cách nhau dấu phẩy): chặn trang khác gửi form chéo (CSRF) dù cùng domain gốc. Không có Origin (curl, test) thì cho qua. */
+export const sameOriginWrite = (req) => {
+  const origin = req.headers.origin;
+  if (!origin || req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return true;
+  if ((process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).includes(origin)) return true;
+  try { return new URL(origin).host === (req.headers['x-forwarded-host'] || req.headers.host); } catch { return false; }
+};

@@ -26,4 +26,4 @@ export const sessionOf = (req) => {
   if (s.user !== WEB_USER && s.user !== ADMIN_USER && !store.db.users[s.user]) return (SESSIONS.delete(token), null);
   return { token, ...s };
 };
-export const cookie = (req, token, maxAge) => `qc_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
+export const cookie = (req, token, maxAge) => `qc_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`;

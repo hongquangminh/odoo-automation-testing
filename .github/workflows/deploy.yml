@@ -43,7 +43,8 @@ jobs:
 
   build:
     needs: test
-    if: github.event_name != 'pull_request'
+    # Chỉ main được build image và đổi production; chạy tay ở nhánh khác vẫn chạy kiểm tra nhưng không deploy
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -64,6 +65,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: production
+    concurrency: # một lần deploy vào VPS tại một thời điểm
+      group: deploy-production
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: read
