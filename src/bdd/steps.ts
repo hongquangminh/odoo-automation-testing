@@ -8,16 +8,34 @@ import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
 import { buttonLocator, dismissConfirm, TEXT_ALIASES, textLocator } from './compat';
 import { odooMajor } from '../odoo-version';
+import { config } from '../config';
+import { aliases, menuPath } from './i18n';
+
+/** Nhãn của ngôn ngữ khác đang có trên máy chủ (vd "New" ↔ "Mới"), để kịch bản chạy được dù tài khoản để tiếng nào. */
+const key = `${config.url}|${config.db}`;
+const other = (page: Page, text: string) => aliases(page.request, key, text);
 
 /**
  * Bộ từ khóa dùng chung cho Gherkin (features/*.feature) và Excel (testcases/*.xlsx).
  * Mọi thứ tìm theo chữ hiển thị trên màn hình (menu, nút, nhãn field), không cần tên kỹ thuật.
  * Thêm từ khóa: thêm 1 dòng vào keywords.json và 1 hàm ở đây.
  */
-export const test = bddBase.extend<OdooFixtures & { vaiTro: void }>({
+export const test = bddBase.extend<OdooFixtures & { vaiTro: void; phien: void }>({
   ...(fixtures as any),
   // kịch bản/tính năng gắn tag @vai-tro-<tên> thì chạy bằng tài khoản của vai trò đó thay cho tài khoản chính (tag của kịch bản đứng sau tag của tính năng nên thắng)
-  vaiTro: [async ({ page, $tags }: any, use: () => Promise<void>) => {
+  // phiên đăng nhập lưu từ đầu lần chạy có thể hết hạn giữa chừng (lần chạy dài hàng giờ): mọi test sau đó rơi về trang đăng nhập; kiểm tra và đăng nhập lại trước mỗi test
+  phien: [async ({ page }: any, use: () => Promise<void>) => {
+    const alive = await page.request.post('/web/session/check', { data: { jsonrpc: '2.0', method: 'call', params: {} } })
+      .then(async (r: any) => r.ok() && !(await r.json().catch(() => ({ error: 1 }))).error, () => true); // lỗi mạng thì để test tự báo lỗi
+    if (!alive) {
+      const login = new LoginPage(page);
+      await login.goto(config.db);
+      await login.login(config.user, config.password);
+      await login.expectLoggedIn();
+    }
+    await use();
+  }, { auto: true }],
+  vaiTro: [async ({ page, $tags, phien }: any, use: () => Promise<void>) => {
     const tag = ($tags as string[]).filter((t) => t.startsWith('@vai-tro-')).at(-1);
     if (tag && tag !== '@vai-tro-mac-dinh') await new LoginPage(page).loginAs(tag.slice('@vai-tro-'.length));
     await use();
@@ -29,9 +47,9 @@ type Keyword = keyof typeof keywords;
 type Fixtures = Pick<OdooFixtures, 'odoo' | 'form' | 'saleOrder'> & { page: Page };
 
 const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>> = {
-  'Mở menu': async ({ odoo, form }, path) => {
+  'Mở menu': async ({ page, odoo, form }, path) => {
     form.clearPicked();
-    const [app, section, item] = path.split('>').map((s) => s.trim());
+    const [app, section, item] = await menuPath(page.request, key, path.split('>').map((s) => s.trim()));
     await odoo.openApp(app);
     if (section) await odoo.openMenu(section, item);
   },
@@ -41,7 +59,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     const major = await odooMajor(page.request);
     // hộp thoại xác nhận "Ok" chỉ có từ Odoo 19; bản cũ hủy luôn nên bỏ qua nếu không thấy hộp thoại
     if (await dismissConfirm(page, text, major)) return;
-    await buttonLocator(page, text).click();
+    await buttonLocator(page, text, await other(page, text)).click();
     // đổi kiểu xem (List View...): đợi kiểu mới hiện xong, nếu không nút "New" kế tiếp còn bấm vào kiểu cũ (Kanban tạo nhanh) khi máy chủ chậm
     const view = /^(\w+) View$/.exec(text);
     if (view) await page.locator(`.o_switch_view.o_${view[1].toLowerCase()}.active`).waitFor({ timeout: 10_000 }).catch(() => {}); // shortcut: tên class đoán từ nhãn, không khớp thì thôi chờ
@@ -106,12 +124,12 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Đóng quầy': async ({ page }) => new PosTerminal(page).close(),
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
-    await expect(textLocator(page, text).filter({ visible: true }).first()).toBeVisible();
+    await expect(textLocator(page, text, await other(page, text)).filter({ visible: true }).first()).toBeVisible();
   },
 
   // test phân quyền: vai trò này không được thấy menu/nút/ô đó
   'Kiểm tra không thấy chữ': async ({ page }, text) => {
-    await expectTextAbsent(page, text);
+    await expectTextAbsent(page, text, undefined, await other(page, text));
   },
 
   'Đăng nhập với vai trò': async ({ page }, role) => new LoginPage(page).loginAs(role),
@@ -119,8 +137,9 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
 /** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */
 async function fieldInput(page: Page, label: string): Promise<Locator> {
+  const names = [label, ...(TEXT_ALIASES[label] ?? []), ...(await other(page, label))];
   const labelEl = page.locator('.o_form_view label.o_form_label')
-    .filter({ hasText: new RegExp(`^\\s*(${[label, ...(TEXT_ALIASES[label] ?? [])].map(escapeRegex).join('|')})\\s*\\??\\s*$`, 'i') }).first();
+    .filter({ hasText: new RegExp(`^\\s*(${names.map(escapeRegex).join('|')})\\s*\\??\\s*$`, 'i') }).first();
   await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });
   const id = await labelEl.getAttribute('for');
   // field chỉ đọc không có input: lấy cả ô widget

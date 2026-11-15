@@ -1,5 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { odooMajor, usesOdooPath } from '../odoo-version';
+import { escapeRegex } from './FormView';
 
 /** Thanh menu chính: mở ứng dụng, mở menu con, đi thẳng tới action. */
 export class OdooApp {
@@ -20,7 +21,10 @@ export class OdooApp {
     if (!(await homeMenu.isVisible())) await this.page.locator('.o_navbar_apps_menu button').click();
     // Community không có app "Accounting" (của Enterprise) mà có "Invoicing" với cùng menu hóa đơn
     const label = name === 'Accounting' ? /Accounting|Invoicing/ : name;
-    await this.page.locator('.o_app, .o_navbar_apps_menu .dropdown-item').filter({ hasText: label }).first().click();
+    // khớp nguyên tên trước: "Purchase" / "Mua hàng" không được nhận nhầm app "Purchase Requests" / "Yêu cầu mua hàng" chứa tên đó
+    const apps = this.page.locator('.o_app, .o_navbar_apps_menu .dropdown-item');
+    const exact = apps.filter({ hasText: new RegExp(`^\\s*(${typeof label === 'string' ? escapeRegex(label) : label.source})\\s*$`, 'i') });
+    await ((await exact.count()) ? exact : apps.filter({ hasText: label })).first().click();
     await this.waitReady();
   }
 

@@ -14,12 +14,12 @@ export const TEXT_ALIASES: Record<string, string[]> = {
 };
 
 /** Cùng một bộ nhãn cho cả kiểm tra có và không có chữ trên màn hình. */
-export const textLocator = (page: Page, text: string): Locator => [text, ...(TEXT_ALIASES[text] ?? [])]
+export const textLocator = (page: Page, text: string, extra: string[] = []): Locator => [text, ...(TEXT_ALIASES[text] ?? []), ...extra]
   .map((name) => page.getByText(name)).reduce((a, b) => a.or(b));
 
-/** Nút theo nhãn hiển thị (và nhãn cũ nếu có). Thanh giai đoạn (CRM) là nút dạng radio; nút chuyển kiểu xem (List View...) từ 17/18 chỉ có icon + tooltip. */
-export function buttonLocator(page: Page, text: string): Locator {
-  const names = [text, ...(BUTTON_ALIASES[text] ?? [])];
+/** Nút theo nhãn hiển thị (và nhãn cũ, nhãn ngôn ngữ khác nếu có). Thanh giai đoạn (CRM) là nút dạng radio; nút chuyển kiểu xem (List View...) từ 17/18 chỉ có icon + tooltip. */
+export function buttonLocator(page: Page, text: string, extra: string[] = []): Locator {
+  const names = [text, ...(BUTTON_ALIASES[text] ?? []), ...extra];
   let loc = names
     .map((n) => page.getByRole('button', { name: n, exact: true }).or(page.getByRole('radio', { name: n, exact: true })))
     .reduce((a, b) => a.or(b));
