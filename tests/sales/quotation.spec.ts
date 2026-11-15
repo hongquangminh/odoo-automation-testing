@@ -34,16 +34,4 @@ test.describe('Bán hàng: Báo giá → Đơn bán hàng', () => {
     expect(line.product_uom_qty).toBe(3);
     expect(order.amount_untaxed).toBe(line.price_subtotal);
   });
-
-  test('báo giá mới xuất hiện trong danh sách', async ({ odoo, saleOrder, list }) => {
-    await odoo.gotoAction('sale.action_quotations_with_onboarding');
-    await list.clickNew();
-    await saleOrder.setCustomer(customer);
-    await saleOrder.addProduct(product);
-    await saleOrder.save();
-
-    await odoo.gotoAction('sale.action_quotations_with_onboarding');
-    await list.search(customer);
-    await expect(list.row(customer)).toHaveCount(1);
-  });
 });

@@ -166,6 +166,11 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
   const names = [label, ...(TEXT_ALIASES[label] ?? []), ...(await other(page, label)), ...(await fieldAliases(page.request, key, label))];
   const labelEl = page.locator('.o_form_view label.o_form_label')
     .filter({ hasText: new RegExp(`^\\s*(${names.map(escapeRegex).join('|')})\\s*\\??\\s*$`, 'i') }).first();
+  // ô tên ở đầu form (Liên hệ, Nhân viên...) là ô to có placeholder, không có nhãn: "Tên công ty", "Tên pháp lý" nhập vào đó
+  if (/^(tên|name)\b/i.test(label) && !(await labelEl.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
+    const title = page.locator('.o_form_view h1 input:visible').first();
+    if (await title.count()) return title;
+  }
   await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });
   const id = await labelEl.getAttribute('for');
   // field chỉ đọc không có input: lấy cả ô widget

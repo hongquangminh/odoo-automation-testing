@@ -11,22 +11,17 @@ import { CHANNELS, dueSlot, nextRun, runMessage, sendNotify } from '../lib/sched
 const vn = (iso) => Date.parse(iso + '+07:00'); // 2026-10-27 là thứ Ba (getUTCDay = 2)
 const sch = (o = {}) => ({ enabled: true, time: '02:00', days: [0, 1, 2, 3, 4, 5, 6], ...o });
 
-test('đến hạn đúng giờ VN, mỗi ngày 1 lần', () => {
+test('dueSlot: đúng giờ VN mỗi ngày 1 lần; quá hạn 3 giờ thì expired; tắt hoặc sai thứ thì không chạy; 00:30 VN vẫn đúng ngày VN', () => {
   assert.equal(dueSlot(sch(), vn('2026-10-27T01:59:00')), null);
   assert.deepEqual(dueSlot(sch(), vn('2026-10-27T02:00:00')), { key: '2026-10-27', expired: false });
   assert.equal(dueSlot(sch({ lastKey: '2026-10-27' }), vn('2026-10-27T02:05:00')), null);
   assert.equal(dueSlot(sch({ lastKey: '2026-10-26' }), vn('2026-10-27T02:05:00')).key, '2026-10-27');
-});
-
-test('quá hạn 3 giờ thì expired; tắt hoặc sai thứ thì không chạy', () => {
   assert.equal(dueSlot(sch(), vn('2026-10-27T05:00:00')).expired, false);
   assert.equal(dueSlot(sch(), vn('2026-10-27T05:01:00')).expired, true);
   assert.equal(dueSlot(sch({ enabled: false }), vn('2026-10-27T02:00:00')), null);
   assert.equal(dueSlot(sch({ days: [1] }), vn('2026-10-27T02:00:00')), null); // thứ Ba, lịch chỉ thứ Hai
   assert.equal(dueSlot(sch({ days: [2] }), vn('2026-10-27T02:00:00')).key, '2026-10-27');
-});
-
-test('00:30 giờ VN vẫn tính đúng ngày VN (đã sang ngày mới theo UTC lùi 7 giờ)', () => {
+  // đã sang ngày mới theo UTC lùi 7 giờ
   assert.equal(dueSlot(sch({ time: '00:30' }), vn('2026-10-27T00:30:00')).key, '2026-10-27');
 });
 

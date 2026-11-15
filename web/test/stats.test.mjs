@@ -98,7 +98,7 @@ test('ticket: tra theo môi trường + file + tên kịch bản; Excel có cộ
   assert.equal(d.failing[0].envId, 'uat');
 });
 
-test('lịch sử theo môi trường: cùng file lỗi ở UAT, đạt ở Dev thì UAT vẫn lỗi', () => {
+test('theo môi trường: đạt ở Dev không che lỗi ở UAT, lịch sử và Tổng quan tất cả môi trường không trộn môi trường', () => {
   const runs = [ // mới nhất trước
     { id: '2', envId: 'dev', startedAt: '2026-10-28T02:00:00Z', tests: [t('a.feature', 'A', 'passed')] },
     { id: '1', envId: 'uat', startedAt: '2026-10-28T01:00:00Z', tests: [t('a.feature', 'A', 'failed')] },
@@ -106,9 +106,7 @@ test('lịch sử theo môi trường: cùng file lỗi ở UAT, đạt ở Dev 
   assert.equal(histories(forEnv(runs, 'uat'))['a.feature'].h.at(-1).status, 'failed');
   assert.equal(histories(forEnv(runs, 'dev'))['a.feature'].h.at(-1).status, 'passed');
   assert.equal(forEnv(runs, null).length, 2);
-});
 
-test('Tổng quan tất cả môi trường: đạt ở Dev không che lỗi ở UAT, lịch sử không trộn môi trường', () => {
   const mixed = [
     { id: '3', envId: 'dev', startedAt: '2026-10-28T03:00:00Z', tests: [t('a.feature', 'A', 'passed')] },
     { id: '2', envId: 'uat', startedAt: '2026-10-28T02:00:00Z', tests: [t('a.feature', 'A', 'failed')] },
@@ -132,15 +130,14 @@ test('so sánh 2 lần chạy: lỗi mới, đã hết, còn lỗi, thiếu/bỏ
   assert.ok(!r.fixed.some((x) => x.title === 'biến mất' || x.title === 'skip'));
 });
 
-test('chạy lại lỗi: chỉ file có kịch bản lỗi, loại file đã xoá và đếm số bị loại', () => {
+test('chạy lại lỗi: chỉ file có kịch bản lỗi, loại file đã xoá và đếm số bị loại; tên kịch bản lỗi theo đúng file của nó', () => {
   const m = { tests: [{ file: 'a.feature', status: 'failed' }, { file: 'a.feature', status: 'failed' }, { file: 'b.feature', status: 'passed' }, { file: 'c.feature', status: 'failed' }, { file: 'd.feature', status: 'skipped' }] };
   assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature'], gone: 1, titles: { 'a.feature': [undefined] }, cases: 2 });
   assert.deepEqual(retryFiles({ tests: [] }, () => true), { files: [], gone: 0, titles: {}, cases: 0 });
-});
 
-test('chạy lại lỗi: tên kịch bản lỗi theo đúng file của nó, không lấy kịch bản đạt cùng file hay trùng tên ở file khác', () => {
-  const m = { tests: [t('a.feature', 'Tạo', 'failed'), t('a.feature', 'Đạt', 'passed'), t('a.feature', 'Xoá', 'passed'), t('a.feature', 'Sửa', 'failed'), t('b.feature', 'Tạo', 'passed'), t('b.feature', 'Xoá', 'failed'), t('c.feature', 'Đã xoá', 'failed')] };
-  assert.deepEqual(retryFiles(m, (f) => f !== 'c.feature'), { files: ['a.feature', 'b.feature'], gone: 1, titles: { 'a.feature': ['Tạo', 'Sửa'], 'b.feature': ['Xoá'] }, cases: 3 });
+  // không lấy kịch bản đạt cùng file hay trùng tên ở file khác
+  const m2 = { tests: [t('a.feature', 'Tạo', 'failed'), t('a.feature', 'Đạt', 'passed'), t('a.feature', 'Xoá', 'passed'), t('a.feature', 'Sửa', 'failed'), t('b.feature', 'Tạo', 'passed'), t('b.feature', 'Xoá', 'failed'), t('c.feature', 'Đã xoá', 'failed')] };
+  assert.deepEqual(retryFiles(m2, (f) => f !== 'c.feature'), { files: ['a.feature', 'b.feature'], gone: 1, titles: { 'a.feature': ['Tạo', 'Sửa'], 'b.feature': ['Xoá'] }, cases: 3 });
 });
 
 test('ID kịch bản (@id:…): đổi tên/chuyển file vẫn ghép được khi so sánh và tra ticket; khác ID không ghép dù trùng tên', () => {

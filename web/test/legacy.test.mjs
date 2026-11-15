@@ -22,15 +22,12 @@ test('hạ cú pháp: bỏ qua script có src và JSON, giữ nguyên phần HTM
   assert.doesNotMatch(out.slice(out.lastIndexOf('<script>')), /\?\./);
 });
 
-test('mọi trang và nav.js/ai.js sau khi hạ cú pháp không còn ?. ?? catch {}', () => {
+test('mọi trang, nav.js/ai.js sau khi hạ cú pháp và compat.js không còn ?. ?? catch {}; compat.js chỉ dùng cú pháp cũ (chạy trước mọi thứ, Safari 12 phải đọc được)', () => {
   for (const f of readdirSync(PUB).filter((n) => /\.(html|js)$/.test(n) && n !== 'compat.js')) {
     const raw = readFileSync(join(PUB, f), 'utf8');
     const out = f.endsWith('.js') ? lowerJs(raw) : lowerHtml(raw);
     assert.doesNotMatch(out, NEW_SYNTAX, f);
   }
-});
-
-test('compat.js chỉ dùng cú pháp cũ (chạy trước mọi thứ, Safari 12 phải đọc được)', () => {
   assert.doesNotMatch(COMPAT, NEW_SYNTAX);
   assert.doesNotMatch(COMPAT, /=>|`|\blet\b|\bconst\b/);
 });

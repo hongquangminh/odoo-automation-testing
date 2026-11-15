@@ -147,101 +147,51 @@ test('Odoo trả trang HTML (502) thì báo lỗi dễ hiểu, không lộ lỗi
   } finally { globalThis.fetch = prev; }
 });
 
-test('nhiều Set-Cookie (proxy/Cloudflare): cookie gửi ở request sau chứa session_id', async () => {
-  const prev = globalThis.fetch;
-  let sentCookie = null;
-  globalThis.fetch = async (url, opts) => {
-    const path = new URL(url).pathname;
-    if (path === '/web/session/authenticate') {
-      return {
-        headers: new Headers([
-          ['set-cookie', '__cf_bm=x; path=/'],
-          ['set-cookie', 'session_id=abc; path=/'],
-        ]),
-        json: async () => ({ result: { uid: 2, user_context: { lang: 'en_US' } } }),
-      };
-    }
-    sentCookie = opts?.headers?.cookie;
-    return {
-      headers: new Headers(),
-      json: async () => ({ root: { children: [] } }),
-    };
-  };
-  try {
-    await menuPaths({ odooUrl: 'multi-cookie.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' });
-    assert.match(sentCookie, /session_id=abc/);
-    assert.equal(sentCookie, '__cf_bm=x; session_id=abc');
-  } finally {
-    globalThis.fetch = prev;
-  }
-});
-
-test('không có Set-Cookie trong phản hồi đăng nhập: không văng TypeError', async () => {
-  const prev = globalThis.fetch;
-  let sentCookie = null;
-  globalThis.fetch = async (url, opts) => {
-    const path = new URL(url).pathname;
-    if (path === '/web/session/authenticate') {
-      return {
-        headers: new Headers(),
-        json: async () => ({ result: { uid: 2, user_context: { lang: 'en_US' } } }),
-      };
-    }
-    sentCookie = opts?.headers?.cookie;
-    return {
-      headers: new Headers(),
-      json: async () => ({ root: { children: [] } }),
-    };
-  };
-  try {
-    await menuPaths({ odooUrl: 'no-cookie.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' });
-    assert.equal(sentCookie, '');
-  } finally {
-    globalThis.fetch = prev;
-  }
-});
-
-test('Odoo trả chuyển hướng 3xx: báo lỗi tiếng Việt kèm origin đích, không đọc body', async () => {
-  const prev = globalThis.fetch;
-  let bodyRead = false;
-  globalThis.fetch = async () => ({
-    status: 307,
-    headers: new Headers([['location', 'https://odoo-new.corp:8069/web/session/authenticate?db=foo']]),
-    json: async () => { bodyRead = true; throw new Error('Không được đọc body'); },
-  });
-  try {
-    await assert.rejects(
-      () => client({ odooUrl: 'redir.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' }).req('/web/action/load'),
-      (err) => {
-        assert.match(err.message, /Địa chỉ Odoo chuyển hướng sang nơi khác \(HTTP 307\)/);
-        assert.match(err.message, /ví dụ https:\/\/odoo-new\.corp:8069\)/);
-        assert.equal(bodyRead, false);
-        return true;
+test('cookie đăng nhập: nhiều Set-Cookie (proxy/Cloudflare) thì request sau chứa session_id; không có Set-Cookie thì không văng TypeError', async () => {
+  const cases = [
+    { name: 'multi-cookie.test', setCookies: [['set-cookie', '__cf_bm=x; path=/'], ['set-cookie', 'session_id=abc; path=/']], want: '__cf_bm=x; session_id=abc' },
+    { name: 'no-cookie.test', setCookies: [], want: '' },
+  ];
+  for (const { name, setCookies, want } of cases) {
+    const prev = globalThis.fetch;
+    let sentCookie = null;
+    globalThis.fetch = async (url, opts) => {
+      if (new URL(url).pathname === '/web/session/authenticate') {
+        return { headers: new Headers(setCookies), json: async () => ({ result: { uid: 2, user_context: { lang: 'en_US' } } }) };
       }
-    );
-  } finally {
-    globalThis.fetch = prev;
+      sentCookie = opts?.headers?.cookie;
+      return { headers: new Headers(), json: async () => ({ root: { children: [] } }) };
+    };
+    try {
+      await menuPaths({ odooUrl: name, odooDb: 'db', odooUser: 'u', odooPassword: 'p' });
+      assert.equal(sentCookie, want, name);
+    } finally {
+      globalThis.fetch = prev;
+    }
   }
 });
 
-test('Odoo trả opaqueredirect hoặc không có location: báo HTTP 30x và ví dụ https://…', async () => {
-  const prev = globalThis.fetch;
-  globalThis.fetch = async () => ({
-    status: 0,
-    type: 'opaqueredirect',
-    headers: new Headers(),
-    json: async () => { throw new Error('Không được đọc body'); },
-  });
-  try {
-    await assert.rejects(
-      () => client({ odooUrl: 'opaque.test', odooDb: 'db', odooUser: 'u', odooPassword: 'p' }).req('/web/action/load'),
-      (err) => {
-        assert.match(err.message, /Địa chỉ Odoo chuyển hướng sang nơi khác \(HTTP 30x\)/);
-        assert.match(err.message, /ví dụ https:\/\/…\)/);
-        return true;
-      }
-    );
-  } finally {
-    globalThis.fetch = prev;
+test('Odoo trả chuyển hướng (307 có location, hoặc opaqueredirect/không location): báo lỗi tiếng Việt, không đọc body', async () => {
+  const cases = [
+    { name: 'redir.test', res: { status: 307, headers: new Headers([['location', 'https://odoo-new.corp:8069/web/session/authenticate?db=foo']]) }, code: 'HTTP 307', example: /ví dụ https:\/\/odoo-new\.corp:8069\)/ },
+    { name: 'opaque.test', res: { status: 0, type: 'opaqueredirect', headers: new Headers() }, code: 'HTTP 30x', example: /ví dụ https:\/\/…\)/ },
+  ];
+  for (const { name, res, code, example } of cases) {
+    const prev = globalThis.fetch;
+    let bodyRead = false;
+    globalThis.fetch = async () => ({ ...res, json: async () => { bodyRead = true; throw new Error('Không được đọc body'); } });
+    try {
+      await assert.rejects(
+        () => client({ odooUrl: name, odooDb: 'db', odooUser: 'u', odooPassword: 'p' }).req('/web/action/load'),
+        (err) => {
+          assert.match(err.message, new RegExp(`Địa chỉ Odoo chuyển hướng sang nơi khác \\(${code}\\)`), name);
+          assert.match(err.message, example, name);
+          assert.equal(bodyRead, false, name);
+          return true;
+        }
+      );
+    } finally {
+      globalThis.fetch = prev;
+    }
   }
 });
