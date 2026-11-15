@@ -91,18 +91,26 @@ export class FormView {
 
   /** Ô trong bảng dòng: dòng chứa chữ `rowText`, cột có tiêu đề `column` (vd "Quantity"). */
   async lineCell(rowText: string, column: string): Promise<Locator> {
+    // vừa bấm nút/nút thống kê sang màn hình khác thì bảng dòng cũ còn hiện thêm vài trăm ms: thử lại tới khi thấy bảng mới
+    let cell!: Locator;
+    await expect(async () => { cell = await this.findCell(rowText, column); }).toPass({ timeout: 10_000, intervals: [250, 500, 1_000] });
+    return cell;
+  }
+
+  private async findCell(rowText: string, column: string): Promise<Locator> {
     const lists = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true });
-    await expect(lists.filter({ has: this.page.locator('.o_data_row', { hasText: rowText }) }).first(), `Không thấy dòng có chữ "${rowText}"`).toBeVisible();
-    // chọn bảng và dòng theo số thứ tự: khi dòng chuyển sang chế độ sửa (đơn bán), ô sản phẩm thành ô nhập nên không còn khớp theo chữ
+    // chọn bảng và dòng theo số thứ tự: dòng đang sửa (đơn bán) có ô sản phẩm là ô nhập nên chữ nằm trong value của input, không có trong innerText
     const target = rowText.trim().toLowerCase();
+    const productCells = 'td[name="product_id"], td[name="product_template_id"], .o_field_widget[name="product_id"], .o_field_widget[name="product_template_id"]';
+    const shown = async (loc: Locator) => [...(await loc.allInnerTexts()), ...(await loc.locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)))].map((t) => t.trim().toLowerCase());
     const candidates: { list: Locator; row: Locator; exact: boolean }[] = [];
     for (const list of await lists.all()) {
       for (const row of await list.locator('.o_data_row').all()) {
-        if (!(await row.innerText()).toLowerCase().includes(target)) continue;
-        const labels = await row.locator('td[name="product_id"], td[name="product_template_id"], .o_field_widget[name="product_id"], .o_field_widget[name="product_template_id"]').allInnerTexts();
-        candidates.push({ list, row, exact: labels.some((label) => label.trim().toLowerCase() === target) });
+        if (!(await shown(row)).some((text) => text.includes(target))) continue;
+        candidates.push({ list, row, exact: (await shown(row.locator(productCells))).some((label) => label === target) });
       }
     }
+    if (!candidates.length) throw new Error(`Không thấy dòng có chữ "${rowText}"`);
     const exact = candidates.filter((candidate) => candidate.exact);
     const matches = exact.length ? exact : candidates;
     if (matches.length !== 1) throw new Error(`Có ${matches.length} dòng khớp "${rowText}". Nhập tên đầy đủ để chọn đúng dòng.`);

@@ -41,6 +41,8 @@ Tính năng: Nhập kho (Receipts)
     Và bấm nút "Validate"
     Và bấm nút "Create Backorder"
     Thì kiểm tra trạng thái là "Done"
+    Và kiểm tra dòng "Máy in laser A4 > Quantity" là "4"
+    Và kiểm tra thấy chữ "The backorder"
 
   Kịch bản: Hủy phiếu nhập kho
     Biết mở menu "Inventory > Operations > Receipts"

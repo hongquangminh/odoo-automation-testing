@@ -11,6 +11,7 @@ Tính năng: Cơ hội bán hàng (CRM)
     Và lưu
     Thì kiểm tra trạng thái là "New"
     Và kiểm tra trường "Contact" là "Công ty TNHH Demo An Phát"
+    Và kiểm tra trường "Expected Revenue" là "10000000"
 
   Kịch bản: Chuyển cơ hội qua các giai đoạn
     Biết mở menu "CRM > Sales > My Pipeline"
@@ -40,3 +41,7 @@ Tính năng: Cơ hội bán hàng (CRM)
     Và lưu
     Khi bấm nút "New Quotation"
     Thì kiểm tra trường "Customer" là "Công ty CP Demo Thịnh Vượng"
+    Khi thêm dòng sản phẩm "Máy in laser A4" số lượng "1"
+    Và lưu
+    Và quay lại màn hình trước
+    Thì kiểm tra nút thống kê "Quotations" là "1"

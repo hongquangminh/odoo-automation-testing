@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { expectFieldValue, expectLineValue } from '../src/bdd/assertions';
+import { expectFieldValue, expectLineValue, expectPayment, expectStat, expectTotal } from '../src/bdd/assertions';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -18,4 +18,24 @@ test('line assertions: compare the entire numeric value while allowing Odoo form
   await expectLineValue(page.locator('#grouped'), '1000');
   await expect(expectLineValue(page.locator('#text'), 'Company A', 100)).rejects.toThrow();
   await expectLineValue(page.locator('#editing'), '2');
+});
+
+test('total assertion compares the whole amount of the named row and lists rows when missing', async ({ page }) => {
+  await page.setContent(`<div class="o_form_view"><div name="tax_totals"><table><tbody>
+    <tr><td><label>Untaxed Amount</label></td><td><span>$&nbsp;300,000.00</span></td></tr>
+    <tr><td><label>Total</label></td><td><span>$&nbsp;345,000.00</span></td></tr></tbody></table></div></div>`);
+  await expectTotal(page, ['Untaxed Amount'], '300000');
+  await expectTotal(page, ['Total'], '345,000');
+  await expect(expectTotal(page, ['Untaxed Amount'], '30000', 100)).rejects.toThrow();
+  await expect(expectTotal(page, ['Amount Due'], '1', 100)).rejects.toThrow(/Untaxed Amount, Total/);
+});
+
+test('stat button and payment assertions read the number and the ribbon', async ({ page }) => {
+  await page.setContent(`<div class="o_form_view"><button class="oe_stat_button"><span class="o_stat_value">2</span><span class="o_stat_text">Receipts</span></button>
+    <div class="o_widget_web_ribbon"><span class="ribbon">Partial</span></div></div>`);
+  await expectStat(page, ['Receipts'], '2');
+  await expect(expectStat(page, ['Receipts'], '1', 100)).rejects.toThrow();
+  await expectPayment(page, ['Partial']);
+  await expect(expectPayment(page, ['Paid'], 100)).rejects.toThrow();
+  await expect(expectPayment(page, ['Not Paid'], 100)).rejects.toThrow();
 });

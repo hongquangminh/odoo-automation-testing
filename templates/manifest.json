@@ -64,6 +64,11 @@
       "group": "Sản phẩm",
       "label": "Sản phẩm 5",
       "demo": "Dịch vụ bảo trì hằng tháng"
+    },
+    {
+      "group": "Cửa hàng POS",
+      "label": "Cửa hàng POS",
+      "demo": "Cửa Hàng POS"
     }
   ],
   "modules": [
@@ -133,17 +138,17 @@
     {
       "id": "ke-toan",
       "name": "Kế toán (Accounting)",
-      "needs": "Cần app Accounting, tài khoản test có quyền Billing/Accountant. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"; sản phẩm dịch vụ \"Dịch vụ tư vấn triển khai\", \"Dịch vụ bảo trì hằng tháng\". Ngày hóa đơn nhập theo định dạng giao diện tiếng Anh: tháng/ngày/năm (vd 01/15/2026). Odoo 19 không còn nút Create Bill trên đơn mua: hóa đơn từ đơn mua được tạo bằng ô Auto-Complete trên màn hình hóa đơn (mẫu chọn đơn mua đầu tiên trong danh sách, cần có sẵn đơn mua chưa lập hóa đơn).",
+      "needs": "Cần app Accounting, tài khoản test có quyền Billing/Accountant, và app Purchase + Inventory cho mẫu tạo hóa đơn từ đơn mua. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"; nhà cung cấp \"Nhà cung cấp Demo HN\"; sản phẩm \"Dịch vụ tư vấn triển khai\", \"Dịch vụ bảo trì hằng tháng\", \"Mực in (hộp)\". Ngày hóa đơn ghi dạng 2026-01-15, test tự đổi sang định dạng ngày của tài khoản. Odoo 19 không còn nút Create Bill trên đơn mua: mẫu tự tạo đơn mua, nhận hàng, rồi nhập mã đơn vào ô Auto-Complete trên màn hình hóa đơn.",
       "suites": [
         {
           "file": "hoa-don-khach-hang",
           "name": "Hóa đơn khách hàng",
-          "description": "Tạo nháp, xác nhận (ghi sổ)."
+          "description": "Tạo nháp, xác nhận (ghi sổ), kiểm tra tổng tiền và trạng thái thanh toán."
         },
         {
           "file": "hoa-don-nha-cung-cap",
           "name": "Hóa đơn nhà cung cấp",
-          "description": "Tạo nháp, nhập giá, xác nhận (ghi sổ), tạo từ đơn mua (Auto-Complete)."
+          "description": "Tạo nháp, nhập giá, xác nhận (ghi sổ), tạo từ đơn mua đã nhận hàng (Auto-Complete)."
         }
       ]
     },
@@ -162,7 +167,7 @@
     {
       "id": "diem-ban-hang",
       "name": "Điểm bán hàng (Point of Sale)",
-      "needs": "Cần app Point of Sale, tài khoản test có quyền Point of Sale mức User và ít nhất 1 cửa hàng POS (mẫu dùng \"Cửa Hàng POS\", bấm Sửa để đổi sang tên cửa hàng của bạn). Bộ \"Bán tại quầy\" cần thêm: các sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\" đã bật \"Available in POS\" (tab Sales của sản phẩm), cửa hàng có phương thức thanh toán \"Cash\" và \"Card\". Mỗi lần chạy tạo thật 1 phiên và các đơn bán trên cửa hàng đó, nên dùng cửa hàng thử, không dùng cửa hàng đang bán thật.",
+      "needs": "Cần app Point of Sale, tài khoản test có quyền Point of Sale mức User và ít nhất 1 cửa hàng POS (mẫu dùng \"Cửa Hàng POS\"; đổi sang tên cửa hàng của bạn ở trang Dữ liệu của môi trường). Bộ \"Bán tại quầy\" cần thêm: các sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\" đã bật \"Available in POS\" (tab Sales của sản phẩm), cửa hàng có phương thức thanh toán \"Cash\" và \"Card\". Mỗi lần chạy tạo thật 1 phiên và các đơn bán trên cửa hàng đó, nên dùng cửa hàng thử, không dùng cửa hàng đang bán thật.",
       "suites": [
         {
           "file": "man-hinh-pos",

@@ -11,6 +11,9 @@ Tính năng: Báo giá bán hàng
     Thì kiểm tra trạng thái là "Quotation"
     Và kiểm tra trường "Customer" là "Công ty TNHH Demo An Phát"
     Và kiểm tra dòng "Dịch vụ tư vấn triển khai > Quantity" là "1"
+    Khi sửa dòng "Dịch vụ tư vấn triển khai > Unit Price" là "500000"
+    Và lưu
+    Thì kiểm tra tổng "Untaxed Amount" là "500000"
 
   Kịch bản: Báo giá có nhiều dòng sản phẩm
     Biết mở menu "Sales > Orders > Quotations"
@@ -21,6 +24,10 @@ Tính năng: Báo giá bán hàng
     Và lưu
     Thì kiểm tra dòng "Máy in laser A4 > Quantity" là "2"
     Và kiểm tra dòng "Mực in (hộp) > Quantity" là "5"
+    Khi sửa dòng "Máy in laser A4 > Unit Price" là "500000"
+    Và sửa dòng "Mực in (hộp) > Unit Price" là "20000"
+    Và lưu
+    Thì kiểm tra tổng "Untaxed Amount" là "1100000"
 
   Kịch bản: Sửa số lượng dòng sản phẩm của báo giá
     Biết mở menu "Sales > Orders > Quotations"
@@ -31,3 +38,6 @@ Tính năng: Báo giá bán hàng
     Khi sửa dòng "Mực in (hộp) > Quantity" là "8"
     Và lưu
     Thì kiểm tra dòng "Mực in (hộp) > Quantity" là "8"
+    Khi sửa dòng "Mực in (hộp) > Unit Price" là "20000"
+    Và lưu
+    Thì kiểm tra tổng "Untaxed Amount" là "160000"

@@ -23,6 +23,13 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Kiểm tra trạng thái** | | Trạng thái đang sáng trên thanh trạng thái | `Sales Order` |
 | **Kiểm tra trường** | Nhãn ô | Giá trị mong đợi | `Customer` / `Công ty TNHH Demo An Phát` |
 | **Kiểm tra dòng** | `chữ trên dòng > tên cột` | Giá trị mong đợi | `Mực in (hộp) > Quantity` / `5` |
+| **Kiểm tra tổng** | Nhãn dòng tổng cuối form | Số tiền mong đợi (không ghi ký hiệu tiền) | `Untaxed Amount` / `500000`; `Total` |
+| **Kiểm tra nút thống kê** | Nhãn nút thống kê trên đầu form | Số hiện trên nút | `Delivery` / `1`; `Receipt` / `2` |
+| **Kiểm tra thanh toán** | | `Not Paid`, `Partial`, `In Payment` hoặc `Paid` (dấu trên hóa đơn) | `Partial` |
+| **Ghi nhớ tồn kho** | Tên sản phẩm (phải theo dõi tồn kho) | | `Mực in (hộp)` |
+| **Kiểm tra tồn kho** | Tên sản phẩm | Tồn kho thay đổi so với lúc ghi nhớ (`10`, `+10` hoặc `-4`) | `Mực in (hộp)` / `-4` |
+| **Ghi nhớ mã chứng từ hiện tại** | | | (nhớ mã đơn đang mở, vd `P00008`) |
+| **Nhập mã đã ghi nhớ** | Nhãn ô nhập | | `Auto-Complete` |
 | **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
 | **Kiểm tra không thấy chữ** | Đoạn chữ không được xuất hiện (test phân quyền) | | `Quotations` |
 | **Đăng nhập với vai trò** | Tên vai trò khai báo trên môi trường | | `Kế toán` |
@@ -37,6 +44,12 @@ Ghi chú:
 - **Thêm dòng sản phẩm** dùng được cho đơn bán, đơn mua và phiếu kho (bảng dòng đầu tiên trên màn hình). Ở phiếu kho, số lượng là cột *Demand*.
 - **Sửa dòng** / **Kiểm tra dòng**: tìm dòng có chứa chữ ở bên trái dấu `>`, rồi lấy ô ở cột có tiêu đề bên phải dấu `>`. Vd sửa số lượng thực nhận trên phiếu nhập kho: `Mực in (hộp) > Quantity`.
 - **Mở quầy / Chọn sản phẩm / Thanh toán / Đóng quầy** chạy trên màn hình bán hàng tại quầy (Point of Sale > Open Register), theo đúng thứ tự: mở quầy → chọn sản phẩm (nhiều lần) → thanh toán (xong tự sang đơn mới, thanh toán được nhiều đơn) → đóng quầy. Phiên đang mở dở từ lần chạy lỗi trước sẽ được mở tiếp, không tạo thêm. Sản phẩm phải được bật **Available in POS**. Mỗi lần chạy tạo thật 1 phiên và đơn bán trên cửa hàng, nên chạy trên cửa hàng thử. Đóng quầy để trống ô đếm tiền, POS báo lệch tiền và test tự bấm *Proceed Anyway*.
+- **Kiểm tra tổng**: số tiền cuối form (đơn bán, đơn mua, hóa đơn). Dùng `Untaxed Amount` (chưa thuế) để kết quả không đổi theo thuế mặc định của công ty. Muốn kiểm số tiền đúng thì đặt giá trước bằng `sửa dòng "<sản phẩm> > Unit Price" là "500000"` (cột giá là `Price` trên hóa đơn), vì giá niêm yết ở mỗi môi trường mỗi khác.
+- **Kiểm tra nút thống kê**: nút tròn đầu form kiểu `1 Delivery`, `2 Receipts`. Cũng bấm được bằng **Bấm nút** theo chữ nhãn (vd `bấm nút "Delivery"` để mở phiếu giao).
+- **Kiểm tra thanh toán**: đọc dấu Paid / Partial / In Payment trên hóa đơn; `Not Paid` nghĩa là chưa có dấu nào.
+- **Ghi nhớ tồn kho / Kiểm tra tồn kho**: so tồn kho (On Hand) trước và sau thao tác. Sản phẩm phải **theo dõi tồn kho** (Track Inventory), nếu không Odoo luôn tính tồn bằng 0 và test báo rõ lý do.
+- **Ghi nhớ mã chứng từ hiện tại / Nhập mã đã ghi nhớ**: chọn đúng chứng từ vừa tạo (vd tạo hóa đơn từ đơn mua vừa nhận hàng) thay vì đoán tên. Đặt ngay sau một bước kiểm tra để chắc chắn đã sang màn hình mới.
+- **Nhập** ngày: ghi `2026-01-15`, test tự đổi sang định dạng ngày của tài khoản (01/15/2026 hay 15/01/2026).
 - Tài khoản QC không có quyền tạo sản phẩm: chỉ dùng sản phẩm đã có. Phiếu kho chỉ nhận sản phẩm hàng hóa (vd `Mực in (hộp)`, `Máy in laser A4`), không nhận sản phẩm dịch vụ.
 - Tài khoản QC cần quyền **Purchase** và **Inventory** (mức *User*) thì mới chạy được kịch bản mua hàng/kho.
 

@@ -10,6 +10,7 @@ Tính năng: Đơn mua hàng và nhận hàng
     Và lưu
     Khi bấm nút "Confirm Order"
     Thì kiểm tra trạng thái là "Purchase Order"
+    Và kiểm tra nút thống kê "Receipt" là "1"
 
   Kịch bản: Mua hàng, nhận đủ hàng
     Biết mở menu "Purchase > Orders > Requests for Quotation"
@@ -23,6 +24,8 @@ Tính năng: Đơn mua hàng và nhận hàng
     Khi bấm nút "Validate"
     Thì kiểm tra trạng thái là "Done"
     Và kiểm tra dòng "Mực in (hộp) > Quantity" là "5"
+    Khi quay lại màn hình trước
+    Thì kiểm tra dòng "Mực in (hộp) > Received" là "5"
 
   Kịch bản: Mua hàng, nhận một phần và không đợi phần còn lại
     Biết mở menu "Purchase > Orders > Requests for Quotation"
@@ -38,3 +41,5 @@ Tính năng: Đơn mua hàng và nhận hàng
     Và bấm nút "No Backorder"
     Thì kiểm tra trạng thái là "Done"
     Và kiểm tra dòng "Màn hình 24 inch > Quantity" là "4"
+    Khi quay lại màn hình trước
+    Thì kiểm tra dòng "Màn hình 24 inch > Received" là "4"

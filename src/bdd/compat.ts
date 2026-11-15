@@ -1,9 +1,11 @@
 import { Locator, Page } from '@playwright/test';
+import { escapeRegex } from '../pages/FormView';
 
 /** Nút có nhãn khác nhau giữa các bản Odoo: nhãn trong kịch bản (bản 19) → nhãn cũ cần thử thêm. */
 const BUTTON_ALIASES: Record<string, string[]> = {
   Receive: ['Receive Products'], // đơn mua (17)
   'Create Draft': ['Create Draft Invoice'], // hộp thoại tạo hóa đơn từ đơn bán (17, 18)
+  Pay: ['Register Payment'], // hóa đơn: nút trả tiền (17, 18)
   Confirm: ['Ok'], // hộp thoại xác nhận hủy lệnh sản xuất (17)
 };
 
@@ -23,6 +25,8 @@ export function buttonLocator(page: Page, text: string, extra: string[] = []): L
   let loc = names
     .map((n) => page.getByRole('button', { name: n, exact: true }).or(page.getByRole('radio', { name: n, exact: true })))
     .reduce((a, b) => a.or(b));
+  // nút thống kê (smart button "1 Delivery"): tên nút gồm cả số nên khớp theo chữ nhãn
+  loc = loc.or(page.locator('.oe_stat_button').filter({ has: page.locator('.o_stat_text').filter({ hasText: new RegExp(`^\\s*(${names.map(escapeRegex).join('|')})\\s*$`, 'i') }) }));
   // Odoo 19 form: Save/Discard là nút icon không có chữ (chỉ có tooltip "Save manually")
   const icon = { Save: '.o_form_button_save', Discard: '.o_form_button_cancel' }[text];
   if (icon) loc = loc.or(page.locator(icon));
