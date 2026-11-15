@@ -23,6 +23,9 @@ export function buttonLocator(page: Page, text: string, extra: string[] = []): L
   let loc = names
     .map((n) => page.getByRole('button', { name: n, exact: true }).or(page.getByRole('radio', { name: n, exact: true })))
     .reduce((a, b) => a.or(b));
+  // Odoo 19 form: Save/Discard là nút icon không có chữ (chỉ có tooltip "Save manually")
+  const icon = { Save: '.o_form_button_save', Discard: '.o_form_button_cancel' }[text];
+  if (icon) loc = loc.or(page.locator(icon));
   const view = /^(\w+) View$/.exec(text);
   if (view) loc = loc.or(page.locator(`.o_switch_view[data-tooltip="${view[1]}"]`));
   return loc.filter({ visible: true }).first();
