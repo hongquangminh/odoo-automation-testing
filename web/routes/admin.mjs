@@ -1,14 +1,18 @@
 // Cấu hình dự án, môi trường, lịch, thông báo, AI và tài khoản (trang Cấu hình, Tài khoản).
+import { purgeJobs } from '../lib/ai-jobs.mjs';
 import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
 import { revokeSessions } from '../lib/auth.mjs';
 import { listCases } from '../lib/cases.mjs';
-import { busy, json, readBody } from '../lib/http.mjs';
+import { busy, json, readJson } from '../lib/http.mjs';
 import { isRedirect, notJson, redirectError, withScheme } from '../lib/odoo-labels.mjs';
 import { Invalid, isSameAiTarget, sameOrigin, slug } from '../lib/projects.mjs';
 import { current } from '../lib/runner.mjs';
-import { purge } from '../lib/runs.mjs';
+import { purge as purgeRuns } from '../lib/runs.mjs';
 import { CHANNEL_INFO, dueSlot, nextRun, sendNotify } from '../lib/schedule.mjs';
 import { aiOf, store } from '../lib/store.mjs';
+
+/** Xoá dữ liệu trên đĩa của dự án đã xoá, cả việc AI: id dự án (slug của tên) có thể được dùng lại cho dự án mới */
+const purge = (id) => { purgeRuns(id); purgeJobs(id); };
 
 const adminView = (p, listUsers) => ({
   id: p.id, name: p.name, owner: p.owner ?? null, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
@@ -50,11 +54,11 @@ export async function handle({ req, res, p, session, role, project }) {
     const self = store.selfManaged(session.user); // tài khoản tự quản lý: chỉ cấu hình dự án riêng của mình (visible đã lọc), không quản lý tài khoản
     if (role !== 'admin' && !self) return json(res, { errors: ['Chỉ tài khoản admin được xem và sửa cấu hình'] }, 403);
     if (req.method === 'POST' && p === '/api/admin/projects') {
-      const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+      const body = await readJson(req);
       return json(res, { id: store.createProject(body.name, self ? session.user : undefined) });
     }
     if (self && /^\/api\/admin\/(users|project-users)/.test(p)) return json(res, { errors: ['Chỉ tài khoản admin được quản lý tài khoản'] }, 403);
-    const body = req.method === 'POST' ? JSON.parse((await readBody(req)).toString('utf8') || '{}') : {};
+    const body = req.method === 'POST' ? await readJson(req) : {};
     // Trang Tài khoản hệ thống: không phụ thuộc dự án đang chọn nên đứng trước kiểm tra dự án
     const userRows = () => Object.entries(store.db.users).map(([user, u]) => ({ user, managed: !!u.hash, own: !!u.own, projects: u.projects.length }));
     if (req.method === 'GET' && p === '/api/admin/users') return json(res, { users: userRows() });

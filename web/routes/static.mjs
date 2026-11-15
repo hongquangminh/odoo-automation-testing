@@ -1,6 +1,6 @@
 // Trang HTML, ảnh hướng dẫn và file mẫu: các route chỉ phục vụ file.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { BOOT, ROOT, RUNS } from '../lib/config.mjs';
 import { MIME, send, sendFile, withUi } from '../lib/http.mjs';
@@ -21,7 +21,9 @@ export async function handle({ req, res, p }) {
   if (req.method === 'GET' && p === '/api/keywords') return sendFile(res, join(ROOT, 'src/bdd/keywords.json'));
   if (req.method === 'GET' && p === '/mau.xlsx') {
     // Sinh lại mỗi lần để luôn khớp danh sách hành động trong src/bdd/keywords.json
-    const out = join(RUNS, '.mau.xlsx');
+    // file riêng cho mỗi lượt tải: hai người tải cùng lúc không ghi đè file đang gửi dở (sai content-length, file hỏng)
+    const out = join(RUNS, `.mau-${process.hrtime.bigint()}.xlsx`);
+    res.on('close', () => { try { rmSync(out, { force: true }); } catch {} });
     execFileSync('node', ['scripts/make-excel-template.mjs', out], { cwd: ROOT });
     return sendFile(res, out, 'Mau-kich-ban.xlsx');
   }

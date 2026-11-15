@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { checkLogin, cookie, SESSION_MS, SESSIONS } from '../lib/auth.mjs';
 import { ROOT } from '../lib/config.mjs';
 import { clientIp, lockedFor, recordFail, recordOk } from '../lib/login-limit.mjs';
-import { json, MIME, readBody, withUi } from '../lib/http.mjs';
+import { json, MIME, readJson, withUi } from '../lib/http.mjs';
 
 export async function handle({ req, res, p, session }) {
   if (req.method === 'GET' && p === '/ui.css') return res.writeHead(200, { 'content-type': MIME['.css'], 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'web', 'public', 'ui.css')));
   if (req.method === 'GET' && p === '/login') return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }).end(withUi(readFileSync(join(ROOT, 'web', 'public', 'login.html'), 'utf8')));
   if (req.method === 'POST' && p === '/api/login') {
-    const { user = '', password = '' } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+    const { user = '', password = '' } = await readJson(req);
     const ip = clientIp(req), name = String(user).trim();
     const wait = lockedFor(ip, name);
     if (wait) return res.writeHead(429, { 'content-type': MIME['.json'], 'retry-after': wait }).end(JSON.stringify({ errors: [`Đăng nhập sai quá nhiều lần, thử lại sau ${Math.ceil(wait / 60)} phút`] }));

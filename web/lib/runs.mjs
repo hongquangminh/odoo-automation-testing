@@ -1,5 +1,5 @@
 // Dữ liệu các lần chạy trên đĩa (runs/<id>/meta.json): đọc, ghi, liệt kê, xoá theo dự án.
-import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, RUNS } from './config.mjs';
 import { listCases } from './cases.mjs';
@@ -9,7 +9,8 @@ import { summarize } from './results.mjs';
 export function readMeta(id) {
   try { return JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8')); } catch { return null; }
 }
-export function writeMeta(id, meta) { writeFileSync(join(RUNS, id, 'meta.json'), JSON.stringify(meta)); }
+/** Ghi qua file tạm rồi đổi tên: server tắt giữa chừng không để lại meta.json dở (readMeta trả null, lần chạy biến khỏi lịch sử) */
+export function writeMeta(id, meta) { const f = join(RUNS, id, 'meta.json'); writeFileSync(f + '.tmp', JSON.stringify(meta)); renameSync(f + '.tmp', f); }
 /** Lịch sử chạy của 1 dự án (mới nhất trước, mặc định tối đa 50); không truyền id thì lấy của mọi dự án */
 export function listRuns(projectId, limit = 50) {
   const out = [];

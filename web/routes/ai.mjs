@@ -33,7 +33,7 @@ async function startAi(res, { kind, project, session, file, path, input, work })
 }
 const progressOf = (m) => ({ done: m?.done ?? 0, total: m?.total ?? 1 });
 
-export async function handle({ req, res, p, q, project, session, conn, qc }) {
+export async function handle({ req, res, p, q, project, session, conn, qc, noProject }) {
   if (req.method === 'GET' && p === '/api/jobs') return json(res, { jobs: project ? listJobs(project.id) : [] });
   if (req.method === 'GET' && p === '/api/job') {
     const m = project && getJob(q('id'), project.id);
@@ -61,6 +61,7 @@ export async function handle({ req, res, p, q, project, session, conn, qc }) {
     return json(res, m && stopJob(m.id) ? { ok: true } : { errors: ['Việc này không còn chạy.'] });
   }
   if (req.method === 'POST' && p === '/api/ai') {
+    if (!project) return noProject();
     const ai = aiOf(project);
     if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI kiểm tra: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
     // kịch bản đang soạn (gửi kèm nội dung) hoặc file đã lưu (?path=)
@@ -78,6 +79,7 @@ export async function handle({ req, res, p, q, project, session, conn, qc }) {
     } });
   }
   if (req.method === 'POST' && p === '/api/generate') {
+    if (!project) return noProject();
     const ai = aiOf(project);
     if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
     const file = basename(String(q('name') || 'test-case.txt'));
