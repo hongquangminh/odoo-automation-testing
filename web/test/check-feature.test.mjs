@@ -19,11 +19,8 @@ test('báo lỗi cú pháp dễ hiểu, chỉ lỗi đầu tiên', () => {
   assert.match(errors[0], /\(1\): không hiểu dòng "Tính năng A"/);
 });
 
-test('thiếu kịch bản', () => {
+test('thiếu kịch bản, quy tắc không có kịch bản, kịch bản không có bước nào đều bị từ chối', () => {
   assert.match(checkFeature('Tính năng: A\n')[0], /chưa có "Kịch bản/);
-});
-
-test('a rule without scenarios and a scenario without any effective steps are rejected', () => {
   assert.match(checkFeature('Tính năng: A\n  Quy tắc: Empty\n')[0], /chưa có "Kịch bản/);
   assert.match(checkFeature('Tính năng: A\n  Kịch bản: Empty\n')[0], /Empty.*chưa có bước/);
   assert.match(checkFeature('Tính năng: A\n  Quy tắc: Group\n    Kịch bản: Empty\n')[0], /Empty.*chưa có bước/);
@@ -63,7 +60,7 @@ const applyAll = (text, fixes) => {
   return l.join('\n');
 };
 
-test('sửa nhanh: nháy cong, thiếu nháy, sai chính tả, @id trùng; áp xong thì hết lỗi', () => {
+test('sửa nhanh: nháy cong/thiếu nháy/sai chính tả/@id trùng, từ khóa tiếng Anh, thiếu "Tính năng:"; không đoán bừa bước lạ, không đụng kịch bản hợp lệ', () => {
   const t = '# language: vi\nTính năng: X\n\n  @id:A-1\n  Kịch bản: a\n    Biết mở menu “Sales > Orders”\n    Khi bấm nút New\n    Và nhap "Customer" là "Azure"\n    Thì lưu\n\n  @id:A-1\n  Kịch bản: b\n    Biết lưu\n';
   const fixes = quickFixes(t, 'x.feature');
   assert.deepEqual(fixes.map((f) => f.line), [6, 7, 8, 11]);
@@ -73,20 +70,18 @@ test('sửa nhanh: nháy cong, thiếu nháy, sai chính tả, @id trùng; áp x
   assert.match(fixed, /Khi bấm nút "New"/);
   assert.match(fixed, /nhập "Customer" là "Azure"/);
   assert.match(fixed, /@id:A-1-2/);
-});
 
-test('sửa nhanh: từ khóa tiếng Anh và thiếu dòng "Tính năng:"', () => {
+  // từ khóa tiếng Anh và thiếu dòng "Tính năng:"
   const en = 'Feature: X\n  Scenario: a\n    Given lưu\n';
-  let t = en;
-  for (let i = 0; i < 4 && checkFeature(t).length; i++) t = applyAll(t, quickFixes(t)); // mỗi lần sửa một lỗi cú pháp đầu tiên
-  assert.deepEqual(checkFeature(t), []);
-  assert.match(t, /^Tính năng: X\n  Kịch bản: a\n    Biết lưu/);
+  let en2 = en;
+  for (let i = 0; i < 4 && checkFeature(en2).length; i++) en2 = applyAll(en2, quickFixes(en2)); // mỗi lần sửa một lỗi cú pháp đầu tiên
+  assert.deepEqual(checkFeature(en2), []);
+  assert.match(en2, /^Tính năng: X\n  Kịch bản: a\n    Biết lưu/);
   const noFeature = applyAll('# language: vi\n\n  @id:Z\n  Kịch bản: a\n    Biết lưu\n', quickFixes('# language: vi\n\n  @id:Z\n  Kịch bản: a\n    Biết lưu\n', 'ban-hang.feature'));
   assert.deepEqual(checkFeature(noFeature), []);
   assert.match(noFeature, /# language: vi\n\nTính năng: ban-hang\n  @id:Z/);
-});
 
-test('sửa nhanh: không đoán bừa bước lạ, không đụng kịch bản hợp lệ', () => {
+  // không đoán bừa bước lạ, không đụng kịch bản hợp lệ
   assert.deepEqual(quickFixes('Tính năng: A\n  Kịch bản: B\n    Khi nhảy múa điệu nhạc\n', 'a.feature'), []);
   assert.deepEqual(quickFixes(readFileSync('examples/features/ban-hang/tao-don-ban-hang.feature', 'utf8')), []);
 });
