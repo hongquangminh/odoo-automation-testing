@@ -39,7 +39,10 @@ export class FormView {
       // chờ hết "Loading...", không click vào dòng Create/Search more
       await expect(menu.locator('.o_loading')).toHaveCount(0, { timeout: 3_000 });
       await expect(matches.first()).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 20_000 });
+    }).toPass({ timeout: 20_000 }).catch(async () => {
+      const shown = (await menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+      throw new Error(`Không có gợi ý nào khớp "${text}"${key ? ` ở ô "${key}"` : ''}: bản ghi này chưa có trong Odoo hoặc tên khác${shown.length ? `. Gợi ý đang hiện: ${shown.slice(0, 5).join(', ')}` : ''}`);
+    });
     // hasText không phân biệt hoa/thường nên so khớp chính xác và kiểm tra giá trị cũng vậy (kịch bản ghi "ncc công ty", Odoo hiện "NCC Công Ty")
     const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`, 'i') });
     const candidates = await exact.count() ? exact : matches;
@@ -85,6 +88,7 @@ export class FormView {
     // cột đang hiện (nhận theo tên kỹ thuật để không phụ thuộc ngôn ngữ: "Sản phẩm" ở tiếng Việt)
     if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return;
     if (await list.locator('thead th').filter({ hasText: /^\s*Product\s*$/ }).count()) return;
+    if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return; // giao diện không phải tiếng Anh: cột sản phẩm đã hiện
     const toggle = list.locator('.o_optional_columns_dropdown_toggle, .o_optional_columns_dropdown button').first();
     if (!(await toggle.count())) return;
     await toggle.click();
@@ -141,7 +145,8 @@ export class FormView {
   }
 
   async expectStatus(text: string | RegExp) {
-    await expect(this.root.locator('.o_statusbar_status .o_arrow_button_current')).toHaveText(text);
+    // 30s: sau nút Confirm/Validate/Reverse, Odoo Enterprise chậm có khi xử lý hơn 10s mới đổi trạng thái
+    await expect(this.root.locator('.o_statusbar_status .o_arrow_button_current')).toHaveText(text, { timeout: 30_000 });
   }
 
   /** ID bản ghi lấy từ URL: 18+ là /odoo/action-sale.action_quotations/42, 17 là /web#id=42&... → 42. */

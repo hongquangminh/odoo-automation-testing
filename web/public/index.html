@@ -292,7 +292,7 @@ async function refresh() {
   aiEnabled = st.aiEnabled;
   const b = $('#banner'), runNow = st.runs.find((m) => m.id === st.running) ?? st.runs.find((m) => m.status === 'running'); // st.running = lần chạy thật của server
   b.hidden = !st.running;
-  if (st.running) b.innerHTML = `${qcIcon('hourglass')} <b>Đang chạy${runNow ? ` trên ${esc(runNow.envName || envName)}` : ''}.</b> ${runNow ? qcProgress(runNow) : ''}<br><a href="results${runNow ? `?run=${runNow.id}` : ''}">Theo dõi kết quả ${qcIcon('arrow-right')}</a> <button type="button" class="alt" data-stop>Dừng lần chạy</button>`;
+  if (st.running) b.innerHTML = `${qcIcon('hourglass')} <b>Đang chạy${runNow ? ` trên ${esc(runNow.envName || envName)}` : ''}.</b> ${runNow ? qcProgress(runNow) : st.runningInternal ? 'AI đang chạy thử kịch bản vừa sửa (tiến độ ở khung AI).' : ''}<br><a href="results${runNow ? `?run=${runNow.id}` : ''}">Theo dõi kết quả ${qcIcon('arrow-right')}</a> <button type="button" class="alt" data-stop>Dừng lần chạy</button>`;
   $('#run').innerHTML = st.running ? qcIcon('hourglass') + ' Đang chạy…' : qcIcon('play') + ' Chạy các file đã chọn';
   $('#up').disabled = !!st.running;
 }

@@ -65,6 +65,14 @@ test('menu item prefers the exact name over a preceding item containing it', asy
   await expect(page).toHaveURL(/#rules$/);
 });
 
+test('autocomplete matches regardless of letter case and names the missing record', async ({ page }) => {
+  let form = await autocomplete(page, ['NHẬP HÀNG MẪU']);
+  await form.pickAutocomplete(page.locator('input'), 'Hàng mẫu');
+  await expect(page.locator('input')).toHaveValue('NHẬP HÀNG MẪU');
+  form = await autocomplete(page, ['Khác']);
+  await expect(form.pickAutocomplete(page.locator('input'), 'Customers', 'Vị trí nhận')).rejects.toThrow(/Customers.*Vị trí nhận.*Khác/);
+});
+
 test('line selection prefers an exact product label and rejects ambiguous partial rows', async ({ page }) => {
   await page.setContent(`<div class="o_form_view"><div class="o_field_x2many"><div class="o_list_renderer"><table>
     <thead><tr><th>Product</th><th>Quantity</th></tr></thead><tbody>

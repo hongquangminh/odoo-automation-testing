@@ -1,8 +1,11 @@
 // Web cho QC: chọn dự án + môi trường, tải file mẫu, upload Excel/Gherkin, soạn Gherkin, bấm Chạy, xem báo cáo và lịch sử. Không cần git/npm.
 // Chạy: WEB_PASSWORD=... node web/server.mjs  (hoặc docker compose up). Mật khẩu Odoo lấy từ .env, QC không phải nhập.
+import { rmSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { sessionOf } from './lib/auth.mjs';
-import { PORT } from './lib/config.mjs';
+import { DIR as AI_FIX_DIR } from './lib/ai-fix.mjs';
+import { PORT, ROOT, RUNS } from './lib/config.mjs';
 import { json, sameOriginWrite, send } from './lib/http.mjs';
 import { Invalid } from './lib/projects.mjs';
 import { qcPath } from './lib/cases.mjs';
@@ -66,7 +69,11 @@ const server = createServer(async (req, res) => {
 
 // Lần chạy bị ngắt giữa chừng (server tắt) thì đánh dấu lỗi
 const interruptedNote = 'Server khởi động lại khi đang chạy';
-for (const { progress, ...m } of listRuns(undefined, Infinity)) if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: interruptedNote });
+for (const { progress, ...m } of listRuns(undefined, Infinity, true)) {
+  if (m.internal) rmSync(join(RUNS, m.id), { recursive: true, force: true }); // lần chạy thử của AI sửa và chạy thử: dở dang thì bỏ luôn
+  else if (m.status === 'running') writeMeta(m.id, { ...m, status: 'failed', note: interruptedNote });
+}
+rmSync(join(ROOT, AI_FIX_DIR), { recursive: true, force: true }); // file nháp chạy thử còn sót sẽ làm bước chuẩn bị test của mọi lần chạy sau bị lỗi
 for (const p of store.db.projects) for (const s of p.schedules ?? []) {
   if (s.last?.status === 'running') store.markSchedule(p.id, s.id, { last: { ...s.last, at: new Date().toISOString(), status: 'failed', note: interruptedNote } });
 }

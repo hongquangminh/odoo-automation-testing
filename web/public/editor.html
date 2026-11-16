@@ -316,13 +316,13 @@ window.qcGuard = async () => {
 let aiEnabled = false;
 fetch('api/state').then((r) => r.json()).then((st) => { project = st.project?.id || ''; aiEnabled = st.aiEnabled; $('#aibtn').hidden = !aiEnabled; });
 /** Đưa bản AI sửa vào ô soạn (chưa lưu), tóm tắt đã sửa gì và cho hoàn tác về bản trước (before, đang chưa lưu hay đã lưu theo wasDirty) */
-function applyAi(after, before, wasDirty) {
+function applyAi(after, before, wasDirty, v) {
   $('#text').value = after; setState(true); msg('');
   const ch = aiChangedScenarios(before, after);
-  $('#applied').innerHTML = `<div class="ai"><b>${qcIcon('sparkles')} AI đã sửa ${ch ? `${ch.length} kịch bản` : 'kịch bản'}</b>${ch?.length ? `: ${ch.slice(0, 5).map(esc).join(', ')}${ch.length > 5 ? ` và ${ch.length - 5} kịch bản khác` : ''}` : ''}. Chưa lưu: xem lại trong ô soạn, hài lòng thì bấm <b>Lưu</b>. <button type="button" class="alt" id="undoAi">${qcIcon('undo')} Hoàn tác</button></div>`;
+  $('#applied').innerHTML = `<div class="ai"><b>${qcIcon('sparkles')} AI đã sửa ${ch ? `${ch.length} kịch bản` : 'kịch bản'}</b>${ch?.length ? `: ${ch.slice(0, 5).map(esc).join(', ')}${ch.length > 5 ? ` và ${ch.length - 5} kịch bản khác` : ''}` : ''}. ${v?.scenarios ? ` Đã chạy thử trên ${esc(v.env)}: ${v.scenarios.filter((s) => s.status === 'pass').length}/${v.scenarios.length} kịch bản đạt${v.scenarios.some((s) => s.status !== 'pass') ? ', phần còn lại xem ở khung kết quả bên dưới' : ''}.` : ''} Chưa lưu: xem lại trong ô soạn, hài lòng thì bấm <b>Lưu</b>. <button type="button" class="alt" id="undoAi">${qcIcon('undo')} Hoàn tác</button></div>`;
   $('#undoAi').onclick = () => { $('#text').value = before; setState(wasDirty); $('#applied').innerHTML = ''; };
 }
-const applyFromAi = (t) => applyAi(t, $('#text').value, dirty);
+const applyFromAi = (t, v) => applyAi(t, $('#text').value, dirty, v);
 const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, applyFromAi);
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
