@@ -18,6 +18,13 @@ test('field assertion accepts a partner name followed by its address on later li
   await expect(expectFieldValue(page.locator('#addr'), 'Ho Chi Minh', 100)).rejects.toThrow();
 });
 
+test('field assertions: Vietnamese number format and letter case', async ({ page }) => {
+  await page.setContent('<input id="a" value="1,00000"><input id="b" value="1.234,50"><input id="c" value="NCC Công Ty">');
+  await expectFieldValue(page.locator('#a'), '1');
+  await expectFieldValue(page.locator('#b'), '1234.5');
+  await expectFieldValue(page.locator('#c'), 'ncc công ty');
+});
+
 test('line assertions: compare the entire numeric value while allowing Odoo formatting; reject partial text; verify an active edit input', async ({ page }) => {
   await page.setContent('<div id="wrong">10.00</div><div id="decimal">1.00</div><div id="grouped">1,000.00</div><div id="text">Company A VIP</div><div id="editing"><input value="2.00"></div>');
   await expect(expectLineValue(page.locator('#wrong'), '1', 100)).rejects.toThrow();
