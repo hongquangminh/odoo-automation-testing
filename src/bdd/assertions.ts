@@ -15,6 +15,12 @@ export async function expectFieldValue(field: Locator, value: string, timeout = 
 /** So sánh số đầy đủ, chấp nhận dấu phân nhóm en-US và số 0 thập phân mà Odoo hiển thị. */
 function comparable(value: string): string {
   const text = value.replace(/\s+/g, ' ').trim().toLowerCase(); // chữ hoa/thường không tính: kịch bản ghi "NCC công ty", Odoo hiện "NCC Công Ty"
+  // giao diện tiếng Việt: dấu chấm phân nhóm, dấu phẩy thập phân ("1.234,50", "1,00000")
+  const vi = /^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(text) || (/^[+-]?\d+,\d+$/.test(text) && !/,\d{3}$/.test(text)) ? text.replace(/\./g, '').replace(',', '.') : text;
+  return comparableNumber(vi);
+}
+
+function comparableNumber(text: string): string {
   if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text)) return text;
   const [integer, decimals = ''] = text.replace(/,/g, '').replace(/^[+-]/, '').split('.');
   const whole = integer.replace(/^0+(?=\d)/, '');

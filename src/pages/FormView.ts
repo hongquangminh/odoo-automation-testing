@@ -39,15 +39,18 @@ export class FormView {
       // chờ hết "Loading...", không click vào dòng Create/Search more
       await expect(menu.locator('.o_loading')).toHaveCount(0, { timeout: 3_000 });
       await expect(matches.first()).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 20_000 });
-    const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`) });
+    }).toPass({ timeout: 20_000 }).catch(async () => {
+      const shown = (await menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+      throw new Error(`Không có gợi ý nào khớp "${text}"${key ? ` ở ô "${key}"` : ''}: bản ghi này chưa có trong Odoo hoặc tên khác${shown.length ? `. Gợi ý đang hiện: ${shown.slice(0, 5).join(', ')}` : ''}`);
+    });
+    const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`, 'i') });
     const candidates = await exact.count() ? exact : matches;
     if (await candidates.count() !== 1) throw new Error(`Có nhiều gợi ý khớp "${text}". Nhập tên đầy đủ để chọn đúng bản ghi.`);
     const item = candidates.first();
     await item.click();
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
-    if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text)));
+    if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text), 'i'));
     if (key) this.picked.set(key, { input, text });
   }
 
@@ -82,6 +85,7 @@ export class FormView {
   /** Dòng hóa đơn mua ẩn cột Product (cột tùy chọn): bật lên để chọn sản phẩm */
   private async showProductColumn(list: Locator) {
     if (await list.locator('thead th').filter({ hasText: /^\s*Product\s*$/ }).count()) return;
+    if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return; // giao diện không phải tiếng Anh: cột sản phẩm đã hiện
     const toggle = list.locator('.o_optional_columns_dropdown_toggle, .o_optional_columns_dropdown button').first();
     if (!(await toggle.count())) return;
     await toggle.click();

@@ -30,9 +30,14 @@ export class OdooApp {
 
   /** Mở menu con, vd openMenu('Orders', 'Quotations'). */
   async openMenu(section: string, item?: string) {
-    await this.page.locator('.o_menu_sections').getByRole('button', { name: section, exact: true })
+    const top = this.page.locator('.o_menu_sections').getByRole('button', { name: section, exact: true })
       .or(this.page.locator('.o_menu_sections').getByRole('menuitem', { name: section, exact: true }))
-      .first().click();
+      .first();
+    // thanh menu hẹp (Kế toán có nhiều mục) thì Odoo gom bớt mục vào nút "+": mở rộng cửa sổ cho hiện đủ
+    if (!(await top.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
+      await this.page.setViewportSize({ width: 1920, height: 1080 });
+    }
+    await top.click();
     if (item) {
       // đợi màn hình đổi sang menu mới: nếu không, Accounting còn dashboard cũ thì bước kế tiếp bấm nhầm nút của dashboard
       const before = this.page.url();

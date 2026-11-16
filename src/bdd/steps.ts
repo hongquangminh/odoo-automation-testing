@@ -74,6 +74,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   },
 
   'Nhập': async ({ page, form }, label, value) => {
+    // ô "Search" của danh sách (không có nhãn trong form): gõ vào thanh tìm kiếm rồi Enter
+    if (/^(search|tìm kiếm)$/i.test(label.trim())) {
+      const box = page.locator('.o_searchview_input').first();
+      await box.fill(value);
+      await box.press('Enter');
+      return;
+    }
     const input = await fieldInput(page, label);
     // many2one (cả biến thể avatar như Customer trên đơn bán): chọn gợi ý khớp trong danh sách thả xuống, không chỉ gõ chữ
     // ô tên đầu form của Liên hệ cũng là ô gợi ý (partner_autocomplete) nhưng tên mới không có trong gợi ý: chỉ gõ chữ
@@ -86,6 +93,21 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     // field ngày (Bill Date...) là ô bao quanh một <input>
     const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();
     const text = await localDate(page, value);
+    const kind = await field.evaluate((el) => (el as HTMLInputElement).type);
+    // nhóm nút chọn (Loại sản phẩm: Hàng hóa / Dịch vụ / Combo): bấm nhãn khớp
+    if (kind === 'radio') {
+      const option = field.locator('xpath=ancestor::*[contains(@class,"o_field_widget")][1]').locator('label').filter({ hasText: new RegExp(`^\\s*${escapeRegex(text.trim())}\\s*$`, 'i') }).first();
+      await expect(option, `Không có lựa chọn "${text}" cho "${label}"`).toBeVisible();
+      await option.click();
+      return;
+    }
+    // ô tích chọn: chỉ nhận có/không
+    if (kind === 'checkbox') {
+      const on = /^(true|yes|có|tích|bật)$/i.test(text.trim());
+      if (!on && !/^(false|no|không|bỏ tích|tắt)$/i.test(text.trim())) throw new Error(`"${label}" là ô tích chọn: nhập "có" hoặc "không", không nhập "${text}"`);
+      await field.setChecked(on);
+      return;
+    }
     await field.fill(text);
     // field lựa chọn (Selection, vd "Loại Liên Hệ") ở Odoo 19 là ô nhập mở danh sách thả xuống: chữ gõ vào chưa phải giá trị, phải bấm dòng khớp
     const items = page.locator('.o-dropdown--menu [role="menuitem"]').filter({ visible: true });
@@ -150,16 +172,17 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
   // 4 từ khóa dưới đây chạy trên màn hình bán hàng tại quầy của Point of Sale (cần mở bằng "Mở quầy" trước)
   'Mở quầy': async ({ page, odoo }, shop) => {
-    await odoo.openApp('Point of Sale');
-    await odoo.openMenu('Dashboard');
-    await new PosTerminal(page).open(shop);
+    const [app, dashboard] = await menuPath(page.request, key, ['Point of Sale', 'Dashboard']); // app/menu POS theo ngôn ngữ của tài khoản
+    await odoo.openApp(app);
+    await odoo.openMenu(dashboard);
+    await new PosTerminal(page, (t) => other(page, t)).open(shop);
   },
 
-  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page).addProduct(product, Number(qty || 1)),
+  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page, (t) => other(page, t)).addProduct(product, Number(qty || 1)),
 
-  'Thanh toán': async ({ page }, method) => new PosTerminal(page).pay(method),
+  'Thanh toán': async ({ page }, method) => new PosTerminal(page, (t) => other(page, t)).pay(method),
 
-  'Đóng quầy': async ({ page }) => new PosTerminal(page).close(),
+  'Đóng quầy': async ({ page }) => new PosTerminal(page, (t) => other(page, t)).close(),
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
     await expect(textLocator(page, text, await other(page, text)).filter({ visible: true }).first()).toBeVisible();
