@@ -25,15 +25,15 @@ function logReason(log) {
   return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
 }
 
-/** `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
-export function startRun(files, tag, project, target, { by, retryOf, titles, onDone } = {}) {
+/** `internal` = lần chạy thử của "AI sửa và chạy thử": không hiện trong lịch sử/thống kê của QC; `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
+export function startRun(files, tag, project, target, { by, retryOf, titles, internal, onDone } = {}) {
   let id, dir;
   for (let at = Date.now(); ; at += 1000) {
     id = new Date(at).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
     dir = join(RUNS, id);
     try { mkdirSync(dir); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
   }
-  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString(), ...(by && { by }), ...(retryOf && { retryOf }) };
+  const meta = { id, projectId: project.id, envId: target.id, envName: target.name, files, tag, status: 'running', startedAt: new Date().toISOString(), ...(by && { by }), ...(retryOf && { retryOf }), ...(internal && { internal }) };
   writeMeta(id, meta);
   current.id = id;
   // Lọc theo file spec sinh ra trong .features-gen/; Excel được chuyển thành features/_excel/<tên>.feature

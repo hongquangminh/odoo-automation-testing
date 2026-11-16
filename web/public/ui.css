@@ -396,3 +396,11 @@ body.login button:disabled { cursor: progress; }
 .ai-done { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ai-done span { flex: 1 1 200px; }
 .ai-full > summary { cursor: pointer; padding: 6px 0; }
+
+/* AI sửa và chạy thử: tiến độ và kết quả từng kịch bản */
+.ai .vlist { list-style: none; margin: 8px 0; padding: 0; }
+.ai .vlist li { margin: 6px 0; overflow-wrap: anywhere; }
+.ai .vlist .ic { margin-right: 4px; vertical-align: -3px; }
+.ai .v-pass .ic { color: var(--ok); } .ai .v-fail .ic { color: var(--bad); } .ai .v-data .ic, .ai .v-unverified .ic { color: #b07d00; } .ai .v-running .ic { color: var(--brand-d); }
+.ai .verify { margin: 8px 0; }
+.ai .ai-apply .muted { display: inline-block; margin-top: 4px; }

@@ -1,6 +1,9 @@
 // AI: kiểm tra kịch bản và sinh kịch bản từ tài liệu.
 import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { basename, join } from 'node:path';
+import { checkFeature } from '../../scripts/check-feature.mjs';
+import { aiFixLoop, askFixes, BUDGET_MIN, fixSummary, runDraft } from '../lib/ai-fix.mjs';
 import { aiGenerateAll, readSource } from '../lib/ai-generate.mjs';
 import { getJob, hashText, lastReview, listJobs, startJob, stopJob, waitJob } from '../lib/ai-jobs.mjs';
 import { aiReady, aiReview, aiReviewParts, diffScenarios } from '../lib/ai-review.mjs';
@@ -14,7 +17,7 @@ import { aiOf, store } from '../lib/store.mjs';
 // AI kiểm tra và sinh kịch bản chạy thành "việc" nền có lưu lịch sử (lib/ai-jobs.mjs). Request giữ tối đa WAIT_MS: xong sớm thì trả kết quả luôn,
 // chưa xong thì trả { pending: id, done, total } để trang hỏi lại (api/job?id=) hoặc xem sau ở trang Việc AI. Cloudflare 524 khi một request mở quá 100 giây.
 const WAIT_MS = 25_000;
-const KIND = { generate: 'Sinh kịch bản', review: 'AI kiểm tra' };
+const KIND = { generate: 'Sinh kịch bản', review: 'AI kiểm tra', fix: 'AI sửa và chạy thử' };
 
 /** Việc chạy lâu (QC có thể đã đóng trang) xong thì báo qua kênh thông báo của dự án nếu có cấu hình */
 function notifyDone(project, kind, file, by, result, id) {
@@ -31,9 +34,9 @@ async function startAi(res, { kind, project, session, file, path, input, work })
   done.then((result) => notifyDone(project, kind, file, session.user, result, id));
   return json(res, { pending: id, ...progressOf(getJob(id, project.id)) });
 }
-const progressOf = (m) => ({ done: m?.done ?? 0, total: m?.total ?? 1 });
+const progressOf = (m) => ({ done: m?.done ?? 0, total: m?.total ?? 1, ...(m?.info && { info: m.info }) });
 
-export async function handle({ req, res, p, q, project, session, conn, qc }) {
+export async function handle({ req, res, p, q, project, session, env, conn, qc }) {
   if (req.method === 'GET' && p === '/api/jobs') return json(res, { jobs: project ? listJobs(project.id) : [] });
   if (req.method === 'GET' && p === '/api/job') {
     const m = project && getJob(q('id'), project.id);
@@ -73,8 +76,42 @@ export async function handle({ req, res, p, q, project, session, conn, qc }) {
     try { text = body || asGherkin(path); } catch (e) { return json(res, { errors: [`Không đọc được ${file}: ${e.message}`] }, 400); }
     return startAi(res, { kind: 'review', project, session, file, path: path || undefined, input: text, work: async (h) => {
       const check = (t) => labelWarnings(conn, t, file);
-      const r = await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check, fix }), file, h);
-      return { ...r, file, fix, changes: r.suggestion ? diffScenarios(text, r.suggestion) : undefined };
+      const r = await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check, fix, signal: h.signal }), file, h);
+      return { ...r, file, path: path || undefined, fix, changes: r.suggestion ? diffScenarios(text, r.suggestion) : undefined };
+    } });
+  }
+  // AI sửa và chạy thử: bắt đầu từ bản AI đề xuất (QC đã chọn), chạy các kịch bản đã sửa trên môi trường đang chọn, sửa tiếp theo lỗi thật, trả bản cuối cùng + kết quả từng kịch bản
+  if (req.method === 'POST' && p === '/api/ai/fix') {
+    const ai = aiOf(project);
+    if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
+    const path = qc(q('path'));
+    if (!path?.endsWith('.feature')) return json(res, { errors: ['Chỉ sửa và chạy thử được file .feature'] }, 400);
+    let b;
+    try { b = JSON.parse((await readBody(req)).toString('utf8')); } catch { b = null; }
+    const start = typeof b?.text === 'string' ? b.text : '';
+    const file = basename(path);
+    if (!start.trim()) return json(res, { errors: ['Không có bản sửa để chạy thử'] }, 400);
+    const bad = checkFeature(start, file);
+    if (bad.length) return json(res, { errors: bad }, 400);
+    let original = typeof b.original === 'string' ? b.original : '';
+    if (!original && existsSync(join(ROOT, path))) original = readFileSync(join(ROOT, path), 'utf8'); // không rõ bản gốc thì lấy bản đã lưu
+    return startAi(res, { kind: 'fix', project, session, file, path, input: original || start, work: async (h) => {
+      const changes = () => diffScenarios(original, start);
+      const why = !env ? 'dự án chưa có môi trường Odoo' : !conn.odooUrl || !conn.odooUser || !conn.odooPassword ? `môi trường "${env.name}" chưa đủ thông tin kết nối Odoo` : '';
+      if (why) return { summary: `Chưa chạy thử được vì ${why}. Bản AI sửa vẫn dùng được nhưng chưa được kiểm chứng trên Odoo.`, issues: [], file, path, suggestion: start, changes: changes(), verify: { skipped: why, scenarios: [] } };
+      const jobId = randomUUID();
+      const r = await aiFixLoop({
+        original, start, name: file, env: env.name, deadline: Date.now() + BUDGET_MIN * 60_000, progress: h.progress, stopped: h.stopped,
+        run: (text, names, o) => runDraft({ project, env, jobId, stopped: h.stopped, text, names, ...o }),
+        fixer: async (failures) => askFixes(ai, failures, { env: env.name, hint: await labelHint(conn, failures.map((f) => f.block).join('\n')).catch(() => ''), signal: h.signal }),
+        verify: (t) => labelWarnings(conn, t, file),
+      });
+      const final = r.suggestion.trim() === original.trim() ? '' : r.suggestion; // AI không đổi gì (hoặc mọi chỗ sửa bị bỏ): không có gì để áp dụng
+      return {
+        summary: r.scenarios.length ? fixSummary(r, env.name) : 'AI không đổi kịch bản nào nên không có gì để chạy thử.',
+        issues: [], file, path, suggestion: final, changes: final ? diffScenarios(original, final) : undefined,
+        verify: { env: env.name, rounds: r.rounds, ended: r.ended, note: r.note, scenarios: r.scenarios },
+      };
     } });
   }
   if (req.method === 'POST' && p === '/api/generate') {

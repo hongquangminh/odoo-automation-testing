@@ -10,12 +10,12 @@ export function readMeta(id) {
   try { return JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8')); } catch { return null; }
 }
 export function writeMeta(id, meta) { writeFileSync(join(RUNS, id, 'meta.json'), JSON.stringify(meta)); }
-/** Lịch sử chạy của 1 dự án (mới nhất trước, mặc định tối đa 50); không truyền id thì lấy của mọi dự án */
-export function listRuns(projectId, limit = 50) {
+/** Lịch sử chạy của 1 dự án (mới nhất trước, mặc định tối đa 50); không truyền id thì lấy của mọi dự án. Lần chạy nội bộ của "AI sửa và chạy thử" bị ẩn trừ khi `withInternal` */
+export function listRuns(projectId, limit = 50, withInternal = false) {
   const out = [];
   for (const d of readdirSync(RUNS).sort().reverse()) {
     const m = readMeta(d);
-    if (!m || (projectId && m.projectId !== projectId)) continue;
+    if (!m || (projectId && m.projectId !== projectId) || (m.internal && !withInternal)) continue;
     out.push(withTests(m));
     if (out.length === limit) break;
   }

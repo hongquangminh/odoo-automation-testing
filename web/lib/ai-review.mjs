@@ -76,9 +76,9 @@ export const PROVIDERS = {
 export const aiReady = (ai) => !!(ai.apiKey || (ai.provider === 'custom' && ai.baseUrl));
 const baseOf = ({ provider, baseUrl }) => (PROVIDERS[provider]?.baseUrl || baseUrl || '').replace(/\/$/, '');
 
-async function openaiFetch(ai, path, body) {
+async function openaiFetch(ai, path, body, signal) {
   const r = await fetch(baseOf(ai) + path, {
-    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(300_000),
+    method: body ? 'POST' : 'GET', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300_000)]) : AbortSignal.timeout(300_000),
     headers: { 'content-type': 'application/json', ...(ai.apiKey && { authorization: `Bearer ${ai.apiKey}` }) },
     // stream:true để dữ liệu chảy liên tục: gateway sau Cloudflare mà im lặng quá 100 giây sẽ bị 524; sseToJson ghép lại thành 1 trả lời
     body: body && JSON.stringify({ ...body, stream: true }),
@@ -112,15 +112,15 @@ export async function listModels(ai) {
 
 const dropped = (r, message) => ({ ...r, suggestion: '', issues: [...r.issues, { line: 0, level: 'gợi ý', message }] });
 /** Bỏ tiền tố "file (dòng): " để so cảnh báo của hai bản kịch bản dù số dòng lệch nhau */
-const bare = (w) => w.replace(/^.*?(?:\(\d+\)|"): /, '');
+export const bare = (w) => w.replace(/^.*?(?:\(\d+\)|"): /, '');
 
 /**
  * @param {{ hint?: string, warnings?: string[], verify?: (feature: string) => Promise<string[]> }} labels
  *   hint = nhãn thật của Odoo; warnings = cảnh báo nhãn của bản gốc (labelWarnings); verify = kiểm tra bản đề xuất bằng labelWarnings
  * @returns {Promise<{summary: string, issues: {line: number, level: string, message: string}[], suggestion: string}>}
  */
-export async function aiReview(featureText, name, ai, { hint = '', warnings, verify, fix = false } = {}) {
-  const r = await askModel(featureText, name, ai, hint, warnings, fix);
+export async function aiReview(featureText, name, ai, { hint = '', warnings, verify, fix = false, signal } = {}) {
+  const r = await askModel(featureText, name, ai, hint, warnings, fix, signal);
   if (!r.suggestion) return r;
   // bản đề xuất sai cú pháp hoặc đưa vào menu/nút/dữ liệu mà Odoo thật không có (AI hay bịa) thì bỏ phần sửa hỏng, tránh QC áp dụng rồi không chạy được;
   // chỉ so phần mới so với bản gốc vì nút trong cửa sổ bật lên luôn bị báo thiếu
@@ -143,7 +143,7 @@ export async function aiReview(featureText, name, ai, { hint = '', warnings, ver
 
 /** Ép AI trả bản đã sửa thay vì chỉ nhận xét: khi máy đã thấy lỗi/cảnh báo, hoặc QC bấm "Nhờ AI sửa" */
 const FIX = '\n\nCHẾ ĐỘ SỬA: QC muốn AI tự sửa luôn. "suggestion" BẮT BUỘC là toàn bộ kịch bản đã sửa mọi lỗi, cảnh báo và gợi ý ở trên mà sửa được bằng các bước hợp lệ (đúng cú pháp, nhãn có trên Odoo, giữ nguyên các kịch bản không cần sửa). Chỉ để trống khi thật sự không sửa được gì, và nói rõ lý do trong "summary".';
-async function askModel(featureText, name, ai, hint, warnings, fix) {
+async function askModel(featureText, name, ai, hint, warnings, fix, signal) {
   const numbered = featureText.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
   const local = checkFeature(featureText, name);
   const list = (a, ok) => (a.length ? '\n' + a.join('\n') : ok);
@@ -151,22 +151,28 @@ async function askModel(featureText, name, ai, hint, warnings, fix) {
     : warnings.some((w) => /^Không kiểm tra được/.test(w)) ? `chưa kiểm tra được (${warnings[0]}), không kết luận gì về nhãn và dữ liệu`
     : list(warnings, 'mọi menu, nút, ô, trạng thái và tên khách/nhà cung cấp/sản phẩm đều có trên Odoo');
   const user = `File: ${name}\n\n${numbered}${hint && `\n\n${hint}`}\n\nKết quả kiểm tra cú pháp bằng máy: ${list(local, 'tất cả các dòng đều hợp lệ')}\n\nKết quả kiểm tra nhãn và dữ liệu trên Odoo thật bằng máy: ${odoo}${fix || local.length || warnings?.some((w) => !/^Không kiểm tra được/.test(w)) ? FIX : ''}`; // máy đã thấy lỗi/cảnh báo thì luôn yêu cầu AI kèm bản sửa
-  return parseJson(await complete(ai, SYSTEM, SCHEMA, user));
+  return parseJson(await complete(ai, SYSTEM, SCHEMA, user, signal));
 }
 
 /** Gọi model của nhà cung cấp đã cấu hình, ép trả JSON theo schema; trả về nội dung thô để từng tính năng tự đọc */
-export async function complete(ai, system, schema, user) {
+export async function complete(ai, system, schema, user, signal) {
+  try { return await completeOnce(ai, system, schema, user, signal); } catch (e) {
+    if (signal?.aborted) throw new Error('Đã dừng theo yêu cầu'); // bấm Dừng thì không báo lỗi mạng khó hiểu
+    throw e;
+  }
+}
+async function completeOnce(ai, system, schema, user, signal) {
   if (!ai.model && ai.provider !== 'anthropic') throw new Error('Admin chưa chọn model trong trang Cấu hình');
   if (ai.provider !== 'anthropic') {
     // gateway/model không ép được json_schema thường trả văn xuôi, nên luôn nhắc định dạng ngay trong prompt
     const req = { model: ai.model, messages: [{ role: 'system', content: `${system}\n\nChỉ trả về một object JSON đúng schema này, không thêm chữ nào khác: ${JSON.stringify(schema)}` }, { role: 'user', content: user }] };
     let d;
     try {
-      d = await openaiFetch(ai, '/chat/completions', { ...req, response_format: { type: 'json_schema', json_schema: { name: 'result', schema, strict: true } } });
+      d = await openaiFetch(ai, '/chat/completions', { ...req, response_format: { type: 'json_schema', json_schema: { name: 'result', schema, strict: true } } }, signal);
     } catch (e) {
       // shortcut: một số server tương thích không hỗ trợ json_schema; gửi lại, chỉ dựa vào yêu cầu trong prompt
       if (e.status !== 400) throw e;
-      d = await openaiFetch(ai, '/chat/completions', req);
+      d = await openaiFetch(ai, '/chat/completions', req, signal);
     }
     return d.choices?.[0]?.message?.content;
   }
@@ -180,7 +186,7 @@ export async function complete(ai, system, schema, user) {
     system,
     output_config: { ...(modern && { effort: 'medium' }), format: { type: 'json_schema', schema } },
     messages: [{ role: 'user', content: user }],
-  });
+  }, { signal });
   if (response.stop_reason === 'refusal') throw new Error('AI từ chối xử lý nội dung này');
   if (response.stop_reason === 'max_tokens') throw new Error('Nội dung quá dài để AI xử lý một lần, hãy tách thành nhiều file');
   return response.content.find((b) => b.type === 'text')?.text;
@@ -238,7 +244,7 @@ export function diffScenarios(original, suggestion) {
 }
 
 /** Phần đầu file + từng kịch bản (nối lại bằng chuỗi rỗng ra đúng văn bản); null nếu không có kịch bản nào */
-function scenarioBlocks(text) {
+export function scenarioBlocks(text) {
   const l = text.split('\n'), s = scenarioStarts(l);
   if (!s.length) return null;
   const cut = [...s, l.length];
@@ -252,7 +258,7 @@ function scenarioBlocks(text) {
  * Lỗi rơi vào kịch bản AI không đụng tới là lỗi sẵn có của bản gốc, bỏ qua.
  * @returns {{ text: string, reverted: number } | undefined}
  */
-function salvage(original, suggestion, problems) {
+export function salvage(original, suggestion, problems) {
   const a = scenarioBlocks(original), b = scenarioBlocks(suggestion);
   if (!a || !b || a.length !== b.length) return undefined;
   const lines = problems.map((p) => +/\((\d+)\)/.exec(p)?.[1]);
