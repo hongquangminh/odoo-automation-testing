@@ -25,7 +25,7 @@ jobs:
        startsWith(github.event.comment.body, '/describe') ||
        startsWith(github.event.comment.body, '/improve') ||
        startsWith(github.event.comment.body, '/ask'))
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, qc-ci]
     timeout-minutes: 30 # deepseek-v4-pro mất ~1-6 phút mỗi lệnh trên PR lớn
     permissions:
       contents: read
