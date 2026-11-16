@@ -38,7 +38,7 @@ function aiVerifyHtml(v) {
   const ic = { pass: 'check', fail: 'x', data: 'alert', unverified: 'alert' };
   const lab = { pass: 'Đạt', fail: 'Còn lỗi', data: 'Thiếu dữ liệu trong Odoo', unverified: 'Chưa chạy thử được' };
   return `<div class="verify"><b>Kết quả chạy thử thật trên ${aiEsc(v.env || '')} (${v.rounds} lượt)</b><ul class="vlist">${v.scenarios.map((s) => `<li class="v-${s.status}">${qcIcon(ic[s.status])} <b>${aiEsc(s.name)}</b>: ${lab[s.status]}${s.status === 'pass' && s.edits ? `, AI đã tự sửa lại ${s.edits} lần${s.fixNote ? ` (${aiEsc(s.fixNote)})` : ''}` : ''}
-    ${s.reason ? `<div class="muted">${aiEsc(s.reason)}</div>` : ''}${s.qcAction ? `<div><b>QC cần làm:</b> ${aiEsc(s.qcAction)}</div>` : ''}</li>`).join('')}</ul></div>`;
+    ${s.reason ? `<div class="muted">${aiEsc(s.reason)}</div>` : ''}${s.status === 'fail' && s.error ? `<div class="muted">Lỗi khi chạy thật${s.step ? ` ở bước ${aiEsc(s.step)}` : ''}: ${aiEsc(s.error)}</div>` : ''}${s.qcAction ? `<div><b>QC cần làm:</b> ${aiEsc(s.qcAction)}</div>` : ''}</li>`).join('')}</ul></div>`;
 }
 /** Tiến độ của việc "AI sửa và chạy thử" (d.info do máy chủ cập nhật): lượt hiện tại, từng kịch bản đang chờ/đang chạy/đạt/lỗi */
 function aiFixProgressHtml(d, stopping) {

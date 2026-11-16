@@ -314,7 +314,7 @@ test('AI kiểm tra: mở lại trang vẫn thấy kết quả gần nhất kèm
   const open = async () => { await page.goto(BASE + '/editor?path=features/default/a.feature'); await page.waitForSelector('#ai .ai'); };
   await open();
   assert.match(await page.innerText('#ai'), /Kết quả AI kiểm tra gần nhất/);
-  await page.click('#ai .apply');
+  await page.click('#ai .skip-run'); // "Chỉ áp dụng, không chạy thử" (nút chính chạy thử thật, có test riêng)
   assert.match(await page.inputValue('#text'), /Tính năng: AI sửa/);
   await page.click('#undoAi');
   assert.match(await page.inputValue('#text'), /Tính năng: Gốc/);

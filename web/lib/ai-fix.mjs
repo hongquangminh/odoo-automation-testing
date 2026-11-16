@@ -24,6 +24,7 @@ Các kịch bản dưới đây vừa được CHẠY THẬT trên Odoo và bị
 - action "fix": kịch bản viết sai (nhãn/nút/menu sai, thiếu bước, sai thứ tự, thiếu bước chờ hộp thoại, giá trị mong đợi sai so với thực tế Odoo...). "text" là TOÀN BỘ kịch bản đã sửa, gồm các dòng @tag, dòng "Kịch bản: <đúng tên cũ>" và mọi bước; chỉ dùng các bước hợp lệ bên dưới.
 - action "give_up": lỗi do Odoo (thiếu dữ liệu/bản ghi, thiếu lựa chọn, thiếu quyền, tính năng chưa bật, Odoo báo lỗi hoặc không phản hồi), sửa kịch bản không giải quyết được. "text" để trống; "qcAction" nói QC phải làm gì (vd "Thêm giá trị X cho trường Y trong Odoo").
 Quy tắc: không bỏ hay làm yếu các bước "kiểm tra" chỉ để test xanh; không đổi ý nghĩa nghiệp vụ; giữ nguyên dữ liệu đang dùng trừ khi chính nó là nguyên nhân; "reason" là 1 câu tiếng Việt dễ hiểu (nếu fix: đã đổi gì và vì sao; nếu give_up: vì sao không sửa được). Chỉ nêu điều có bằng chứng trong thông báo lỗi và danh sách nhãn thật của Odoo.
+Lý do chỉ dựa vào chính thông báo lỗi (vd lỗi "radio cannot be filled" là kiểu ô không nhập được bằng bước này, không phải thiếu dữ liệu Odoo). Trả lời ngay, ngắn gọn, không cân nhắc dài: mỗi kịch bản chỉ cần chọn fix hoặc give_up theo thông báo lỗi.
 ${ENGINE}`;
 const SCHEMA = {
   type: 'object',
@@ -64,15 +65,30 @@ function parseFixes(raw) {
  * @param {{ name: string, block: string, step?: string, error?: string, raw?: string, history?: string[] }[]} failures
  * @returns {Promise<{ name: string, action: string, text: string, reason: string, qcAction: string }[]>}
  */
-export async function askFixes(ai, failures, { env = '', hint = '', signal } = {}) {
-  const user = `Môi trường chạy thử: ${env || '(không rõ)'}\n\n${failures.map((f) => `### ${f.name}
+export const CALL_MS = Number(process.env.QC_AI_FIX_CALL_SECONDS) * 1000 || 100_000; // model suy luận có thể "nghĩ" mãi không ra kết quả: mỗi kịch bản tối đa chừng này mỗi lần hỏi
+export async function askFixes(ai, failures, { env = '', hint = '', signal, callMs = CALL_MS } = {}) {
+  const one = (f) => `Môi trường chạy thử: ${env || '(không rõ)'}\n\n### ${f.name}
 \`\`\`
 ${f.block.trim()}
 \`\`\`
 Bước lỗi: ${f.step || '(không rõ)'}
 Lỗi: ${f.error || '(không rõ)'}
-Chi tiết kỹ thuật: ${(f.raw || '').slice(0, 800)}${f.history?.length ? `\nCác lần sửa trước vẫn lỗi: ${f.history.join(' | ')}` : ''}`).join('\n\n')}${hint && `\n\n${hint}`}`;
-  return parseFixes(await complete(ai, SYSTEM, SCHEMA, user, signal)).map((x) => ({ name: String(x?.name ?? '').trim(), action: x?.action, text: String(x?.text ?? ''), reason: String(x?.reason ?? '').trim(), qcAction: String(x?.qcAction ?? '').trim() }));
+Chi tiết kỹ thuật: ${(f.raw || '').slice(0, 800)}${f.history?.length ? `\nCác lần sửa trước vẫn lỗi: ${f.history.join(' | ')}` : ''}${hint && `\n\n${hint}`}`;
+  // Hỏi riêng từng kịch bản (3 cái song song): một kịch bản làm AI nghĩ quá lâu thì không kéo theo các kịch bản khác; quá giờ thì thử lại 1 lần rồi bỏ riêng kịch bản đó
+  const ask = async (f) => {
+    for (let n = 0; n < 2; n++) {
+      try {
+        const r = parseFixes(await complete(ai, SYSTEM, SCHEMA, one(f), signal ? AbortSignal.any([signal, AbortSignal.timeout(callMs)]) : AbortSignal.timeout(callMs)));
+        return r.find((x) => String(x?.name ?? '').trim() === f.name) ?? r[0];
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (n) return { name: f.name, action: 'give_up', text: '', reason: `AI không đọc xong lỗi này trong thời gian cho phép (${Math.round(callMs / 1000)} giây)`, qcAction: 'Bấm "AI kiểm tra" chạy lại sau, hoặc nhờ người rành Odoo xem bước lỗi.' };
+      }
+    }
+  };
+  const out = [];
+  for (let i = 0; i < failures.length; i += 3) out.push(...await Promise.all(failures.slice(i, i + 3).map(ask)));
+  return out.map((x) => ({ name: String(x?.name ?? '').trim(), action: x?.action, text: String(x?.text ?? ''), reason: String(x?.reason ?? '').trim(), qcAction: String(x?.qcAction ?? '').trim() }));
 }
 
 /**
@@ -109,9 +125,10 @@ export async function aiFixLoop({ original = '', start, name = 'kịch bản', r
 
   for (let round = 1; round <= rounds; round++) {
     const todo = list().filter((s) => s.status === 'pending');
-    if (!todo.length) break;
+    if (!todo.length && !list().some((s) => s.status === 'fail' && !s.final)) break; // hết việc: không còn gì chạy hay sửa
     if (stopped()) { ended = 'stop'; break; }
     if (Date.now() > deadline) { ended = 'time'; break; }
+    if (todo.length) { // chỉ chạy khi có kịch bản mới sửa; bản sửa bị bỏ thì chỉ hỏi lại AI, không chạy lại
     const names = todo.map((s) => s.name);
     info(round, `Lượt ${round}/${rounds}: đang chạy thử ${names.length} kịch bản${env ? ` trên ${env}` : ''}…`);
     const res = await run(cand, names, {
@@ -129,13 +146,14 @@ export async function aiFixLoop({ original = '', start, name = 'kịch bản', r
       const t = res.tests.find((x) => x.title === s.name && x.status !== 'skipped');
       if (!t) { Object.assign(s, { status: 'unverified', reason: res.stopped ? 'Chưa chạy xong thì bị dừng' : 'Không thấy kết quả của kịch bản này trong lần chạy thử' }); continue; }
       s.rounds++;
-      if (t.status === 'passed' || t.status === 'flaky') { s.status = 'pass'; continue; }
+      if (t.status === 'passed' || t.status === 'flaky') { Object.assign(s, { status: 'pass', reason: undefined, qcAction: undefined, error: undefined, step: undefined, rejected: undefined }); continue; }
       Object.assign(s, { status: 'fail', step: t.step, error: t.error, raw: t.raw });
       const d = DATA.exec(`${t.raw ?? ''}\n${t.error ?? ''}`);
       if (d) Object.assign(s, { status: 'data', reason: `Odoo chưa có lựa chọn "${d[1]}" cho trường "${d[2]}" (hiện có: ${d[3].trim()}).`, qcAction: `Thêm lựa chọn "${d[1]}" cho "${d[2]}" trong Odoo, hoặc đổi kịch bản sang một lựa chọn đang có.` });
     }
     if (res.stopped) { ended = stopped() ? 'stop' : 'time'; break; }
-    const fails = list().filter((s) => s.status === 'fail');
+    }
+    const fails = list().filter((s) => s.status === 'fail' && !s.final);
     if (!fails.length || round === rounds) break;
     if (stopped()) { ended = 'stop'; break; }
     if (Date.now() > deadline) { ended = 'time'; break; }
@@ -154,10 +172,14 @@ export async function aiFixLoop({ original = '', start, name = 'kịch bản', r
       const body = f?.text.replace(/\s+$/, '') ?? '';
       const giveUp = (why, qc) => Object.assign(s, { final: true, reason: why, qcAction: qc || undefined });
       if (f?.action !== 'fix' || !body) { giveUp(f?.reason || 'AI không tìm được cách sửa', f?.qcAction); continue; }
-      if (scenarioBlocks(body)?.length !== 2 || nameOf(body) !== s.name) { giveUp('AI trả về kịch bản sai tên hoặc nhiều hơn một kịch bản nên hệ thống bỏ bản sửa này'); continue; }
+      // bản sửa bị bỏ: chưa phải hết cách, ghi lại để lượt sau AI biết bản đó bị loại vì sao
+      const reject = (why) => { (s.history ??= []).push(`bản sửa "${f.reason}" bị hệ thống bỏ: ${why}`); s.rejected = why; };
+      if (scenarioBlocks(body)?.length !== 2 || nameOf(body) !== s.name) { reject('sai tên hoặc nhiều hơn một kịch bản'); continue; }
       if (checks(body) < checks(cur)) { giveUp('AI muốn bỏ bớt bước "kiểm tra" để kịch bản qua, hệ thống không chấp nhận'); continue; }
       if (body.trim() === cur.trim()) { giveUp('AI không đề xuất được cách sửa mới (bản sửa giống bản vừa chạy lỗi)'); continue; }
-      next[at] = body + (cur.endsWith('\n') ? '\n' : '');
+      // giữ thụt lề của dòng đầu (AI hay làm mất) và các dòng trống cuối khối như bản đang chạy
+      const lead = /^[ \t]*/.exec(cur)[0], tail = /\s*$/.exec(cur)[0];
+      next[at] = body.split('\n').map((l, i, a) => (a.slice(0, i).every((x) => /^\s*@/.test(x)) && /^\s*(?:@|(?:Khung )?kịch bản)/i.test(l) ? lead + l.trimStart() : l)).join('\n') + tail;
       touched.push({ s, f });
     }
     let merged = next.join('');
@@ -168,17 +190,17 @@ export async function aiFixLoop({ original = '', start, name = 'kịch bản', r
       merged = kept?.text ?? cand;
     }
     for (const { s, f } of touched) {
-      if (blockOf(merged, s.name)?.trim() === blockOf(cand, s.name).trim()) { Object.assign(s, { final: true, reason: 'AI sửa nhưng bản sửa sai cú pháp hoặc dùng nhãn không có trên Odoo nên hệ thống bỏ' }); continue; }
+      if (blockOf(merged, s.name)?.trim() === blockOf(cand, s.name).trim()) { (s.history ??= []).push(`bản sửa "${f.reason}" bị hệ thống bỏ: sai cú pháp hoặc dùng nhãn không có trên Odoo`); s.rejected = 'AI sửa nhưng bản sửa sai cú pháp hoặc dùng nhãn không có trên Odoo nên hệ thống bỏ'; continue; }
       (s.history ??= []).push(`${s.error || 'lỗi'} → đã sửa: ${f.reason}`);
       Object.assign(s, { status: 'pending', edits: s.edits + 1, fixNote: f.reason });
     }
     if (merged !== cand && verify) known = await verify(merged).catch(() => known);
     cand = merged;
-    if (!list().some((s) => s.status === 'pending')) break; // không còn gì để chạy lại
+    if (!list().some((s) => s.status === 'pending' || (s.status === 'fail' && !s.final))) break; // không còn gì để chạy lại hay sửa lại
   }
   for (const s of list()) {
     if (s.status === 'pending') Object.assign(s, { status: 'unverified', reason: ended === 'stop' ? 'Chưa chạy thử vì đã dừng' : ended === 'time' ? 'Chưa chạy thử vì hết thời gian' : 'Chưa chạy thử lại sau lần sửa cuối' });
-    else if (s.status === 'fail' && !s.reason) s.reason = `${s.edits ? `Đã tự sửa ${s.edits} lần nhưng vẫn lỗi` : 'Chưa sửa được'}: ${s.error || 'lỗi không rõ'}`;
+    else if (s.status === 'fail' && !s.reason) s.reason = `${s.edits ? `Đã tự sửa ${s.edits} lần nhưng vẫn lỗi` : s.rejected ?? 'Chưa sửa được'}: ${s.error || 'lỗi không rõ'}`;
   }
   const out = list().map(({ name: n, status, rounds: r, edits, reason, qcAction, error, step, fixNote }) => ({ name: n, status: status === 'fail' ? 'fail' : status, rounds: r, edits, reason, qcAction, error, step, fixNote }));
   return { suggestion: cand, rounds: ran, ended, note, scenarios: out };

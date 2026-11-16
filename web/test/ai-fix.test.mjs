@@ -125,3 +125,39 @@ test('askFixes gửi lỗi thật cho AI và đọc được trả lời có rà
   assert.match(sent, /Các lần sửa trước vẫn lỗi: lỗi → đã sửa: đổi nhãn/);
   assert.deepEqual(out, [{ name: 'B', action: 'give_up', text: '', reason: 'thiếu dữ liệu', qcAction: 'thêm X' }]);
 });
+
+test('askFixes: AI treo quá giờ với một kịch bản thì thử lại 1 lần rồi bỏ riêng kịch bản đó, kịch bản kia vẫn được sửa', async () => {
+  let calls = 0;
+  const keep = setInterval(() => {}, 10); // AbortSignal.timeout không giữ vòng lặp sự kiện sống
+  globalThis.fetch = async (_, opts) => {
+    const user = JSON.parse(opts.body).messages[1].content;
+    if (user.includes('### Treo')) { calls++; return new Promise((_, no) => opts.signal.addEventListener('abort', () => no(new Error('aborted')))); }
+    return { ok: true, text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify({ scenarios: [{ name: 'Ổn', action: 'give_up', text: '', reason: 'thiếu dữ liệu', qcAction: 'thêm X' }] }) } }] }) };
+  };
+  const f = (name) => ({ name, block: sc(name, OPEN), step: 's', error: 'e' });
+  const out = await askFixes({ provider: 'custom', baseUrl: 'http://ai.test/v1', model: 'm', apiKey: 'k' }, [f('Treo'), f('Ổn')], { callMs: 50 });
+  clearInterval(keep);
+  assert.equal(calls, 2);
+  assert.equal(out[1].reason, 'thiếu dữ liệu');
+  assert.equal(out[0].action, 'give_up');
+  assert.match(out[0].reason, /không đọc xong lỗi này/);
+});
+
+test('bản sửa bị bỏ không làm mất cơ hội sửa lại; thụt lề và dòng trống được giữ; kịch bản đạt không còn lý do cũ', async () => {
+  const start = ORIGINAL;
+  const ran = [];
+  let asked = 0;
+  const r = await aiFixLoop({
+    original: feature(sc('Z', OPEN)), start,
+    run: async (text, names) => { ran.push(names); return { tests: names.map((n) => (ran.length === 1 ? fail(n, 'x') : pass(n))) }; },
+    fixer: async (fails) => {
+      asked++;
+      if (asked === 1) return fails.map((f) => ({ name: f.name, action: 'fix', text: 'Kịch bản: Tên khác\n    * lưu', reason: 'sai tên', qcAction: '' })); // bị bỏ
+      assert.match(fails[0].history[0], /bị hệ thống bỏ/); // lượt sau AI được báo bản trước bị loại
+      return fails.map((f) => ({ name: f.name, action: 'fix', text: `Kịch bản: ${f.name}\n    * ${OPEN}\n    * lưu\n    * kiểm tra thấy chữ "Quotations"`, reason: 'thêm lưu', qcAction: '' }));
+    },
+  });
+  assert.equal(asked, 2);
+  assert.deepEqual(r.scenarios.map((s) => [s.name, s.status, s.reason, s.error]), r.scenarios.map((s) => [s.name, "pass", undefined, undefined]));
+  assert.match(r.suggestion, /\n  Kịch bản: A\n    \* mở menu[^\n]*\n    \* lưu\n    \* kiểm tra[^\n]*\n\n  Kịch bản: B/); // thụt lề 2 ô, giữ dòng trống giữa các kịch bản
+});
