@@ -11,7 +11,8 @@ export class OdooRpc {
     const res = await this.request.post(`/web/dataset/call_kw/${model}/${method}`, {
       data: { jsonrpc: '2.0', method: 'call', params: { model, method, args, kwargs } },
     });
-    const body = await res.json();
+    // sai đường dẫn, proxy/máy chủ lỗi có thể trả trang HTML: báo rõ model, method và mã HTTP thay vì lỗi parse JSON
+    const body = await res.json().catch(() => { throw new Error(`${model}.${method}: HTTP ${res.status()}, máy chủ không trả JSON-RPC`); });
     if (body.error) throw new Error(`${model}.${method}: ${body.error.data?.message ?? body.error.message}`);
     return body.result as T;
   }

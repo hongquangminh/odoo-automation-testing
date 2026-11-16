@@ -4,7 +4,7 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { check, convert, qcPath, save } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
-import { busy, json, readBody, send, sendFile } from '../lib/http.mjs';
+import { busy, json, readBody, readJson, send, sendFile } from '../lib/http.mjs';
 import { autofill, scanLabels, suggest } from '../lib/odoo-labels.mjs';
 import { current } from '../lib/runner.mjs';
 import { store } from '../lib/store.mjs';
@@ -67,7 +67,7 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
   }
   if (req.method === 'POST' && p === '/api/ticket') { // mọi tài khoản có quyền vào dự án đều gắn được link ticket; chỉ lưu link
     if (!project) return noProject();
-    store.setTicket(project.id, JSON.parse((await readBody(req)).toString('utf8') || '{}'));
+    store.setTicket(project.id, await readJson(req));
     return json(res, { errors: [] });
   }
 }

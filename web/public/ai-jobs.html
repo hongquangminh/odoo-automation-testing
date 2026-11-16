@@ -65,11 +65,14 @@ function actions(j) {
   return j.kind === 'generate' ? `<a href="generate?job=${j.id}">Mở bản nháp</a>` : `<button type="button" class="alt" data-view="${j.id}">${open.has(j.id) ? 'Ẩn' : 'Xem nhận xét'}</button>`;
 }
 function render() {
+  // kết quả đang mở giữ nguyên khung cũ (ô đã bỏ tick, phần đã mở) khi danh sách tự cập nhật lúc có việc khác đang chạy
+  const shown = new Map([...open].map((id) => [id, $('#r-' + id)]).filter(([, el]) => el?.firstChild));
   $('#rows').innerHTML = jobs.map((j) => `<tr id="j-${j.id}"><td>${time(j.startedAt)}</td><td>${KIND[j.kind] ?? j.kind}</td><td>${esc(j.file)}</td><td>${esc(j.by)}</td><td>${status(j)}</td><td>${actions(j)}</td></tr>
     ${open.has(j.id) ? `<tr class="res"><td colspan="6"><div id="r-${j.id}"></div></td></tr>` : ''}`).join('') || '<tr class="empty"><td colspan="6" class="muted">Chưa có việc AI nào.</td></tr>';
   for (const id of open) {
     const j = jobs.find((x) => x.id === id), el = $('#r-' + id);
-    if (j && el && results.has(id)) renderAi(el, { path: j.path, ...results.get(id) }, j.path && j.path.endsWith('.feature') ? applyIn(j.path) : undefined);
+    if (j && el && shown.has(id)) el.replaceWith(shown.get(id));
+    else if (j && el && results.has(id)) renderAi(el, { path: j.path, ...results.get(id) }, j.path && j.path.endsWith('.feature') ? applyIn(j.path) : undefined);
   }
 }
 /** Nút trên bản đề xuất: mở trình soạn thảo với bản đề xuất (chưa lưu) như ở trang Kịch bản */

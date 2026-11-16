@@ -78,7 +78,7 @@ test('#127 responses carry nosniff and frame protection; a server error hides in
   assert.equal(page.headers.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(page.headers.get('referrer-policy'), 'same-origin');
   const bad = await fetch(base + '/api/admin/users', { method: 'POST', headers: { cookie }, body: '{not json' });
-  assert.equal(bad.status, 500);
+  assert.equal(bad.status, 400); // JSON hỏng là lỗi của người gọi; vẫn không lộ chi tiết parser
   const msg = (await bad.json()).errors[0];
   assert.ok(!/JSON|token|position/i.test(msg), msg);
 });

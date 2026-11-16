@@ -114,6 +114,8 @@ let known = null;
 let aiEnabled = false;
 let envName = '';
 let last = null; // lần /api/state gần nhất, để lọc lại ngay không cần gọi server
+let lastRaw = null; // nội dung thô của lần đó: lần tự cập nhật sau giống hệt thì bỏ qua
+let starting = false; // đang gửi lệnh chạy: khoá nút Chạy để bấm đúp không gửi 2 lần
 let filterKey = '';
 let pendingFilter; // bộ lọc cần áp dụng sau khi tải lại trang để đổi môi trường (undefined = chưa kiểm tra)
 const takePending = () => { try { const n = sessionStorage.getItem('qc_apply_filter'); sessionStorage.removeItem('qc_apply_filter'); return n; } catch { return null; } };
@@ -143,8 +145,9 @@ async function aiCheckSelected() {
   const files = [...checked].filter((n) => known.has(n));
   if (aiBusy || !files.length) return;
   aiBusy = true; render();
-  const box = $('#ai'); box.innerHTML = '';
+  const box = $('#ai'), seq = aiClaim(box); box.innerHTML = '';
   for (const [i, f] of files.entries()) {
+    if (box.aiSeq !== seq) break; // khung đã dùng cho lần kiểm tra khác
     const d = document.createElement('div'); box.append(d);
     d.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc file ${i + 1}/${files.length}: ${esc(f)}…</div>`;
     await askAi(d, `api/ai?path=${encodeURIComponent(f)}`, '', f.endsWith('.feature') ? openWithSuggestion(f) : undefined);
@@ -183,7 +186,7 @@ function scenarios(path, f) {
   return `<details data-case="${esc(path)}" ${caseOpen.has(path) ? 'open' : ''}><summary>${list.length} kịch bản${list.some(([, s]) => s.flaky) ? ' ' + qcIcon('alert', 'có kịch bản chập chờn') : ''}</summary>
     ${list.map(([title, s]) => `<div class="sc-h"><span>${esc(title)}</span> <span>${dots(s.h)}${s.flaky ? ' ' + flakyMark : ''}</span></div>`).join('')}</details>`;
 }
-/** Tối đa 5 tag hiện ra, còn lại gộp "+N" (file sinh từ Excel có thể có hàng trăm tag, đẩy mất cột nút Sửa/Xóa) */
+/** Tối đa 5 tag hiện ra, còn lại gộp "+N" (file sinh từ Excel có thể có hàng trăm tag, đẩy mất cột nút Sửa/Xoá) */
 const tagChips = (tags) => (tags.length ? ` <span class="tag tag-n">${tags.length} tag</span>` : '') + tags.slice(0, 5).map((t) => ` <span class="tag t">@${esc(t)}</span>`).join('') + (tags.length > 5 ? ` <span class="tag t" title="${esc(tags.slice(5).map((t) => '@' + t).join(' '))}">+${tags.length - 5}</span>` : '');
 function caseRow(c, st) {
   const f = st.hist[c.path];
@@ -193,7 +196,7 @@ function caseRow(c, st) {
     <td>${STATUS[lastOf(f)]}</td>
     <td>${f?.h.length ? dots(f.h) : ''}${f?.flaky ? ' ' + flakyMark : ''}</td>
     <td class="muted c-date">${time(c.mtime)}</td>
-    <td>${st.aiEnabled ? `<button class="link ai-btn" data-ai="${esc(c.path)}">AI kiểm tra</button> · ` : ''}${c.path.endsWith('.feature') ? `<a href="editor?path=${encodeURIComponent(c.path)}">Sửa</a> · ` : ''}<button class="link" data-del="${esc(c.path)}" ${st.running ? 'disabled' : ''}>Xóa</button></td></tr>`;
+    <td>${st.aiEnabled ? `<button class="link ai-btn" data-ai="${esc(c.path)}">AI kiểm tra</button> · ` : ''}${c.path.endsWith('.feature') ? `<a href="editor?path=${encodeURIComponent(c.path)}">Sửa</a> · ` : ''}<button class="link" data-del="${esc(c.path)}" ${st.running ? 'disabled' : ''}>Xoá</button></td></tr>`;
 }
 
 function render() {
@@ -229,7 +232,7 @@ function render() {
   $('#all').indeterminate = inView > 0 && inView < visibleNow.length;
   $('#selInfo').textContent = `Đã chọn ${sel}/${all.length} file${envLabel ? ` · sẽ chạy trên ${envLabel}` : ''}${hidden ? ` · ${hidden} file đang bị bộ lọc ẩn vẫn sẽ chạy` : ''}`;
   $('#selInfo').classList.toggle('warn', hidden > 0);
-  $('#run').disabled = !!st.running || !sel;
+  $('#run').disabled = starting || !!st.running || !sel;
   $('#aiSel').hidden = !st.aiEnabled;
   $('#aiSel').disabled = aiBusy || !sel;
   $('#aiSel').innerHTML = `${qcIcon('bot')} AI kiểm tra ${sel ? sel + ' ' : ''}file đã chọn`;
@@ -255,8 +258,12 @@ $('#onboard').addEventListener('click', (e) => {
 });
 
 async function refresh() {
-  const st = await (await fetch('api/state')).json().catch(() => null); // mất mạng: giữ nguyên màn hình, nav.js đã báo, lần sau tự thử lại
+  const raw = await fetch('api/state').then((r) => r.text()).catch(() => null); // mất mạng: giữ nguyên màn hình, nav.js đã báo, lần sau tự thử lại
+  if (raw === lastRaw) return; // không đổi gì: không vẽ lại bảng (giữ ô đang focus, phần đang mở)
+  let st;
+  try { st = JSON.parse(raw); } catch { return; }
   if (!st || st.errors) return;
+  lastRaw = raw;
   if (!known) st.cases.forEach((c) => checked.add(c.path));
   else st.cases.forEach((c) => { if (!known.has(c.path)) checked.add(c.path); });
   known = new Set(st.cases.map((c) => c.path));
@@ -277,7 +284,7 @@ async function refresh() {
   const cur = $('#tag').value;
   $('#tag').innerHTML = tags.map((t) => `<option value="${esc(t)}" ${t === cur ? 'selected' : ''}>@${esc(t)} (${st.cases.filter((c) => c.tags.includes(t)).length} file)</option>`).join('');
   $('#bytag').hidden = !tags.length;
-  $('#runtag').disabled = !!st.running;
+  $('#runtag').disabled = starting || !!st.running;
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = !st.project ? 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.'
     : `Chọn kịch bản, kiểm tra môi trường và bắt đầu chạy trên ${envNow ? `${envNow.name} (${envNow.url})` : '(chưa có môi trường, admin thêm trong Cấu hình dự án)'}.`;
@@ -358,7 +365,7 @@ $('#cases').addEventListener('click', async (e) => {
   const f = e.target.dataset.fold;
   if (f) { collapsed.has(f) ? collapsed.delete(f) : collapsed.add(f); return render(); }
   const n = e.target.dataset.del;
-  if (!n || !confirm(`Xóa file ${n}?`)) return;
+  if (!n || !await qcConfirm({ title: `Xoá file ${n}?`, text: 'File bị xoá khỏi dự án, không khôi phục được. Lịch sử các lần chạy cũ vẫn giữ.', ok: 'Xoá file', danger: true })) return;
   try { await api(`api/delete?path=${encodeURIComponent(n)}`); checked.delete(n); msg(''); } catch (err) { msg(err.message); }
   refresh();
 });
@@ -393,7 +400,7 @@ $('#up').addEventListener('change', async (e) => {
   msg('');
   if (!await uploadPreview(plans)) return msg('Đã huỷ, chưa nhập file nào.', 'info');
   const errors = plans.filter((p) => p.errors?.length).map((p) => `${p.f.name}: ${p.errors.join(' ')}`), warnings = [];
-  if (aiEnabled) $('#ai').innerHTML = '';
+  if (aiEnabled) { aiClaim($('#ai')); $('#ai').innerHTML = ''; }
   for (const { f } of plans.filter((p) => !p.errors?.length)) {
     try {
       const { path, warnings: w } = await api(`api/upload?name=${encodeURIComponent(f.name)}`, { body: f });
@@ -411,17 +418,16 @@ $('#up').addEventListener('change', async (e) => {
   refresh();
 });
 $('#aiSel').addEventListener('click', aiCheckSelected);
-$('#run').addEventListener('click', async () => {
-  const files = [...checked].filter((n) => known.has(n));
-  try { await api('api/run?' + new URLSearchParams(files.map((n) => ['file', n]))); msg(`Đã bắt đầu chạy trên ${envName}. Xem tiến trình ở trang Kết quả chạy.`, 'info'); }
+async function startRun(query) {
+  if (starting) return;
+  starting = true; $('#run').disabled = $('#runtag').disabled = true;
+  try { await api('api/run?' + query); msg(`Đã bắt đầu chạy trên ${envName}. Xem tiến trình ở trang Kết quả chạy.`, 'info'); }
   catch (err) { msg(err.message); }
-  refresh();
-});
-$('#runtag').addEventListener('click', async () => {
-  try { await api('api/run?' + new URLSearchParams({ tag: $('#tag').value })); msg(`Đã bắt đầu chạy trên ${envName}. Xem tiến trình ở trang Kết quả chạy.`, 'info'); }
-  catch (err) { msg(err.message); }
-  refresh();
-});
+  starting = false; lastRaw = null; // vẽ lại theo trạng thái mới dù phản hồi giống lần trước
+  await refresh();
+}
+$('#run').addEventListener('click', () => startRun(new URLSearchParams([...checked].filter((n) => known.has(n)).map((n) => ['file', n]))));
+$('#runtag').addEventListener('click', () => startRun(new URLSearchParams({ tag: $('#tag').value })));
 refresh();
 aiRestore($('#ai'), '', (p) => (p.endsWith('.feature') ? openWithSuggestion(p) : undefined)); // quay lại trang: vẫn thấy kết quả AI kiểm tra gần nhất
 setInterval(refresh, 4000);

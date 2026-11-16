@@ -85,7 +85,7 @@
     {
       "id": "crm",
       "name": "Quan hệ khách hàng (CRM)",
-      "needs": "Cần app CRM, tài khoản test có quyền Sales (xem Pipeline của mình). Dữ liệu mẫu dùng: liên hệ \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"... Cơ hội được tạo qua danh sách (nút List View), tên cơ hội tự đặt theo liên hệ.",
+      "needs": "Cần app CRM, tài khoản test có quyền Sales (xem Pipeline của mình). Mẫu \"Tạo báo giá từ cơ hội\" cần thêm app Sales (nút New Quotation chỉ có khi cài Sales) và sản phẩm \"Máy in laser A4\". Dữ liệu mẫu dùng: liên hệ \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"... Cơ hội được tạo qua danh sách (nút List View), tên cơ hội tự đặt theo liên hệ.",
       "suites": [
         {
           "file": "co-hoi",
@@ -97,7 +97,7 @@
     {
       "id": "ban-hang",
       "name": "Bán hàng (Sales)",
-      "needs": "Cần app Sales và tài khoản test có quyền Sales. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"...; sản phẩm \"Dịch vụ tư vấn triển khai\", \"Máy in laser A4\", \"Mực in (hộp)\"... Bấm Sửa sau khi chép để đổi sang dữ liệu của bạn.",
+      "needs": "Cần app Sales và tài khoản test có quyền Sales. Mẫu \"Xác nhận đơn hàng hàng hóa tạo phiếu giao hàng\" cần thêm app Inventory (không có Inventory thì đơn bán không tạo phiếu giao) và quyền Inventory mức User. Dữ liệu mẫu dùng: khách hàng \"Công ty TNHH Demo An Phát\", \"Công ty CP Demo Bình Minh\"...; sản phẩm \"Dịch vụ tư vấn triển khai\", \"Máy in laser A4\", \"Mực in (hộp)\"... Bấm Sửa sau khi chép để đổi sang dữ liệu của bạn.",
       "suites": [
         {
           "file": "bao-gia",
@@ -131,7 +131,7 @@
     {
       "id": "kho",
       "name": "Kho (Inventory)",
-      "needs": "Cần app Inventory, tài khoản test có quyền Inventory mức User. Phiếu kho chỉ nhận sản phẩm hàng hóa (không nhận dịch vụ). Dữ liệu mẫu dùng: \"Nhà cung cấp Demo HN\", \"Công ty TNHH Demo An Phát\"; sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\". Bộ \"Tồn kho\" cần sản phẩm \"Hàng tồn kho Demo\" bật Track Inventory (loại sản phẩm lưu kho), nếu không Odoo không tính tồn.",
+      "needs": "Cần app Inventory, tài khoản test có quyền Inventory mức User. Phiếu kho chỉ nhận sản phẩm hàng hóa (không nhận dịch vụ). Dữ liệu mẫu dùng: \"Nhà cung cấp Demo HN\", \"Công ty TNHH Demo An Phát\"...; sản phẩm \"Mực in (hộp)\", \"Máy in laser A4\", \"Màn hình 24 inch\". Bộ \"Tồn kho\" cần sản phẩm \"Hàng tồn kho Demo\" bật Track Inventory (loại sản phẩm lưu kho), nếu không Odoo không tính tồn.",
       "suites": [
         {
           "file": "nhap-kho",
@@ -175,7 +175,7 @@
     {
       "id": "san-xuat",
       "name": "Sản xuất (Manufacturing)",
-      "needs": "Cần app Manufacturing, tài khoản test có quyền Manufacturing mức User. Bốn mẫu đầu không cần định mức (BoM). Mẫu \"Sản xuất theo định mức\" cần sản phẩm \"Thành phẩm lắp ráp Demo\" có BoM gồm 3 \"Hàng tồn kho Demo\" cho 1 thành phẩm (sản phẩm lưu kho, bật Track Inventory) và cần thêm quyền Inventory mức User. Dữ liệu mẫu dùng: sản phẩm \"Máy in laser A4\", \"Mực in (hộp)\".",
+      "needs": "Cần app Manufacturing, tài khoản test có quyền Manufacturing mức User. Bốn mẫu đầu không cần định mức (BoM). Mẫu \"Sản xuất theo định mức\" cần sản phẩm \"Thành phẩm lắp ráp Demo\" có BoM gồm 3 \"Hàng tồn kho Demo\" cho 1 thành phẩm (sản phẩm lưu kho, bật Track Inventory) và cần thêm quyền Inventory mức User (mẫu tự nhập kho nguyên liệu từ \"Nhà cung cấp Demo HN\" trước khi sản xuất). Dữ liệu mẫu dùng: sản phẩm \"Máy in laser A4\", \"Mực in (hộp)\".",
       "suites": [
         {
           "file": "lenh-san-xuat",

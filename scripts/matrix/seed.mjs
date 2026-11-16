@@ -43,8 +43,9 @@ if (tracked && assembled && !(await find('mrp.bom', [['product_tmpl_id', '=', aw
   await call('mrp.bom', 'create', [{ product_tmpl_id: await tmpl(assembled), product_qty: 1, bom_line_ids: [[0, 0, { product_id: component, product_qty: 3 }]] }]);
 }
 
-// Cửa hàng POS: mẫu dùng "Cửa Hàng POS" với phương thức "Cash" và "Card". Odoo 17 chỉ có sẵn Cash/Bank và mỗi Cash chỉ gắn được 1 cửa hàng, nên tạo phương thức riêng cho cửa hàng này
-const pos = await ensure('pos.config', [['name', '=', 'Cửa Hàng POS']], { name: 'Cửa Hàng POS' });
+// Cửa hàng POS: mẫu dùng "Cửa Hàng POS" (tên lấy từ manifest) với phương thức "Cash" và "Card". Odoo 17 chỉ có sẵn Cash/Bank và mỗi Cash chỉ gắn được 1 cửa hàng, nên tạo phương thức riêng cho cửa hàng này
+const [shop] = names('Cửa hàng POS');
+const pos = await ensure('pos.config', [['name', '=', shop]], { name: shop });
 const have = await call('pos.payment.method', 'search_read', [[['config_ids', 'in', [pos]]]], { fields: ['name'] });
 for (const [name, type] of [['Cash', 'cash'], ['Card', 'bank']]) {
   if (have.some((m) => m.name === name)) continue;

@@ -64,7 +64,7 @@ const qcNewProject = () => {
   const d = document.createElement('dialog');
   d.className = 'qc-dlg';
   d.innerHTML = `<form method="dialog"><h2 style="margin:0">Tạo dự án mới</h2><label for="qcPn">Tên dự án (vd tên khách hàng)</label><input id="qcPn" maxlength="80" required><p class="err" role="alert"></p>
-    <div class="acts"><button type="button" class="alt" value="x">Huỷ</button><button class="ok">Tạo dự án</button></div></form>`;
+    <div class="acts"><button type="button" class="alt" value="x">Thôi</button><button class="ok">Tạo dự án</button></div></form>`;
   document.body.append(d);
   const form = d.querySelector('form'), err = d.querySelector('.err'), ok = d.querySelector('.ok');
   d.querySelector('[value=x]').onclick = () => d.close();

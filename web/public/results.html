@@ -152,7 +152,7 @@ function details(m) {
     ${t.status === 'failed' ? `<div class="why"><div>Bước lỗi: <b>${esc(t.step || '(không rõ)')}</b></div>${(() => { const ea = expectActual(t.raw); return ea ? `<div>Mong đợi: <b>${esc(ea.expected)}</b></div><div>Thực tế: <b class="bad">${esc(ea.actual)}</b></div>` : `<div class="bad">${esc(t.error)}</div>`; })()}<div class="hint">${qcIcon('bulb')} ${esc(hintOf(t))}</div></div>
       ${t.shot ? `<a href="runs/${m.id}/${t.shot}" target="_blank"><img src="runs/${m.id}/${t.shot}" alt="Màn hình lúc lỗi: ${esc(t.title)}" loading="lazy"></a>` : ''}
       ${aiOn ? `<div class="askai"><a class="btn alt" href="chat?file=${encodeURIComponent(t.file)}&q=${encodeURIComponent(`Vì sao kịch bản "${t.title}" bị lỗi ở lần chạy ${time(m.startedAt)}? Tôi cần sửa gì?`)}" title="Mở Chat AI với kịch bản này đã đính kèm, câu hỏi điền sẵn">${qcIcon('chat')} Hỏi AI về lỗi này</a></div>` : ''}<div class="tk">${tkOf(m, t) ? `${qcIcon('ticket')} Ticket: <a href="${esc(tkOf(m, t))}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(tkOf(m, t)))}</a> ` : ''}<button type="button" class="alt" data-tk="${m.id}" data-i="${i}" title="Gắn link ticket đang xử lý lỗi này và sao chép tóm tắt lỗi để dán vào ticket">${qcIcon('link')} ${tkOf(m, t) ? 'Sửa ticket' : 'Gắn ticket'}</button></div>
-      <details><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
+      <details data-raw="${m.id}:${i}" ${rawOpen.has(`${m.id}:${i}`) ? 'open' : ''}><summary>Thông báo gốc (cho người kỹ thuật)</summary><pre>${esc(t.raw || '')}</pre></details>` : ''}</div>`).join('');
   return `<tr class="detail" data-detail="${m.id}"><td colspan="6"><div class="sc-grid" aria-label="Chi tiết ${m.tests.length} kịch bản của lần chạy ${esc(time(m.startedAt))}">${sc}</div></td></tr>`;
 }
 
@@ -164,6 +164,9 @@ async function refresh() {
     if (d.run) { extra = d.run; msg('Lần chạy này cũ hơn 50 lần gần nhất nên được hiện riêng ở đầu danh sách.', 'info'); }
     else msg((d.errors || ['Không tải được lần chạy này']).join('\n'));
   }
+  const key = JSON.stringify(st);
+  if (key === lastState) return; // không đổi gì: không vẽ lại bảng (giữ ô đang focus khi dùng bàn phím)
+  lastState = key;
   const envNow = st.envs.find((e) => e.id === st.env);
   $('#ctx').textContent = st.project ? `${st.project.name}${envNow ? ` · môi trường ${envNow.name}` : ''}` : 'Tài khoản này chưa được giao dự án nào, nhờ admin thêm vào dự án.';
   running = st.running;
@@ -177,8 +180,10 @@ async function refresh() {
   render();
 }
 let list = [];
+let lastState = ''; // /api/state lần trước (chuỗi JSON)
 /** Danh sách file của 1 lần chạy: tối đa 3 file hiện sẵn, còn lại gập trong "+N file khác" (lần chạy cả bộ có hàng chục file) */
 const filesOpen = new Set();
+const rawOpen = new Set(); // "Thông báo gốc" đang mở (lần chạy:kịch bản), giữ mở khi trang tự cập nhật
 function filesCell(m) {
   const f = m.files.map(shown);
   if (f.length <= 3) return f.join('<br>');
@@ -197,7 +202,11 @@ function render() {
   if (sc) { focusedCase = true; sc.classList.add('focus'); sc.scrollIntoView({ block: 'center' }); }
 }
 
-$('#runs').addEventListener('toggle', (e) => { const id = e.target.dataset?.files; if (id) e.target.open ? filesOpen.add(id) : filesOpen.delete(id); }, true);
+$('#runs').addEventListener('toggle', (e) => {
+  const id = e.target.dataset?.files, raw = e.target.dataset?.raw;
+  if (id) e.target.open ? filesOpen.add(id) : filesOpen.delete(id);
+  if (raw) e.target.open ? rawOpen.add(raw) : rawOpen.delete(raw);
+}, true);
 $('#runs').addEventListener('click', (e) => {
   const id = e.target.closest('[data-open]')?.dataset.open;
   if (!id) return;

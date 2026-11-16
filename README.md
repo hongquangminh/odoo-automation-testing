@@ -87,16 +87,19 @@ Báo cáo HTML nằm ở `playwright-report/`. Test lỗi có **ảnh chụp mà
 │   ├── config.ts         # Đọc biến môi trường từ .env
 │   ├── fixtures.ts       # Khai báo các Page Object dùng trong test
 │   ├── odoo-rpc.ts       # Gọi API Odoo: tạo dữ liệu test, kiểm tra kết quả
+│   ├── odoo-version.ts   # Nhận phiên bản Odoo (17/18/19), chọn kiểu URL phù hợp
 │   └── pages/            # Page Object
 │       ├── LoginPage.ts      # Màn hình đăng nhập
 │       ├── OdooApp.ts        # Mở app, mở menu, đi tới action
 │       ├── FormView.ts       # Thao tác form chung: nhập field, many2one, lưu, bấm nút
 │       ├── ListView.ts       # Thao tác list chung: tìm kiếm, mở dòng, tạo mới
-│       └── SaleOrderPage.ts  # Form Báo giá / Đơn bán hàng
+│       ├── SaleOrderPage.ts  # Form Báo giá / Đơn bán hàng
+│       └── PosTerminal.ts    # Màn hình bán hàng POS (mở/đóng quầy, bàn phím số, thanh toán)
 ├── src/setup/auth.setup.ts  # Đăng nhập 1 lần, lưu session (cả web QC cũng dùng, đừng xóa)
 └── tests/
     ├── login.spec.ts     # Test đăng nhập
-    └── sales/quotation.spec.ts  # Test Báo giá → Xác nhận đơn
+    ├── sales/quotation.spec.ts  # Test Báo giá → Xác nhận đơn
+    └── form-view, bdd-assertions, odoo-selection .spec.ts  # Regression DOM giả lập, không cần Odoo thật (chạy trong CI)
 ```
 
 ## 4. Viết test mới

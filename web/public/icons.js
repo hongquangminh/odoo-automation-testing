@@ -27,7 +27,6 @@
     menu: S + 'M4 7h16M4 12h16M4 17h16"/>',
     plus: S + 'M12 5v14M5 12h14"/>',
     dot: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',
-    minus: S + 'M6 12h12"/>',
     'chevron-right': S + 'm9 6 6 6-6 6"/>',
     'chevron-down': S + 'm6 9 6 6 6-6"/>',
     'arrow-left': S + 'M19 12H5m0 0 6-6m-6 6 6 6"/>',

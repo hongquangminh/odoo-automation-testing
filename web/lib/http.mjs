@@ -19,6 +19,14 @@ export const readBody = async (req) => {
   for await (const c of req) { if ((size += c.length) > 10e6) throw Object.assign(new Error('File quá lớn (tối đa 10MB)'), { expose: true, status: 413 }); chunks.push(c); }
   return Buffer.concat(chunks);
 };
+/** Body JSON dạng object của request; rỗng = {}. Sai cú pháp hoặc không phải object: lỗi 400 cho người gọi, không phải lỗi máy chủ */
+export const readJson = async (req) => {
+  const text = (await readBody(req)).toString('utf8');
+  let body;
+  try { body = JSON.parse(text || '{}'); } catch { body = undefined; }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Yêu cầu không đọc được'), { expose: true, status: 400 });
+  return body;
+};
 export const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);

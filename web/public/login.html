@@ -33,7 +33,11 @@ document.querySelector('#f').onsubmit = async (e) => {
   btn.disabled = true; btn.textContent = 'Đang đăng nhập…'; document.querySelector('#msg').textContent = '';
   let r;
   try { r = await fetch('/api/login', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) }); } catch { r = null; }
-  if (!r || !r.ok) { btn.disabled = false; btn.textContent = label; return (document.querySelector('#msg').textContent = r ? (await r.json()).errors.join(' ') : 'Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'); }
+  if (!r || !r.ok) { // trang lỗi HTML từ proxy (502/504…) không phải JSON: vẫn mở lại nút và báo bằng lời
+    const errors = r && (await r.json().catch(() => null))?.errors;
+    btn.disabled = false; btn.textContent = label;
+    return (document.querySelector('#msg').textContent = errors?.join(' ') || (r ? `Máy chủ đang lỗi (HTTP ${r.status}), thử lại sau ít phút.` : 'Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'));
+  }
   // chỉ cho quay lại đường dẫn trong trang này (chặn ?next=https://trang-khac)
   const next = new URLSearchParams(location.search).get('next');
   var target;

@@ -4,7 +4,7 @@ import { checkBlocks, chatError, chatSystem, clearChat, odooVersion, readChat, s
 import { aiReady } from '../lib/ai-review.mjs';
 import { asGherkin, listCases } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
-import { json, readBody } from '../lib/http.mjs';
+import { json, readJson } from '../lib/http.mjs';
 import { labelWarnings } from '../lib/odoo-labels.mjs';
 import { listRuns } from '../lib/runs.mjs';
 import { aiOf } from '../lib/store.mjs';
@@ -27,8 +27,7 @@ export async function handle({ req, res, p, project, env, session, conn, qc }) {
   if (req.method !== 'POST' || p !== '/api/chat') return;
   const ai = aiOf(project);
   if (!aiReady(ai)) return json(res, { errors: ['Chưa bật AI: admin cần nhập API key trong trang Cấu hình dự án'] }, 400);
-  let body;
-  try { body = JSON.parse((await readBody(req)).toString('utf8') || '{}'); } catch { return json(res, { errors: ['Yêu cầu không đọc được'] }, 400); }
+  const body = await readJson(req);
   const text = String(body.message ?? '').trim();
   if (!text) return json(res, { errors: ['Hãy nhập câu hỏi'] }, 400);
   if (text.length > MAX_QUESTION) return json(res, { errors: [`Câu hỏi quá dài (tối đa ${MAX_QUESTION} ký tự), hãy rút gọn`] }, 400);

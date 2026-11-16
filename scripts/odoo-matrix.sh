@@ -51,7 +51,8 @@ for v in "${VERSIONS[@]}"; do
     for f in templates/*/*.feature; do cp "$f" "features/_tpl/$(basename "$(dirname "$f")")-$(basename "$f")"; done
   fi
   export ODOO_URL=$URL ODOO_DB="q$v" ODOO_USER=$ADM ODOO_PASSWORD=$ADM CI=1
-  npx bddgen >/dev/null 2>&1
+  # lỗi sinh test phải hiện ra và tính là lỗi, không chạy tiếp với .features-gen cũ của bản trước
+  npx bddgen >/dev/null || { rc=1; rm -rf features/_matrix features/_tpl; continue; }
   npx playwright test --project=qc --project=chromium _matrix tests/sales ${TEMPLATES:+_tpl} --reporter=line --retries=0 || rc=1
   rm -rf features/_matrix features/_tpl
   [ -n "$KEEP" ] || docker rm -f "ci-o$v" >/dev/null 2>&1 # giải phóng RAM trước bản kế tiếp
