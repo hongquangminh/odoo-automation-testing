@@ -22,11 +22,10 @@ jobs:
   smoke:
     # Runner tự host chạy code của nhánh: PR từ fork không được chạy (repo private nên thường không có)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, qc-ci] # runner tự host trên VPS: docs/admin/SELF-HOSTED-RUNNER.md
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 1 # một Odoo + Postgres một lúc: VPS còn chạy dịch vụ khác
       matrix:
         odoo: ${{ fromJSON(github.event_name == 'pull_request' && '["19"]' || '["17","18","19"]') }}
     steps:
@@ -36,7 +35,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium
       - run: bash scripts/odoo-matrix.sh ${{ matrix.odoo }}
         env:
           TEMPLATES: '1'

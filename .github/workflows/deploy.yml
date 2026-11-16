@@ -19,7 +19,7 @@ jobs:
   test:
     # Runner tự host chạy code của nhánh: PR từ fork không được chạy (repo private nên thường không có)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, qc-ci] # runner tự host trên VPS (Actions miễn phí của GitHub đã hết): docs/admin/SELF-HOSTED-RUNNER.md
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -35,7 +35,7 @@ jobs:
           ODOO_URL: http://odoo.invalid
           ODOO_USER: ci
           ODOO_PASSWORD: ci
-      - run: npx playwright install chromium # thư viện hệ thống đã cài sẵn lúc dựng runner (runner không có sudo)
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:web
       - run: npx playwright test tests/form-view.spec.ts tests/bdd-assertions.spec.ts tests/odoo-selection.spec.ts --project=chromium --no-deps
         env:
@@ -47,7 +47,7 @@ jobs:
     needs: test
     # Chỉ main được build image và đổi production; chạy tay ở nhánh khác vẫn chạy kiểm tra nhưng không deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, qc-ci]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
@@ -65,7 +65,7 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: [self-hosted, qc-ci]
+    runs-on: ubuntu-latest
     environment: production
     concurrency: # một lần deploy vào VPS tại một thời điểm
       group: deploy-production
