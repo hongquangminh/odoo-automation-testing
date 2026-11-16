@@ -15,12 +15,15 @@ export class PosTerminal {
   /** Từ bảng điều khiển POS: mở quầy của cửa hàng (hoặc vào tiếp nếu phiên đang mở dở) rồi đợi màn hình bán hàng. */
   async open(shop: string) {
     const card = this.page.locator('.o_kanban_record').filter({ hasText: shop }).first();
-    await card.getByRole('button', { name: await this.word('Open Register', 'New Session', 'Continue Selling') }).click();
-    const opening = this.page.getByRole('button', { name: await this.word('Open Register') });
+    const start = card.getByRole('button', { name: await this.word('Open Register', 'New Session', 'Continue Selling') });
+    // phiên mới (nút Open Register/New Session) thì có hộp thoại Opening Control nếu cửa hàng bật đếm tiền, nhưng máy chủ chậm (Enterprise) hiện nó sau cả chục giây; phiên đang mở dở thì không có
+    const isNew = !(await this.word('Continue Selling')).test(await start.innerText());
+    await start.click();
+    const opening = this.page.getByRole('dialog').getByRole('button', { name: await this.word('Open Register', 'Open Session') });
     await expect(opening.or(this.products().first()).first()).toBeVisible({ timeout: 30_000 });
     // hộp thoại "Opening Control": từ 18 lưới sản phẩm hiện trước hộp thoại (máy chậm như CI hiện sau cả màn hình loading), phiên đang mở dở thì không có hộp thoại
     await expect(this.page.locator('.pos-loader')).toHaveCount(0, { timeout: 30_000 });
-    if (await opening.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false)) await opening.click();
+    if (await opening.waitFor({ state: 'visible', timeout: isNew ? 20_000 : 5_000 }).then(() => true, () => false)) await opening.click();
     await expect(this.products().first()).toBeVisible();
   }
 

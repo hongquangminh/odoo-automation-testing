@@ -12,6 +12,12 @@ test('field assertions: reject longer input and readonly values; verify an empty
   await expectFieldValue(page.locator('.widget'), 'company a'); // hoa/thường không tính
 });
 
+test('field assertion accepts a partner name followed by its address on later lines (Odoo 19 Enterprise)', async ({ page }) => {
+  await page.setContent('<div id="addr"><a>Company A</a><br>Ho Chi Minh<br>Vietnam</div>');
+  await expectFieldValue(page.locator('#addr'), 'Company A');
+  await expect(expectFieldValue(page.locator('#addr'), 'Ho Chi Minh', 100)).rejects.toThrow();
+});
+
 test('field assertions: Vietnamese number format and letter case', async ({ page }) => {
   await page.setContent('<input id="a" value="1,00000"><input id="b" value="1.234,50"><input id="c" value="NCC Công Ty">');
   await expectFieldValue(page.locator('#a'), '1');
@@ -45,5 +51,10 @@ test('stat button and payment assertions read the number and the ribbon', async 
   await expect(expectStat(page, ['Receipts'], '1', 100)).rejects.toThrow();
   await expectPayment(page, ['Partial']);
   await expect(expectPayment(page, ['Paid'], 100)).rejects.toThrow();
+  await expect(expectPayment(page, ['Not Paid'], 100)).rejects.toThrow();
+  // Enterprise: chưa khớp sao kê ngân hàng thì Paid và Partial đều hiện "In Payment"
+  await page.locator('.ribbon').evaluate((el) => { el.textContent = 'In Payment'; });
+  await expectPayment(page, ['Paid']);
+  await expectPayment(page, ['Partial']);
   await expect(expectPayment(page, ['Not Paid'], 100)).rejects.toThrow();
 });
