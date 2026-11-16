@@ -8,29 +8,36 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 VERSIONS=("$@"); [ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(17 18 19)
 IMG=${ODOO_IMAGE_PREFIX:-mirror.gcr.io/library}
-docker network create qn >/dev/null 2>&1 || true
-# mật khẩu Postgres ngẫu nhiên cho mỗi lần dựng; chạy lại thì đọc từ container pg đang có
+# Chạy được trên máy có sẵn dịch vụ khác (VPS self-hosted runner): mọi container/mạng đều tên ci-*, cổng chỉ mở ở 127.0.0.1 và do Docker chọn, không đụng container khác.
+# Mặc định mỗi lần chạy dựng mới (kéo image mới nhất) và dọn sạch khi xong. MATRIX_KEEP=1: giữ container giữa các lần chạy cho nhanh (máy dev).
+KEEP=${MATRIX_KEEP:-}
+cleanup() { [ -n "$KEEP" ] && return 0; docker rm -f ci-pg "${VERSIONS[@]/#/ci-o}" >/dev/null 2>&1; docker network rm ci-qn >/dev/null 2>&1; return 0; }
+cleanup; trap cleanup EXIT # cleanup đầu: dọn phần sót của lần chạy trước bị ngắt giữa chừng
+docker network create ci-qn >/dev/null 2>&1 || true
+# mật khẩu Postgres ngẫu nhiên cho mỗi lần dựng; MATRIX_KEEP chạy lại thì đọc từ container pg đang có
 DBU=odoo
-if docker inspect pg >/dev/null 2>&1; then DBP=$(docker inspect pg -f '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^POSTGRES_PASSWORD=//p')
-else DBP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); docker run -d --name pg --network qn -e POSTGRES_USER=$DBU -e POSTGRES_PASSWORD=$DBP -e POSTGRES_DB=postgres "$IMG/postgres:16" >/dev/null; fi
+if docker inspect ci-pg >/dev/null 2>&1; then DBP=$(docker inspect ci-pg -f '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^POSTGRES_PASSWORD=//p')
+else DBP=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'); docker run -d --name ci-pg --network ci-qn -e POSTGRES_USER=$DBU -e POSTGRES_PASSWORD=$DBP -e POSTGRES_DB=postgres "$IMG/postgres:16" >/dev/null; fi
 # Odoo tạo sẵn tài khoản quản trị có tên đăng nhập trùng mật khẩu (giá trị mặc định của Odoo, DB tạm thời trên máy chạy test)
 ADM=admin
 MODS=sale_management; [ -n "${TEMPLATES:-}" ] && MODS=sale_management,crm,purchase,stock,account,point_of_sale,mrp
 rc=0; ran=0
 call() { curl -s -b "$JAR" -X POST "$URL/web/dataset/call_kw" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"model\":\"$1\",\"method\":\"create\",\"args\":[$2],\"kwargs\":{}}}" >/dev/null; }
 for v in "${VERSIONS[@]}"; do
-  URL=http://localhost:80$v JAR=$(mktemp)
-  if ! docker inspect "o$v" >/dev/null 2>&1; then
-    docker run -d --name "o$v" --network qn -p "80$v:8069" -e HOST=pg -e USER=$DBU -e PASSWORD=$DBP "$IMG/odoo:$v.0" \
-      odoo -d "q$v" -i $MODS --without-demo=all --db_host=pg --db_user=$DBU --db_password=$DBP >/dev/null 2>&1 || {
+  JAR=$(mktemp)
+  if ! docker inspect "ci-o$v" >/dev/null 2>&1; then
+    [ -n "$KEEP" ] || docker pull -q "$IMG/odoo:$v.0" >/dev/null 2>&1 || true # Odoo cập nhật image mỗi đêm; máy chạy lâu không dùng bản cũ
+    docker run -d --name "ci-o$v" --network ci-qn -p 127.0.0.1::8069 -e HOST=ci-pg -e USER=$DBU -e PASSWORD=$DBP "$IMG/odoo:$v.0" \
+      odoo -d "q$v" -i $MODS --without-demo=all --db_host=ci-pg --db_user=$DBU --db_password=$DBP >/dev/null 2>&1 || {
         case " ${MATRIX_OPTIONAL:-} " in
           *" $v "*) echo "== Odoo $v: không dựng được $IMG/odoo:$v.0, bỏ qua (bản thử nghiệm trong MATRIX_OPTIONAL)" ;;
-          *) echo "== Odoo $v: KHÔNG dựng được $IMG/odoo:$v.0 (thiếu image, lỗi tải, trùng cổng 80$v...)"; rc=1 ;;
+          *) echo "== Odoo $v: KHÔNG dựng được $IMG/odoo:$v.0 (thiếu image, lỗi tải, ...)"; rc=1 ;;
         esac
         continue
       }
   fi
-  echo "== Odoo $v"; ran=$((ran + 1))
+  URL=http://127.0.0.1:$(docker port "ci-o$v" 8069/tcp | head -1 | sed 's/.*://')
+  echo "== Odoo $v ($URL)"; ran=$((ran + 1))
   for _ in $(seq 120); do curl -sf -o /dev/null -X POST "$URL/web/webclient/version_info" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","method":"call","params":{}}' && break; sleep 5; done
   curl -s -c "$JAR" -X POST "$URL/web/session/authenticate" -H 'content-type: application/json' -d "{\"jsonrpc\":\"2.0\",\"method\":\"call\",\"params\":{\"db\":\"q$v\",\"login\":\"$ADM\",\"password\":\"$ADM\"}}" >/dev/null
   U=$(date +%s) CUST="Smoke Customer $v-$U" PROD="Smoke Product $v-$U"  # hậu tố giờ: chạy lại trên container cũ không tạo tên trùng
@@ -47,6 +54,7 @@ for v in "${VERSIONS[@]}"; do
   npx bddgen >/dev/null 2>&1
   npx playwright test --project=qc --project=chromium _matrix tests/sales ${TEMPLATES:+_tpl} --reporter=line --retries=0 || rc=1
   rm -rf features/_matrix features/_tpl
+  [ -n "$KEEP" ] || docker rm -f "ci-o$v" >/dev/null 2>&1 # giải phóng RAM trước bản kế tiếp
 done
 echo "== Ma trận Odoo: yêu cầu ${#VERSIONS[@]} bản, đã chạy $ran"
 [ "$ran" -gt 0 ] || rc=1
