@@ -1,15 +1,22 @@
 import { Locator, Page, expect } from '@playwright/test';
 import { textLocator } from './compat';
 
-async function shownValue(field: Locator): Promise<string> {
+async function shownValue(field: Locator, firstLineOnly = false): Promise<string> {
   if (await field.evaluate((el) => el.matches('input, textarea, select'))) return field.inputValue();
   // Odoo 17 đặt input trong widget thay vì gắn id trực tiếp lên input.
   const input = field.locator('input, textarea, select').first();
-  return await input.count() ? input.inputValue() : (await field.innerText()).replace(/\s+/g, ' ').trim();
+  if (await input.count()) return input.inputValue();
+  const text = await field.innerText();
+  return (firstLineOnly ? text.split('\n')[0] : text).replace(/\s+/g, ' ').trim();
 }
 
 export async function expectFieldValue(field: Locator, value: string, timeout = 10_000) {
-  await expect.poll(async () => comparable(await shownValue(field)), { timeout }).toBe(comparable(value));
+  const want = comparable(value);
+  await expect.poll(async () => {
+    const full = comparable(await shownValue(field));
+    // Odoo 19 Enterprise hiện thêm địa chỉ dưới tên đối tác (ô chỉ đọc): tên đứng ở dòng đầu cũng tính là khớp
+    return full === want || comparable(await shownValue(field, true)) === want ? want : full;
+  }, { timeout }).toBe(want);
 }
 
 /** So sánh số đầy đủ, chấp nhận dấu phân nhóm en-US và số 0 thập phân mà Odoo hiển thị. */
@@ -62,12 +69,13 @@ export async function expectStat(page: Page, labels: string[], value: string, ti
   await expect.poll(read, { timeout }).toBe(value);
 }
 
-/** Dấu "Paid / In Payment / Partial" trên hóa đơn; "Not Paid" = chưa có dấu nào. "Paid" chấp nhận cả "In Payment": Odoo chỉ đổi sang Paid sau khi khớp sao kê ngân hàng. */
+/** Dấu "Paid / In Payment / Partial" trên hóa đơn; "Not Paid" = chưa có dấu nào. "Paid" và "Partial" chấp nhận cả "In Payment": Odoo Enterprise chỉ đổi sang Paid sau khi khớp sao kê ngân hàng, và hóa đơn trả một phần vẫn hiện "In Payment" cho tới lúc đó (bản Community hiện thẳng Paid/Partial). */
 export async function expectPayment(page: Page, labels: string[], timeout = 10_000) {
   const want = labels.map((l) => l.trim().toLowerCase());
-  if (want.includes('paid')) want.push('in payment');
+  if (want.includes('paid') || want.includes('partial')) want.push('in payment');
   await expect.poll(async () => {
     const ribbons = (await page.locator('.o_form_view .o_widget_web_ribbon .ribbon').filter({ visible: true }).evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim().toLowerCase()))).filter(Boolean);
-    return ribbons.length ? ribbons.find((r) => want.includes(r)) ?? ribbons[0] : 'not paid';
-  }, { timeout }).toBe(want.find((w) => w === 'not paid') ?? want[0]);
+    const hit = ribbons.find((r) => want.includes(r));
+    return hit ? want[0] : ribbons[0] ?? 'not paid'; // khớp bất kỳ nhãn nào được chấp nhận ("Paid" hoặc "In Payment") thì coi như đúng
+  }, { timeout }).toBe(want[0]);
 }

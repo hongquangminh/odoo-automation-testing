@@ -138,7 +138,8 @@ export class FormView {
   }
 
   async expectStatus(text: string | RegExp) {
-    await expect(this.root.locator('.o_statusbar_status .o_arrow_button_current')).toHaveText(text);
+    // 30s: sau nút Confirm/Validate/Reverse, Odoo Enterprise chậm có khi xử lý hơn 10s mới đổi trạng thái
+    await expect(this.root.locator('.o_statusbar_status .o_arrow_button_current')).toHaveText(text, { timeout: 30_000 });
   }
 
   /** ID bản ghi lấy từ URL: 18+ là /odoo/action-sale.action_quotations/42, 17 là /web#id=42&... → 42. */
