@@ -31,19 +31,22 @@ for (const id of ids()) {
 
 /**
  * input: nội dung được gửi cho AI, chỉ để sau này biết kịch bản đã đổi chưa (lưu dấu vân tay, không lưu nội dung)
- * @param {{ kind: 'generate'|'review', projectId: string, by: string, file: string, path?: string, input?: string, work: (h: { progress: (done: number, total: number) => void, stopped: () => boolean }) => Promise<object> }} o
+ * @param {{ kind: 'generate'|'review'|'fix', projectId: string, by: string, file: string, path?: string, input?: string, work: (h: { progress: (done: number, total: number, info?: object) => void, stopped: () => boolean, signal: AbortSignal }) => Promise<object> }} o
+ * progress(done, total, info): info (tuỳ chọn) là chi tiết tiến độ để trang hiển thị; signal bị huỷ khi bấm Dừng để việc đang gọi AI dừng ngay
  * work trả về kết quả (object gửi cho trang) hoặc ném lỗi; lỗi thành { errors: [...] }
  */
 export const hashText = (t) => createHash('sha1').update(t).digest('hex');
 export function startJob({ kind, projectId, by, file: name, path, input, work }) {
   const meta = { id: randomUUID(), kind, projectId, by, file: name, path, inputHash: input === undefined ? undefined : hashText(input), status: 'running', startedAt: new Date().toISOString(), done: 0, total: 1 };
-  const job = { meta, stop: false };
+  const job = { meta, stop: false, abort: new AbortController() };
   save(meta);
   job.done = work({
-    progress: (done, total) => { meta.done = done; meta.total = total; save(meta); },
+    progress: (done, total, info) => { meta.done = done; meta.total = total; if (info) meta.info = info; save(meta); },
     stopped: () => job.stop,
+    signal: job.abort.signal,
   }).then((r) => r, (e) => { console.error(e); return { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI lỗi: ${e.message}`] }; })
     .then((result) => {
+      delete meta.info; // chi tiết tiến độ chỉ có nghĩa khi đang chạy
       Object.assign(meta, { status: result.errors ? 'error' : 'done', finishedAt: new Date().toISOString(), result });
       save(meta);
       live.delete(meta.id);
@@ -60,12 +63,12 @@ export const getJob = (id, projectId) => {
 };
 /** Chờ việc xong tối đa ms; trả kết quả hoặc undefined nếu còn chạy */
 export const waitJob = (id, ms) => Promise.race([live.get(id)?.done, new Promise((ok) => setTimeout(ok, ms))]);
-export const stopJob = (id) => { const j = live.get(id); if (j) j.stop = true; return !!j; };
+export const stopJob = (id) => { const j = live.get(id); if (j) { j.stop = true; j.abort.abort(); } return !!j; };
 /** Lịch sử của dự án, mới nhất trước, không kèm kết quả (nặng) */
 export const listJobs = (projectId, limit = 50) => ids().map((id) => live.get(id)?.meta ?? read(id)).filter((m) => m?.projectId === projectId)
   .sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit)
   .map(({ result, ...m }) => ({ ...m, summary: result?.summary ?? result?.errors?.[0] ?? '' }));
-/** Việc AI kiểm tra gần nhất (đang chạy hoặc đã xong, bỏ qua việc lỗi) của dự án trong 14 ngày; path rỗng = bất kỳ file nào. Trả kèm kết quả */
+/** Việc AI kiểm tra hoặc AI sửa và chạy thử gần nhất (đang chạy hoặc đã xong, bỏ qua việc lỗi) của dự án trong 14 ngày; path rỗng = bất kỳ file nào. Trả kèm kết quả */
 export const lastReview = (projectId, path) => ids().map((id) => live.get(id)?.meta ?? read(id))
-  .filter((m) => m?.kind === 'review' && m.projectId === projectId && m.path && (!path || m.path === path) && m.status !== 'error' && Date.now() - Date.parse(m.startedAt) < KEEP_MS)
+  .filter((m) => (m?.kind === 'review' || m?.kind === 'fix') && m.projectId === projectId && m.path && (!path || m.path === path) && m.status !== 'error' && Date.now() - Date.parse(m.startedAt) < KEEP_MS)
   .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];

@@ -51,13 +51,13 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const KIND = { generate: 'Sinh kịch bản', review: 'AI kiểm tra' };
+const KIND = { generate: 'Sinh kịch bản', review: 'AI kiểm tra', fix: 'AI sửa và chạy thử' };
 const time = (t) => (t ? new Date(t).toLocaleString('vi-VN') : '');
 const mins = (j) => { const s = Math.round(((j.finishedAt ? Date.parse(j.finishedAt) : Date.now()) - Date.parse(j.startedAt)) / 1000); return s < 60 ? `${s} giây` : `${Math.floor(s / 60)} phút ${s % 60} giây`; };
 let jobs = [];
 const open = new Set(); // việc AI kiểm tra đang mở kết quả
 const results = new Map(); // id → kết quả đã tải
-const status = (j) => (j.status === 'running' ? `<span class="status run">Đang chạy${j.total > 1 ? ` ${j.done}/${j.total} phần` : ''}</span>`
+const status = (j) => (j.status === 'running' ? `<span class="status run">Đang chạy${j.info ? ` · lượt ${j.info.round}/${j.info.rounds}` : j.total > 1 ? ` ${j.done}/${j.total} phần` : ''}</span>`
   : j.status === 'done' ? `<span class="status">Xong · ${mins(j)}</span>` : `<span class="status bad" title="${esc(j.summary)}">Lỗi</span>`);
 function actions(j) {
   if (j.status === 'running') return `<button type="button" class="alt" data-stop="${j.id}">Dừng</button>`;
@@ -69,7 +69,7 @@ function render() {
     ${open.has(j.id) ? `<tr class="res"><td colspan="6"><div id="r-${j.id}"></div></td></tr>` : ''}`).join('') || '<tr class="empty"><td colspan="6" class="muted">Chưa có việc AI nào.</td></tr>';
   for (const id of open) {
     const j = jobs.find((x) => x.id === id), el = $('#r-' + id);
-    if (j && el && results.has(id)) renderAi(el, results.get(id), j.path && j.path.endsWith('.feature') ? applyIn(j.path) : undefined);
+    if (j && el && results.has(id)) renderAi(el, { path: j.path, ...results.get(id) }, j.path && j.path.endsWith('.feature') ? applyIn(j.path) : undefined);
   }
 }
 /** Nút trên bản đề xuất: mở trình soạn thảo với bản đề xuất (chưa lưu) như ở trang Kịch bản */
