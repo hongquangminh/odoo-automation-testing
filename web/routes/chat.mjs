@@ -1,6 +1,6 @@
 // Chat AI trong dự án: lịch sử theo dự án + người dùng, câu trả lời chảy về trình duyệt dạng SSE (data: {"t": "chữ"}), kết thúc bằng {"done": true}.
 import { existsSync } from 'node:fs';
-import { checkBlocks, chatError, chatSystem, clearChat, odooVersion, readChat, streamChat, toModel, writeChat } from '../lib/ai-chat.mjs';
+import { checkBlocks, chatError, chatSystem, clearChat, isPartial, mergeScenarios, odooVersion, readChat, streamChat, toModel, writeChat } from '../lib/ai-chat.mjs';
 import { aiReady } from '../lib/ai-review.mjs';
 import { asGherkin, listCases } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
@@ -23,6 +23,13 @@ export async function handle({ req, res, p, project, env, session, conn, qc }) {
     if (busy.has(key)) return json(res, { errors: ['AI đang trả lời, đợi xong hoặc bấm Dừng rồi xoá'] }, 409);
     clearChat(project.id, session.user);
     return json(res, { ok: true });
+  }
+  if (req.method === 'POST' && p === '/api/chat/merge') { // ghép kịch bản AI đề xuất vào file đầy đủ (chat chỉ gửi AI một phần của file dài)
+    const b = await readJson(req);
+    const f = b.file ? qc(String(b.file)) : null;
+    if (!(f && existsSync(join(ROOT, f)))) return json(res, { errors: ['Kịch bản không còn trong dự án'] }, 400);
+    const r = mergeScenarios(asGherkin(f), String(b.text ?? ''));
+    return json(res, r.error ? { errors: [r.error] } : r, r.error ? 400 : 200);
   }
   if (req.method !== 'POST' || p !== '/api/chat') return;
   const ai = aiOf(project);
@@ -54,13 +61,13 @@ export async function handle({ req, res, p, project, env, session, conn, qc }) {
       attached = { path, text: t, warnings: [...warnings, ...labels.filter((w) => !/^Không kiểm tra được/.test(w))].slice(0, 15) };
     }
     const system = chatSystem({
-      project, envName: env?.name, version: await odooVersion(conn), attached,
+      project, envName: env?.name, version: await odooVersion(conn), attached, question: text,
       cases: listCases(project.id), runs: listRuns(project.id, 200).filter((m) => !env || m.envId === env.id).slice(0, 5),
     });
     answer = await streamChat(ai, system, toModel(history, text), (t) => { partial += t; send({ t }); }, abort.signal);
-    const checks = checkBlocks(answer);
-    writeChat(project.id, session.user, [...history, { role: 'user', content: text, at: at(), ...(path && { file: path }) }, { role: 'assistant', content: answer, at: at(), ...(checks.length && { checks }) }]);
-    send({ done: true, checks });
+    const checks = checkBlocks(answer, isPartial(attached));
+    writeChat(project.id, session.user, [...history, { role: 'user', content: text, at: at(), ...(path && { file: path }) }, { role: 'assistant', content: answer, at: at(), ...(checks.length && { checks }), ...(isPartial(attached) && { partial: true }) }]);
+    send({ done: true, checks, partial: isPartial(attached) });
   } catch (e) {
     // bấm Dừng/đóng trang: giữ phần đã trả lời; lỗi thật: lưu để QC thấy lý do khi mở lại
     const stopped = abort.signal.aborted;

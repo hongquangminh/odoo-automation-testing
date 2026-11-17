@@ -37,8 +37,8 @@ test('kịch bản bị ngắt khi Dừng không tính là lỗi', () => {
 });
 
 test('tag và phân hệ của kịch bản', () => {
-  assert.deepEqual(caseInfo('@smoke\nTính năng: A\n  @hoi-quy @smoke\n  Kịch bản: B\n    * mở menu "Sales > Orders"\n    * nhập "Email" là "a@b.vn"\n'), { tags: ['smoke', 'hoi-quy'], app: 'Sales', suite: 'A' });
-  assert.deepEqual(caseInfo('Tính năng: A\n'), { tags: [], app: 'Khác', suite: 'A' });
-  assert.deepEqual(caseInfo('Feature:  Báo giá  \n'), { tags: [], app: 'Khác', suite: 'Báo giá' });
+  assert.deepEqual(caseInfo('@smoke\nTính năng: A\n  @hoi-quy @smoke\n  Kịch bản: B\n    * mở menu "Sales > Orders"\n    * nhập "Email" là "a@b.vn"\n'), { tags: ['smoke', 'hoi-quy'], app: 'Sales', suite: 'A', count: 1 });
+  assert.deepEqual(caseInfo('Tính năng: A\n'), { tags: [], app: 'Khác', suite: 'A', count: 0 });
+  assert.deepEqual(caseInfo('Feature:  Báo giá  \n'), { tags: [], app: 'Khác', suite: 'Báo giá', count: 0 });
   assert.equal(caseInfo('# language: vi\nKịch bản: B\n').suite, '');
 });

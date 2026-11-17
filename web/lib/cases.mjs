@@ -21,15 +21,15 @@ const infoCache = new Map(); // path → { mtime, tags, app, suite }; Excel ph�
 function info(path, mtime) {
   const hit = infoCache.get(path);
   if (hit?.mtime === +mtime) return hit;
-  let i = { tags: [], app: 'Khác', suite: '' };
+  let i = { tags: [], app: 'Khác', suite: '', count: 0 };
   try { i = caseInfo(asGherkin(path)); } catch {}
   infoCache.set(path, { ...i, mtime: +mtime });
   return i;
 }
 export const listCases = (id) => [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter((f) => qcPath(f, [id])).sort().map((path) => {
   const mtime = statSync(join(ROOT, path)).mtime;
-  const { tags, app, suite } = info(path, mtime);
-  return { path, mtime, tags, app, suite };
+  const { tags, app, suite, count } = info(path, mtime);
+  return { path, mtime, tags, app, suite, count };
 });
 
 /** Nội dung Gherkin của kịch bản (Excel thì chuyển đổi) để gửi AI */

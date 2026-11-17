@@ -41,7 +41,7 @@ before(async () => {
     let b = ''; for await (const c of req) b += c;
     lastChat = JSON.parse(b);
     const q = lastChat.messages.at(-1).content;
-    const answer = /chậm/.test(q) ? 'Đang trả lời rất chậm '.repeat(50) : /viết/.test(q) ? 'Đề xuất:\n```gherkin\n# language: vi\nTính năng: Mới\n\n  Kịch bản: Mới\n    Biết mở menu "Sales > Orders"\n```\n' : 'Có **2 file** kịch bản.\n- Bán hàng\n- Kho';
+    const answer = /chậm/.test(q) ? 'Đang trả lời rất chậm '.repeat(50) : /sửa TC-10002/.test(q) ? 'Sửa như sau:\n```gherkin\n@tc-10002\nKịch bản: TC-10002 Tạo mục số 10002\n  Biết mở menu "CRM > Pipeline"\n```\n' : /viết/.test(q) ? 'Đề xuất:\n```gherkin\n# language: vi\nTính năng: Mới\n\n  Kịch bản: Mới\n    Biết mở menu "Sales > Orders"\n```\n' : 'Có **2 file** kịch bản.\n- Bán hàng\n- Kho';
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const w of answer.match(/\S+\s*|\n/g)) { if (res.destroyed) return; res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`); await new Promise((r) => setTimeout(r, /chậm/.test(q) ? 300 : 5)); }
     res.end('data: [DONE]\n\n');
@@ -1780,6 +1780,35 @@ test('Chat AI: câu trả lời chảy dần, ngữ cảnh dự án tới AI, đ
   await page.click('.qc-dlg .ok');
   await page.waitForFunction(() => !document.querySelector('.msg'));
   assert.deepEqual((await get('/api/chat')).body.messages, []);
+}));
+
+test('Chat AI: file .feature dài (300 kịch bản) không báo "quá dài": AI nhận mục lục + kịch bản được hỏi, đề xuất sửa được ghép vào cả file', () => withGatewayAi(async () => {
+  const rel = 'features/default/lon/big.feature';
+  mkdirSync(join(root, 'features/default/lon'), { recursive: true });
+  writeFileSync(join(root, rel), '# language: vi\nTính năng: Test case theo nhóm\n\n' + Array.from({ length: 300 }, (_, i) => `  # ===== TC-${10001 + i} ghi chú ${'x'.repeat(60)}\n  @tc-${10001 + i} @nhom-${i % 2 ? 'b' : 'a'}\n  Kịch bản: TC-${10001 + i} Tạo mục số ${10001 + i}\n    Biết mở menu "Sales > Orders"\n    Thì kiểm tra thấy chữ "Orders"\n`).join('\n'));
+  try {
+    const page = await newPage();
+    await page.goto(BASE + '/chat');
+    await page.waitForSelector('#chips button');
+    await page.selectOption('#file', rel);
+    await page.fill('#q', 'Kịch bản có bao nhiêu test case? Và sửa TC-10002 giúp tôi');
+    await page.click('#send');
+    await page.waitForSelector('.tools .chk.ok');
+    assert.equal(await page.locator('.msg.assistant.err').count(), 0);
+    const sys = lastChat.messages[0].content;
+    assert.match(sys, /Tổng số kịch bản trong file: 300/);
+    assert.match(sys, /Kịch bản: TC-10002 Tạo mục số 10002/);
+    assert.ok(!sys.includes('Kịch bản: TC-10100 Tạo mục số 10100'));
+    await page.screenshot({ path: process.env.QC_SHOT_DIR ? join(process.env.QC_SHOT_DIR, 'big-chat-desktop.png') : undefined, type: 'png' }).catch(() => {});
+    await page.click('button[data-act=open]');
+    await page.waitForURL(/editor\?path=features%2Fdefault%2Flon%2Fbig\.feature/);
+    await page.waitForSelector('#undoAi');
+    const text = await page.inputValue('#text');
+    assert.equal((text.match(/Kịch bản:/g) ?? []).length, 300); // ghép vào file đầy đủ, không mất 299 kịch bản còn lại
+    assert.match(text, /TC-10002 Tạo mục số 10002\n\s+Biết mở menu "CRM > Pipeline"/);
+    assert.match(text, /# ===== TC-10002 ghi chú/);
+    assert.equal((await fetch(`${BASE}/api/chat/merge`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ file: rel, text: 'x' }) })).status, 400);
+  } finally { rmSync(join(root, 'features/default/lon'), { recursive: true, force: true }); await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } }); }
 }));
 
 test('Chat AI: API từ chối câu hỏi rỗng, kịch bản lạ; điện thoại 390px không tràn ngang', () => withGatewayAi(async () => {
