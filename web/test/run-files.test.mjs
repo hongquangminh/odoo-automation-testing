@@ -79,6 +79,16 @@ test('#122 QC thường không tải được trace .zip; báo cáo HTML và ả
   assert.equal((await get(`/runs/${RUN}/report/`, cookie)).status, 200);
 });
 
+test('#122 QC không lách được bằng chữ hoa/thường của thư mục report/data', async () => {
+  const cookie = await login('qc', webPassword);
+  // trên filesystem không phân biệt hoa/thường (macOS) các đường dẫn này vẫn trỏ tới trace thật
+  for (const p of [`REPORT/DATA/${ZIP.split('/').at(-1)}`, `report/Data/${ZIP.split('/').at(-1)}`, `Report/Data/${ZIP.split('/').at(-1)}`]) {
+    const r = await get(`/runs/${RUN}/${p}`, cookie);
+    assert.ok([403, 404].includes(r.status), `${p} phải bị chặn (nhận ${r.status})`);
+    assert.doesNotMatch(await r.text(), new RegExp(TRACE_SECRET), `${p} không được trả nội dung trace`);
+  }
+});
+
 test('#122 admin hệ thống vẫn tải được trace .zip để debug', async () => {
   const cookie = await login('admin', adminPassword);
   const zip = await get(`/runs/${RUN}/${ZIP}`, cookie);
