@@ -63,13 +63,18 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
   child.stderr.pipe(log, { end: false });
   child.on('close', (code) => {
     log.end();
-    const stoppedBy = current.proc?.stoppedBy;
-    const done = withResults({ ...meta, status: stoppedBy ? 'stopped' : code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
-    const final = stoppedBy ? { ...done, note: `Đã dừng bởi ${stoppedBy}${done.tests ? `, ${done.tests.filter((t) => t.status !== 'skipped').length} kịch bản đã chạy xong trước khi dừng` : ''}` }
-      : done.tests ? done : { ...done, note: spawnError ? `Không chạy được: ${spawnError.message}` : logReason(join(dir, 'log.txt')) };
-    writeMeta(id, final);
-    current.id = current.proc = null;
-    onDone?.(final);
+    try {
+      const stoppedBy = current.proc?.stoppedBy;
+      const done = withResults({ ...meta, status: stoppedBy ? 'stopped' : code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
+      const final = stoppedBy ? { ...done, note: `Đã dừng bởi ${stoppedBy}${done.tests ? `, ${done.tests.filter((t) => t.status !== 'skipped').length} kịch bản đã chạy xong trước khi dừng` : ''}` }
+        : done.tests ? done : { ...done, note: spawnError ? `Không chạy được: ${spawnError.message}` : logReason(join(dir, 'log.txt')) };
+      writeMeta(id, final);
+      onDone?.(final);
+    } catch (e) {
+      console.error(`Ghi kết quả lần chạy ${id} lỗi:`, e); // lỗi ghi không được giữ trạng thái bận mãi
+    } finally {
+      current.id = current.proc = null;
+    }
   });
   return id;
 }
