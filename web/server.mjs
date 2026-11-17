@@ -49,8 +49,17 @@ const server = createServer(async (req, res) => {
     // Dự án + môi trường đang chọn (trình duyệt gửi x-project, x-env); không hợp lệ thì lấy cái đầu tiên được phép
     const visible = store.visible(role, session.user);
     const ids = visible.map((x) => x.id);
-    const project = visible.find((x) => x.id === req.headers['x-project']) ?? visible[0] ?? null;
-    const env = project?.envs.find((x) => x.id === req.headers['x-env']) ?? project?.envs[0] ?? null;
+    const wantProject = req.headers['x-project'] ?? '';
+    const wantEnv = req.headers['x-env'] ?? '';
+    const pickedProject = visible.find((x) => x.id === wantProject);
+    const project = pickedProject ?? visible[0] ?? null;
+    const env = project?.envs.find((x) => x.id === wantEnv) ?? project?.envs[0] ?? null;
+    // Tab cũ còn giữ dự án/môi trường đã bị xoá hoặc thu quyền: thao tác ghi phải báo lỗi, không lặng lẽ ghi sang target đầu tiên.
+    // GET vẫn fallback để mở trang; đăng nhập/ra, tạo dự án và quản lý tài khoản không phụ thuộc dự án đang chọn.
+    const noProjectWrite = p === '/api/admin/projects' || p.startsWith('/api/admin/users');
+    if (req.method !== 'GET' && !noProjectWrite && ((wantProject && !pickedProject) || (wantEnv && !project?.envs.some((x) => x.id === wantEnv)))) {
+      return json(res, { errors: ['Dự án hoặc môi trường đang chọn không còn (đã xoá hoặc bị thu quyền). Tải lại trang.'] }, 409);
+    }
     const conn = store.conn(env);
     const qc = (rel) => qcPath(rel, project ? [project.id] : []);
     const noProject = () => json(res, { errors: ['Tài khoản chưa được giao dự án nào, nhờ admin thêm vào dự án'] }, 400);
