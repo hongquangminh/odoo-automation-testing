@@ -69,14 +69,14 @@ function blocks(src) { // [{ code, lang }] của các khối ```gherkin đã đ�
   while ((m = re.exec(src))) out.push(m[1]);
   return out;
 }
-function md(src, mi) {
+function md(src, mi, noTools) {
   var gi = 0;
   return src.split(/(```[^\n]*\n[\s\S]*?(?:```|$))/).map(function (part) {
     if (part.slice(0, 3) === '```') {
       var lang = /^```([^\n]*)/.exec(part)[1].trim(), closed = /\n```$/.test(part) && part.length > 7;
       var code = part.replace(/^```[^\n]*\n/, '').replace(/```$/, '');
       var g = lang === 'gherkin' && closed ? gi++ : -1;
-      var tools = g < 0 ? '' : '<div class="tools" data-m="' + mi + '" data-b="' + g + '"></div>';
+      var tools = g < 0 || noTools ? '' : '<div class="tools" data-m="' + mi + '" data-b="' + g + '"></div>';
       return '<pre><code>' + esc(code.replace(/\n$/, '')) + '</code></pre>' + tools;
     }
     var html = '', list = '';
@@ -96,7 +96,7 @@ function md(src, mi) {
 function bubble(m, i) {
   var prev = msgs[i - 1];
   if (m.role === 'user') return '<div class="msg user">' + (m.file ? '<span class="file">' + qcIcon('paperclip') + ' ' + esc(shortName(m.file)) + '</span>' : '') + esc(m.content) + '</div>';
-  if (m.error) return '<div class="msg assistant err">' + (m.content ? md(m.content, i) + '<hr>' : '') + qcIcon('alert') + ' ' + esc(m.error) + '</div>';
+  if (m.error) return '<div class="msg assistant err">' + (m.content ? md(m.content, i, true) + '<hr>' : '') + qcIcon('alert') + ' ' + esc(m.error) + '</div>';
   return '<div class="msg assistant">' + (m.content ? md(m.content, i) : '<span class="dots muted">AI đang trả lời</span>') + (m.stopped ? '<div class="muted">(đã dừng)</div>' : '') + '</div>';
 }
 function render() {
@@ -116,7 +116,7 @@ $('#log').addEventListener('click', async function (e) {
   var b = e.target.closest('button[data-act]');
   if (!b) return;
   var t = b.parentNode, mi = +t.dataset.m, code = blocks(msgs[mi].content)[+t.dataset.b], q = msgs[mi - 1];
-  if (code == null) return;
+  if (code == null || msgs[mi].error) return;
   if (b.dataset.act === 'copy') { try { navigator.clipboard.writeText(code); b.textContent = 'Đã sao chép'; } catch (x) { b.textContent = 'Không sao chép được'; } return; }
   var path = q && q.file && /\.feature$/.test(q.file) ? q.file : '';
   if (path && msgs[mi].partial) { // file dài: AI chỉ trả các kịch bản cần sửa, ghép vào file đầy đủ trước khi mở trình soạn thảo

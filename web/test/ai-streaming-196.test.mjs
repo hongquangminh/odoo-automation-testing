@@ -14,36 +14,40 @@ const FEATURE = 'Tính năng: A\n\n  Kịch bản: B\n    Biết mở menu "Sale
 const ai = (model = 'claude-opus-5-5') => ({ provider: 'anthropic', apiKey: 'k', model });
 
 /** Chuỗi SSE đúng định dạng Anthropic để SDK ghép thành finalMessage */
-function sse(text, stopReason = 'end_turn') {
+function sse(text, stopReason = 'end_turn', outputTokens = 20) {
   const ev = (type, data) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
   return [
     ev('message_start', { type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } }),
     ev('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
     ev('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }),
     ev('content_block_stop', { type: 'content_block_stop', index: 0 }),
-    ev('message_delta', { type: 'message_delta', delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: 20 } }),
+    ev('message_delta', { type: 'message_delta', delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: outputTokens } }),
     ev('message_stop', { type: 'message_stop' }),
   ].join('');
 }
 
 /** fetch giả: ghi body + header request, trả một luồng SSE cố định */
-function reply(t, text, stopReason) {
+function reply(t, text, stopReason, outputTokens) {
   const reqs = [];
   t.mock.method(globalThis, 'fetch', async (_url, init) => {
     reqs.push({ body: JSON.parse(init.body), headers: init.headers ?? {} });
-    return new Response(sse(text, stopReason), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    return new Response(sse(text, stopReason, outputTokens), { status: 200, headers: { 'content-type': 'text/event-stream' } });
   });
   return reqs;
 }
 /** betas gửi qua header "anthropic-beta" (SDK bỏ khỏi body); SDK có thể truyền Headers hoặc object */
 const betaHeader = (req) => (typeof req.headers.get === 'function' ? req.headers.get('anthropic-beta') : req.headers['anthropic-beta'] ?? req.headers['Anthropic-Beta']) ?? '';
 
-test('aiReview: gọi stream, trần 64.000 token, đọc JSON khi end_turn', async (t) => {
-  const reqs = reply(t, JSON.stringify({ summary: 'tốt', issues: [], suggestion: '' }), 'end_turn');
+test('aiReview: gọi stream, trần 64.000 token, đọc đủ JSON lớn khi end_turn', async (t) => {
+  const summary = 'Tốt: ' + 'kịch bản dài '.repeat(8_000);
+  const payload = JSON.stringify({ summary, issues: [], suggestion: '' });
+  assert.ok(payload.length > 100_000 && payload.length > 16_000 * 4);
+  const reqs = reply(t, payload, 'end_turn', 20_000);
   const r = await aiReview(FEATURE, 'a.feature', ai());
   assert.equal(reqs[0].body.stream, true);
   assert.equal(reqs[0].body.max_tokens, 64_000);
-  assert.equal(r.summary, 'tốt');
+  assert.equal(r.summary, summary);
+  assert.deepEqual([r.issues.length, r.suggestion], [0, '']);
 });
 
 test('aiReview: model đời mới vẫn gửi fallbacks/effort qua stream', async (t) => {
