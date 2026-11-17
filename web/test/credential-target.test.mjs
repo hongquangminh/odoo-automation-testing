@@ -91,6 +91,7 @@ before(async () => {
       AI_PROVIDER: 'custom', AI_BASE_URL: mockSysAiUrl, AI_API_KEY: SYSTEM_AI_KEY, AI_MODEL: 'mock-sys-model',
       PORT, QC_RUN_CMD: 'sleep 1', WEB_PASSWORD: 'webpassword123', ADMIN_PASSWORD: 'adminpassword123',
       SECRET_KEY: 'secretkey1234567890123456789012345',
+      QC_ALLOW_PRIVATE_HOSTS: '127.0.0.1', // mock Odoo chạy trên loopback; admin dự án trong test này phải cấu hình được
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
