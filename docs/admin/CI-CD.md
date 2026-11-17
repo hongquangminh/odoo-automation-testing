@@ -1,7 +1,5 @@
 # CI/CD: merge vào `main` là tự deploy
 
-> Các job chạy trên runner tự host ở VPS (hết quota Actions của GitHub): xem [SELF-HOSTED-RUNNER.md](SELF-HOSTED-RUNNER.md).
-
 Workflow `.github/workflows/deploy.yml`:
 
 | Khi nào | Làm gì |

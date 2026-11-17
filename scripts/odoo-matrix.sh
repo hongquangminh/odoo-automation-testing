@@ -8,7 +8,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 VERSIONS=("$@"); [ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(17 18 19)
 IMG=${ODOO_IMAGE_PREFIX:-mirror.gcr.io/library}
-# Chạy được trên máy có sẵn dịch vụ khác (VPS self-hosted runner): mọi container/mạng đều tên ci-*, cổng chỉ mở ở 127.0.0.1 và do Docker chọn, không đụng container khác.
+# Chạy được trên máy có sẵn dịch vụ khác (máy dev, runner tự host): mọi container/mạng đều tên ci-*, cổng chỉ mở ở 127.0.0.1 và do Docker chọn, không đụng container khác.
 # Mặc định mỗi lần chạy dựng mới (kéo image mới nhất) và dọn sạch khi xong. MATRIX_KEEP=1: giữ container giữa các lần chạy cho nhanh (máy dev).
 KEEP=${MATRIX_KEEP:-}
 cleanup() { [ -n "$KEEP" ] && return 0; docker rm -f ci-pg "${VERSIONS[@]/#/ci-o}" >/dev/null 2>&1; docker network rm ci-qn >/dev/null 2>&1; return 0; }
