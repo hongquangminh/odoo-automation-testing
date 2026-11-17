@@ -34,8 +34,14 @@ export class OdooApp {
       .or(this.page.locator('.o_menu_sections').getByRole('menuitem', { name: section, exact: true }))
       .first();
     // thanh menu hẹp (Kế toán có nhiều mục) thì Odoo gom bớt mục vào nút "+": mở rộng cửa sổ cho hiện đủ
-    if (!(await top.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
-      await this.page.setViewportSize({ width: 1920, height: 1080 });
+    const visible = () => top.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false);
+    if (!(await visible())) await this.page.setViewportSize({ width: 1920, height: 1080 });
+    // vẫn không đủ chỗ (nhiều mục / nhãn tiếng Việt dài): mục nằm trong nút "+", mở nút đó rồi bấm thẳng mục con, Odoo liệt kê phẳng cả mục con trong đó
+    if (!(await visible()) && (await this.page.locator('.o_menu_sections_more button').count())) {
+      await this.page.locator('.o_menu_sections_more button').click();
+      // shortcut: nhận theo chữ trong menu "+" nên 2 mục trùng tên ở 2 nhóm khác nhau sẽ bấm mục đầu tiên
+      await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: item ?? new RegExp(`^\\s*${escapeRegex(section)}\\s*$`) }).first().click();
+      return this.waitReady();
     }
     await top.click();
     if (item) {
