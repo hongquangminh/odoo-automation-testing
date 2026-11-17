@@ -11,11 +11,17 @@ const privateV4 = (octets) => {
   return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
 };
 
+// DNS có thể trả IPv6 với đuôi IPv4 dạng chấm (::ffff:127.0.0.1): đổi nhóm đó thành 2 nhóm hex
+const expand = (g) => {
+  const m = g.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  return m ? [((+m[1] << 8) | +m[2]).toString(16), ((+m[3] << 8) | +m[4]).toString(16)] : [g];
+};
+
 // Mở rộng IPv6 (kể cả dạng viết tắt ::) thành 16 byte
 function bytesV6(ip) {
   const [head, tail] = ip.split('::');
-  const h = head ? head.split(':') : [];
-  const t = tail ? tail.split(':') : [];
+  const h = (head ? head.split(':') : []).flatMap(expand);
+  const t = (tail ? tail.split(':') : []).flatMap(expand);
   const groups = [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
   return groups.flatMap((g) => { const n = parseInt(g, 16); return [n >> 8, n & 255]; });
 }
@@ -32,15 +38,15 @@ function privateV6(ip) {
 
 const isPrivate = (address) => (address.includes(':') ? privateV6(address) : privateV4(address.split('.').map(Number)));
 
-/** Chỉ cho http(s) và mọi địa chỉ phân giải ra phải là địa chỉ công khai; sai thì ném lỗi tiếng Việt ngắn */
-export async function assertPublicUrl(input) {
+/** Chỉ cho http(s) và mọi địa chỉ phân giải ra phải là địa chỉ công khai; sai thì ném lỗi tiếng Việt ngắn. `resolve` chỉ để test giả lập DNS. */
+export async function assertPublicUrl(input, resolve = lookup) {
   let u;
   try { u = new URL(input); } catch { throw new Error('Địa chỉ không hợp lệ'); }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Chỉ chấp nhận địa chỉ http hoặc https');
   const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
   if (allowList().has(host)) return u;
   let addresses;
-  try { addresses = await lookup(host, { all: true }); } catch { throw new Error('Không phân giải được tên máy chủ này'); }
+  try { addresses = await resolve(host, { all: true }); } catch { throw new Error('Không phân giải được tên máy chủ này'); }
   if (!addresses.length) throw new Error('Không phân giải được tên máy chủ này');
   if (addresses.some(({ address }) => isPrivate(address))) throw new Error('Địa chỉ này trỏ vào mạng nội bộ, không được phép');
   return u;

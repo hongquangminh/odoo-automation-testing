@@ -90,9 +90,8 @@ export async function handle({ req, res, p, session, role, project }) {
       return json(res, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/admin/env') {
-      const saved = project.envs.find((x) => x.id === body.id);
-      // Admin dự án không được trỏ tới mạng nội bộ; admin hệ thống vẫn được (Odoo thật có thể ở mạng trong)
-      if (self && body.url?.trim() && (!saved || !sameOrigin(body.url, saved.url))) {
+      // Admin dự án không được trỏ tới mạng nội bộ, kể cả sửa đường dẫn cùng origin; admin hệ thống vẫn được (Odoo thật có thể ở mạng trong)
+      if (self && body.url?.trim()) {
         try { await assertPublicUrl(withScheme(body.url.trim())); }
         catch (e) { return json(res, { errors: [e.message] }, 400); }
       }

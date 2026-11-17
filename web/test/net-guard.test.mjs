@@ -101,6 +101,16 @@ test('assertPublicUrl: cho IP công khai (không cần mạng)', async () => {
   assert.equal((await assertPublicUrl('https://8.8.8.8')).hostname, '8.8.8.8');
 });
 
+test('assertPublicUrl: DNS trả IPv4-mapped IPv6 dạng chấm vẫn bị chặn', async () => {
+  // DNS thật có thể trả đuôi IPv4 dạng chấm; URL literal thì new URL đã chuẩn hoá thành ::ffff:7f00:1
+  for (const address of ['::ffff:127.0.0.1', '::ffff:169.254.169.254', '::ffff:10.0.0.1']) {
+    const resolve = async () => [{ address, family: 6 }];
+    await assert.rejects(() => assertPublicUrl('http://mapped-private.invalid', resolve), /nội bộ/, address);
+  }
+  const publicResolve = async () => [{ address: '::ffff:8.8.8.8', family: 6 }];
+  assert.equal((await assertPublicUrl('http://mapped-public.invalid', publicResolve)).hostname, 'mapped-public.invalid');
+});
+
 test('assertPublicUrl: QC_ALLOW_PRIVATE_HOSTS bỏ qua kiểm tra, không phân biệt hoa thường', async () => {
   const old = process.env.QC_ALLOW_PRIVATE_HOSTS;
   process.env.QC_ALLOW_PRIVATE_HOSTS = '127.0.0.1, LocalHost';
@@ -138,6 +148,20 @@ test('issue #125: admin dự án bị chặn SSRF, admin hệ thống vẫn dùn
     assert.match(res.body.errors?.[0] || '', /nội bộ/);
     assert.equal(mockReqs.length, 0);
     assert.ok(!(await view(projCookie)).envs.some((e) => e.name === 'Nội bộ'));
+  });
+
+  await t.test('lưu env cùng origin với môi trường có sẵn: admin dự án vẫn bị kiểm tra', async () => {
+    const seed = await post('/api/admin/env', { name: 'Nội bộ seed', url: mockUrl, user: 'admin', password: ODOO_PW }, { cookie: adminCookie, project: projId });
+    assert.equal(seed.status, 200);
+    const envId = seed.body.envs.find((e) => e.name === 'Nội bộ seed')?.id;
+    assert.ok(envId);
+
+    mockReqs = [];
+    const res = await post('/api/admin/env', { id: envId, name: 'Nội bộ seed', url: `${mockUrl}/duong-dan-khac`, user: 'admin', password: '' }, { cookie: projCookie, project: projId });
+    assert.equal(res.status, 400);
+    assert.match(res.body.errors?.[0] || '', /nội bộ/);
+    assert.equal(mockReqs.length, 0);
+    assert.equal((await view(projCookie, projId)).envs.find((e) => e.id === envId)?.url, mockUrl); // URL cũ còn nguyên
   });
 
   await t.test('admin hệ thống: vẫn thử kết nối và lưu được địa chỉ nội bộ', async () => {
