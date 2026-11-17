@@ -9,6 +9,8 @@ Workflow `.github/workflows/deploy.yml`:
 
 VPS **không build**, chỉ kéo image. File `.env` và thư mục dữ liệu `data/` (gồm `projects.json`) trên VPS **không bị đụng tới**. Lần deploy đầu sau khi chuyển sang `data/`, script `migrate-data.sh` sao lưu rồi chép 3 volume cũ vào đó ([SAO-LUU.md](SAO-LUU.md)).
 
+`scripts/odoo-matrix.sh` xác minh Odoo 17/18/19; bản 20 vẫn là thử nghiệm, chỉ chạy khi thêm vào `MATRIX_OPTIONAL`.
+
 ## Anh cần làm 1 lần
 
 ### 1. Trên VPS
