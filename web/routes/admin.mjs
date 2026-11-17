@@ -4,6 +4,7 @@ import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
 import { revokeSessions } from '../lib/auth.mjs';
 import { listCases } from '../lib/cases.mjs';
 import { busy, json, readJson } from '../lib/http.mjs';
+import { assertPublicUrl } from '../lib/net-guard.mjs';
 import { isRedirect, notJson, redirectError, withScheme } from '../lib/odoo-labels.mjs';
 import { Invalid, isSameAiTarget, sameOrigin, slug } from '../lib/projects.mjs';
 import { current } from '../lib/runner.mjs';
@@ -88,7 +89,15 @@ export async function handle({ req, res, p, session, role, project }) {
       purge(project.id);
       return json(res, { ok: true });
     }
-    if (req.method === 'POST' && p === '/api/admin/env') return store.saveEnv(project.id, body), view();
+    if (req.method === 'POST' && p === '/api/admin/env') {
+      const saved = project.envs.find((x) => x.id === body.id);
+      // Admin dự án không được trỏ tới mạng nội bộ; admin hệ thống vẫn được (Odoo thật có thể ở mạng trong)
+      if (self && body.url?.trim() && (!saved || !sameOrigin(body.url, saved.url))) {
+        try { await assertPublicUrl(withScheme(body.url.trim())); }
+        catch (e) { return json(res, { errors: [e.message] }, 400); }
+      }
+      return store.saveEnv(project.id, body), view();
+    }
     if (req.method === 'POST' && p === '/api/admin/schedule') return store.saveSchedule(project.id, body), view();
     if (req.method === 'POST' && p === '/api/admin/schedule/delete') return store.deleteSchedule(project.id, body.id), view();
     if (req.method === 'POST' && p === '/api/admin/notify') return store.saveNotify(project.id, body), view();
@@ -106,6 +115,11 @@ export async function handle({ req, res, p, session, role, project }) {
         throw new Invalid('Đổi địa chỉ Odoo: nhập lại mật khẩu');
       }
       const s = { odooUrl: pick(body.url, saved?.url), odooDb: body.db?.trim() ?? saved?.db ?? '' };
+      // Admin dự án không được khiến server gọi tới mạng nội bộ; admin hệ thống vẫn được
+      if (self && s.odooUrl) {
+        try { await assertPublicUrl(withScheme(s.odooUrl)); }
+        catch (e) { return json(res, { ok: false, message: e.message }); }
+      }
       const main = await testOdoo({ ...s, odooUser: pick(body.user, saved?.user), odooPassword: pick(body.password, same ? store.unseal(saved?.password) : '') });
       // thử luôn từng vai trò thêm, báo vai trò nào sai tài khoản/mật khẩu
       const roles = await Promise.all(store.parseRoles(body.roles, saved, true, same).map(async (r) => [r.name, await testOdoo({ ...s, odooUser: r.user, odooPassword: r.password })]));

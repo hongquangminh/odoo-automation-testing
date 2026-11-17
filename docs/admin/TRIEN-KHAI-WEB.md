@@ -57,6 +57,7 @@ Cập nhật phiên bản mới: tự động mỗi khi merge vào `main` (xem [
    - `COOKIE_SECURE=1`: luôn gắn cờ Secure cho cookie đăng nhập, kể cả khi proxy không gửi `x-forwarded-proto`.
    - `ALLOWED_ORIGINS=https://qc.example.com`: server từ chối thao tác ghi có header `Origin` khác tên miền của trang. Nếu proxy đổi tên miền (Host) nên QC bị báo "Yêu cầu đến từ trang khác" khi bấm Lưu, thêm đúng địa chỉ trang QC vào đây (nhiều địa chỉ cách nhau dấu phẩy).
    - Đăng nhập sai 10 lần (theo địa chỉ máy hoặc theo tên tài khoản) thì khoá 15 phút; đổi số lần bằng `LOGIN_MAX_FAILS`.
+   - `QC_ALLOW_PRIVATE_HOSTS=127.0.0.1,odoo-noi-bo.congty.vn`: mặc định admin dự án không được trỏ tới địa chỉ nội bộ; thêm tên máy vào đây khi Odoo test nằm trong mạng nội bộ (admin hệ thống luôn được).
 
 ### Bật Cloudflare Access (khuyến nghị)
 
