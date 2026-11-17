@@ -1,4 +1,4 @@
-// #168: the Odoo matrix script must not report success when it could not start a requested version (fake docker, no Odoo needed).
+// #168: the Odoo matrix script must not report success when it could not start, authenticate against, or seed a requested version (fake docker/curl, no Odoo needed).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -7,11 +7,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const SCRIPT = resolve(import.meta.dirname, '..', '..', 'scripts', 'odoo-matrix.sh');
+
+// Fake docker that refuses to start or inspect anything.
 const run = (env) => {
   const bin = mkdtempSync(join(tmpdir(), 'fake-docker-'));
-  writeFileSync(join(bin, 'docker'), '#!/bin/sh\nexit 1\n'); // refuses to start or inspect anything
+  writeFileSync(join(bin, 'docker'), '#!/bin/sh\nexit 1\n');
   chmodSync(join(bin, 'docker'), 0o755);
-  try { return spawnSync('bash', [SCRIPT, '17', '20'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env }, encoding: 'utf8' }); }
+  try { return spawnSync('bash', [SCRIPT, '17', '20'], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env }, encoding: 'utf8', timeout: 60_000 }); }
   finally { rmSync(bin, { recursive: true, force: true }); }
 };
 
@@ -27,4 +29,65 @@ test('#168 only versions listed in MATRIX_OPTIONAL may be skipped, and skipping 
   assert.match(r.stdout, /Odoo 17: không dựng được .*bỏ qua/);
   assert.match(r.stdout, /Odoo 20: không dựng được .*bỏ qua/);
   assert.notEqual(r.status, 0);
+});
+
+// Fake docker/curl/npx/sleep so the whole run completes without Docker or Odoo.
+// The readiness loop's `sleep 5` becomes a no-op, so "never ready" runs the 120
+// attempts instantly instead of waiting 10 minutes.
+const DOCKER_OK = `#!/bin/sh
+case "$1" in
+  inspect) exit 1 ;;
+  port) echo 127.0.0.1:32768 ;;
+  *) exit 0 ;;
+esac
+`;
+const CURL_FAKE = `#!/bin/sh
+url=""
+for a in "$@"; do case "$a" in http*) url=$a ;; esac; done
+case "$url" in
+  */web/webclient/version_info) [ -n "\${FAKE_NOT_READY:-}" ] && exit 22; exit 0 ;;
+  */web/session/authenticate) printf '%s' "\${FAKE_AUTH:-}" ;;
+  */web/dataset/call_kw) printf '%s' "\${FAKE_CALL:-}" ;;
+esac
+exit 0
+`;
+const NOOP = '#!/bin/sh\nexit 0\n';
+
+const runWithFakes = (env = {}) => {
+  const bin = mkdtempSync(join(tmpdir(), 'matrix-fakes-'));
+  for (const [name, body] of [['docker', DOCKER_OK], ['curl', CURL_FAKE], ['npx', NOOP], ['sleep', NOOP]]) {
+    writeFileSync(join(bin, name), body);
+    chmodSync(join(bin, name), 0o755);
+  }
+  try {
+    return spawnSync('bash', [SCRIPT, '17'], { cwd: resolve(import.meta.dirname, '..', '..'), env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env }, encoding: 'utf8', timeout: 60_000 });
+  } finally { rmSync(bin, { recursive: true, force: true }); }
+};
+
+const AUTH_OK = '{"jsonrpc": "2.0", "id": 1, "result": {"uid": 2, "db": "q17"}}'; // Odoo trả JSON có dấu cách sau dấu hai chấm
+const CALL_OK = '{"jsonrpc":"2.0","id":1,"result":1}';
+
+test('#168 a version that never becomes ready fails the run instead of continuing', () => {
+  const r = runWithFakes({ FAKE_NOT_READY: '1', FAKE_AUTH: AUTH_OK, FAKE_CALL: CALL_OK });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /Odoo 17: không lên sau 10 phút/);
+  assert.match(r.stdout, /yêu cầu 1 bản, đã chạy 0/);
+});
+
+test('#168 authenticate without a uid fails the run instead of continuing', () => {
+  const r = runWithFakes({ FAKE_AUTH: '{"jsonrpc":"2.0","id":1,"result":{}}', FAKE_CALL: CALL_OK });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /Odoo 17: đăng nhập thất bại/);
+});
+
+test('#168 a create call returning a JSON-RPC error fails the run instead of continuing', () => {
+  const r = runWithFakes({ FAKE_AUTH: AUTH_OK, FAKE_CALL: '{"jsonrpc":"2.0","id":1,"result":null,"error":{"code":1,"message":"boom"}}' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /Odoo 17: tạo (khách|sản phẩm) thất bại/);
+});
+
+test('#168 the success path still exits 0 and counts the version as run', () => {
+  const r = runWithFakes({ FAKE_AUTH: AUTH_OK, FAKE_CALL: CALL_OK });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  assert.match(r.stdout, /yêu cầu 1 bản, đã chạy 1/);
 });

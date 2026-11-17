@@ -89,7 +89,12 @@ async function load() {
 }
 $('#rows').addEventListener('click', async (e) => {
   const id = e.target.dataset.view || e.target.dataset.stop;
-  if (e.target.dataset.stop) { e.target.disabled = true; await fetch('api/job/stop?id=' + id, { method: 'POST' }); return load(); }
+  if (e.target.dataset.stop) {
+    e.target.disabled = true;
+    const r = await fetch('api/job/stop?id=' + id, { method: 'POST' }).then((x) => x.json()).catch(() => ({ errors: ['Không kết nối được máy chủ'] }));
+    if (r.errors) { $('#msg').textContent = r.errors.join(' '); e.target.disabled = false; return; }
+    return load();
+  }
   if (!e.target.dataset.view) return;
   if (open.has(id)) open.delete(id); else {
     open.add(id);

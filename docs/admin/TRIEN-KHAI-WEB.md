@@ -33,6 +33,8 @@ Vào **Cấu hình dự án** bằng tài khoản admin (đang sửa dự án ch
 
 - **Xoá dự án** (cuối trang): xoá vĩnh viễn kịch bản (`testcases/<mã>/`, `features/<mã>/`), mọi lần chạy và báo cáo của dự án, môi trường, và gỡ dự án khỏi quyền các tài khoản QC. Có hộp thoại xác nhận; không xoá được dự án cuối cùng và khi đang có lần chạy. Cần giữ dữ liệu thì tải kết quả ra Excel trước.
 
+Admin dự án không được trỏ môi trường Odoo tới địa chỉ nội bộ (loopback, 10.x, 172.16–31.x, 192.168.x, link-local, cloud metadata...). Odoo test nằm trong mạng nội bộ thì thêm tên máy vào `QC_ALLOW_PRIVATE_HOSTS` trong `.env` (cách nhau dấu phẩy, vd `127.0.0.1,odoo-noi-bo.congty.vn`); admin hệ thống luôn được phép.
+
 Cấu hình lưu ở `runs/projects.json` trong `data/runs` của server. Mật khẩu Odoo và API key được mã hoá AES-256-GCM, không bao giờ gửi về trình duyệt. Khoá mã hoá lấy từ `SECRET_KEY` trong `.env`; không đặt thì server tự sinh ở `runs/.secret-key` (nằm cùng `data/runs`, nên đặt `SECRET_KEY` nếu muốn khoá tách khỏi dữ liệu). Mất khoá thì phải nhập lại mật khẩu các môi trường.
 
 Kịch bản của mỗi dự án nằm ở `testcases/<mã-dự-án>/` và `features/<mã-dự-án>/`; lần đầu chạy bản này server tự chuyển dữ liệu cũ vào dự án **Dự án mặc định** (kịch bản, lịch sử, cấu hình kết nối cũ thành môi trường *Môi trường chính*) rồi xoá mật khẩu/API key dạng chữ thường trong `runs/settings.json` cũ.

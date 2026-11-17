@@ -12,15 +12,10 @@ import { odooMajor } from '../odoo-version';
 import { config } from '../config';
 import { OdooRpc } from '../odoo-rpc';
 import { aliases, fieldAliases, menuPath } from './i18n';
+import { parseQty } from './quantity';
 
 /** Nhãn của ngôn ngữ khác đang có trên máy chủ (vd "New" ↔ "Mới"), để kịch bản chạy được dù tài khoản để tiếng nào. */
 const key = `${config.url}|${config.db}`;
-/** Số lượng trong kịch bản: dùng dấu chấm thập phân ("2.5"); chữ hay dấu phẩy làm Number() ra NaN và ô bị gõ "NaN" nên báo lỗi rõ ngay */
-const quantity = (text: string): number => {
-  const n = Number(String(text).trim());
-  if (!Number.isFinite(n)) throw new Error(`Số lượng "${text}" không đọc được: nhập số, dùng dấu chấm cho số thập phân (ví dụ 2.5)`);
-  return n;
-};
 const other = (page: Page, text: string) => aliases(page.request, key, text);
 
 /**
@@ -87,6 +82,16 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     if (view) await page.locator(`.o_switch_view.o_${view[1].toLowerCase()}.active`).waitFor({ timeout: 10_000 }).catch(() => {}); // shortcut: tên class đoán từ nhãn, không khớp thì thôi chờ
   },
 
+  // mở một bản ghi có sẵn trong danh sách đang hiện (hóa đơn, tài sản...) theo chữ trên dòng
+  'Mở bản ghi': async ({ page, form }, text) => {
+    form.clearPicked();
+    const rows = page.locator('.o_list_renderer .o_data_row').filter({ hasText: text });
+    await expect(rows.first(), `Không thấy dòng có chữ "${text}" trong danh sách`).toBeVisible();
+    if ((await rows.count()) > 1) throw new Error(`Có ${await rows.count()} dòng khớp "${text}". Ghi đầy đủ hơn để chọn đúng một dòng.`);
+    await rows.first().locator('td:not(.o_list_record_selector):not(.o_handle_cell)').first().click();
+    await expect(page.locator('.o_form_view').first()).toBeVisible();
+  },
+
   'Nhập': async ({ page, form }, label, value) => {
     // ô "Search" của danh sách (không có nhãn trong form): gõ vào thanh tìm kiếm rồi Enter
     if (/^(search|tìm kiếm)$/i.test(label.trim())) {
@@ -145,7 +150,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Nhập mã đã ghi nhớ': async (f, label) => actions['Nhập'](f, label, recalledCode(f.page)),
 
   'Thêm dòng sản phẩm': async ({ form }, product, qty) => {
-    await form.addProduct(product, qty ? quantity(qty) : undefined);
+    await form.addProduct(product, qty ? parseQty(qty) : undefined);
   },
 
   'Sửa dòng': async ({ form }, target, value) => {
@@ -198,7 +203,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     await new PosTerminal(page, (t) => other(page, t)).open(shop);
   },
 
-  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page, (t) => other(page, t)).addProduct(product, quantity(qty || '1')),
+  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page, (t) => other(page, t)).addProduct(product, parseQty(qty || 1)),
 
   'Thanh toán': async ({ page }, method) => new PosTerminal(page, (t) => other(page, t)).pay(method),
 

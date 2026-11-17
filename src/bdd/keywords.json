@@ -1,6 +1,7 @@
 {
   "Mở menu": "mở menu {string}",
   "Bấm nút": "bấm nút {string}",
+  "Mở bản ghi": "mở bản ghi {string}",
   "Nhập": "nhập {string} là {string}",
   "Ghi nhớ mã": "ghi nhớ mã chứng từ hiện tại",
   "Nhập mã đã ghi nhớ": "nhập mã đã ghi nhớ vào {string}",

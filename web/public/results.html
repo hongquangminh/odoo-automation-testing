@@ -66,8 +66,8 @@
   <h2 id="dlgTitle" style="margin-top:0"></h2><p id="dlgText"></p>
   <div class="acts"><button type="button" id="dlgNo" class="alt">Thôi</button><button type="submit" id="dlgYes" value="yes"></button></div>
 </form></dialog>
-<dialog id="tkDlg"><form method="dialog">
-  <h2 style="margin-top:0">Theo dõi lỗi</h2>
+<dialog id="tkDlg" aria-labelledby="tkTitle"><form method="dialog">
+  <h2 id="tkTitle" style="margin-top:0">Theo dõi lỗi</h2>
   <p class="muted">Gắn link ticket đang xử lý lỗi này để người khác không báo trùng. Link dùng chung cho kịch bản này trên môi trường này, ở mọi lần chạy. Hệ thống chỉ lưu link, không tạo hay gửi ticket sang công cụ quản lý lỗi.</p>
   <label for="tkUrl">Link ticket</label><input id="tkUrl" type="url" placeholder="https://… (http hoặc https)" autocomplete="off">
   <label for="tkText">Tóm tắt để dán vào ticket</label><textarea id="tkText" readonly></textarea>
@@ -97,6 +97,7 @@ async function api(url, opts) {
   try { return await (await fetch(url, opts)).json(); } catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.'], net: true }; }
 }
 const picked = new Set(); // lần chạy được tích để so sánh
+let comparing = false; // đang chờ api/compare: giữ nút So sánh khoá dù trang tự làm mới
 let running = null;
 let project = null;
 let retrying = false;
@@ -290,7 +291,7 @@ $('#tkCopy').onclick = async () => {
 
 function syncPick() {
   $('#compare').disabled = false;
-  $('#compare').setAttribute('aria-disabled', String(picked.size !== 2));
+  $('#compare').setAttribute('aria-disabled', String(comparing || picked.size !== 2));
   $('#compare').textContent = `So sánh (${picked.size}/2)`;
   $('#pickHint').textContent = picked.size === 2 ? 'Đã chọn 2 lần chạy.' : `Đã chọn ${picked.size}/2. Tích chọn 2 lần chạy cùng môi trường để xem lỗi mới, đã hết lỗi và còn lỗi.`;
 }
@@ -303,19 +304,22 @@ $('#runs').addEventListener('change', (e) => {
 });
 const items = (list) => `<ul class="cmp-list">${list.map((t) => `<li><b>${esc(t.title)}</b> <span class="muted">${shown(t.file)}</span>${t.reason ? `<div class="muted">${esc(t.reason)}</div>` : t.step ? `<div>Bước lỗi: ${esc(t.step)}</div>` : ''}</li>`).join('')}</ul>`;
 $('#compare').onclick = async () => {
+  if (comparing) return; // đang chờ api/compare: bỏ qua lần bấm lặp trong lúc trang tự làm mới
   if (picked.size !== 2) return msg('Vui lòng tick chọn 2 lần chạy để so sánh.');
   const [a, b] = [...picked];
-  $('#compare').disabled = true;
-  const d = await api(`api/compare?a=${a}&b=${b}`);
+  comparing = true;
   syncPick();
-  if (d.errors) { $('#cmp').hidden = true; return msg(d.errors.join('\n')); }
-  msg('');
-  const sec = (label, cls, list) => (list.length ? `<h3 class="${cls}">${label} (${list.length})</h3>${items(list)}` : '');
-  $('#cmp').hidden = false;
-  $('#cmp').innerHTML = `<h2>So sánh ${esc(time(d.older.at))} → ${esc(time(d.newer.at))}</h2><p class="muted">Môi trường ${esc(d.env)}. Theo từng kịch bản (file + tên kịch bản), lần chạy cũ hơn là mốc.</p>
-    <p class="cmp-sum"><span class="bad">Lỗi mới ${d.new.length}</span><span class="ok">Đã hết lỗi ${d.fixed.length}</span><span class="bad">Còn lỗi ${d.still.length}</span><span>Không đổi ${d.same}</span><span class="run">Chưa đủ dữ liệu ${d.unknown.length}</span></p>
-    ${sec('Lỗi mới', 'bad', d.new)}${sec('Đã hết lỗi', 'ok', d.fixed)}${sec('Còn lỗi', 'bad', d.still)}${sec('Chưa đủ dữ liệu (thiếu hoặc bị bỏ qua, không coi là đã hết lỗi)', 'run', d.unknown)}`;
-  $('#cmp').scrollIntoView({ block: 'nearest' });
+  try {
+    const d = await api(`api/compare?a=${a}&b=${b}`);
+    if (d.errors) { $('#cmp').hidden = true; return msg(d.errors.join('\n')); }
+    msg('');
+    const sec = (label, cls, list) => (list.length ? `<h3 class="${cls}">${label} (${list.length})</h3>${items(list)}` : '');
+    $('#cmp').hidden = false;
+    $('#cmp').innerHTML = `<h2>So sánh ${esc(time(d.older.at))} → ${esc(time(d.newer.at))}</h2><p class="muted">Môi trường ${esc(d.env)}. Theo từng kịch bản (file + tên kịch bản), lần chạy cũ hơn là mốc.</p>
+      <p class="cmp-sum"><span class="bad">Lỗi mới ${d.new.length}</span><span class="ok">Đã hết lỗi ${d.fixed.length}</span><span class="bad">Còn lỗi ${d.still.length}</span><span>Không đổi ${d.same}</span><span class="run">Chưa đủ dữ liệu ${d.unknown.length}</span></p>
+      ${sec('Lỗi mới', 'bad', d.new)}${sec('Đã hết lỗi', 'ok', d.fixed)}${sec('Còn lỗi', 'bad', d.still)}${sec('Chưa đủ dữ liệu (thiếu hoặc bị bỏ qua, không coi là đã hết lỗi)', 'run', d.unknown)}`;
+    $('#cmp').scrollIntoView({ block: 'nearest' });
+  } finally { comparing = false; syncPick(); }
 };
 refresh();
 setInterval(refresh, 4000);

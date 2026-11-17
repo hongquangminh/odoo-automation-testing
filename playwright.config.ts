@@ -22,7 +22,8 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: config.url,
-    actionTimeout: 30_000, // thiếu nút/ô thì báo lỗi kèm locator sau 30 giây, không treo hết 120 giây của cả kịch bản
+    // không đặt thì click/điền chờ tới hết timeout cả kịch bản (2 phút) rồi còn chạy lại 1 lần: một nút sai nhãn làm mất 4 phút
+    actionTimeout: 30_000,
     navigationTimeout: 60_000,
     locale: 'en-US',
     // Trace chứa request đăng nhập (mật khẩu/cookie Odoo); báo cáo được chia sẻ cho QC.

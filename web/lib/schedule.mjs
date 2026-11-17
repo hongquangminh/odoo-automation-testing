@@ -62,7 +62,7 @@ export const CHANNELS = {
     send: (c, text) => post(`https://api.telegram.org/bot${c.telegramToken}/sendMessage`, { chat_id: c.telegramChat, text }),
   },
   zalo: {
-    name: 'Zalo', help: 'Tạo Zalo Bot tại bot.zaloplatforms.com để lấy token, nhắn tin cho bot một lần rồi lấy Chat ID của người nhận.',
+    name: 'Zalo', help: 'Tạo Zalo Bot tại bot.zaloplatforms.com để lấy token; thêm bot vào nhóm Zalo của QC (khuyến nghị) rồi gửi 1 tin trong nhóm đúng lúc đang gọi getUpdates — getUpdates chỉ trả tin đến trong lúc gọi (~30 giây), không giữ tin cũ; Chat ID là message.chat.id, của nhóm có dạng zgr-…',
     fields: [{ key: 'zaloToken', label: 'Bot token', secret: true }, { key: 'zaloChat', label: 'Chat ID' }],
     send: async (c, text) => {
       const r = await post(`https://bot-api.zaloplatforms.com/bot${c.zaloToken}/sendMessage`, { chat_id: c.zaloChat, text });

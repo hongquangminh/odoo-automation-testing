@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { RUNS } from './config.mjs';
-import { DEFAULT_MODEL, ENGINE, scenarioBlocks } from './ai-review.mjs';
+import { DEFAULT_MODEL, ENGINE, isModernModel, scenarioBlocks } from './ai-review.mjs';
 
 const DIR = process.env.QC_CHAT_DIR || join(RUNS, 'chats'); // biến môi trường chỉ để test không ghi vào runs/ thật
 const KEEP = 100; // số tin nhắn giữ lại mỗi cuộc trò chuyện
@@ -213,10 +213,23 @@ export function toModel(history, userText) {
  */
 export async function streamChat(ai, system, messages, onText, signal) {
   if (ai.provider === 'anthropic') {
-    const stream = new Anthropic({ apiKey: ai.apiKey }).messages.stream({ model: ai.model || DEFAULT_MODEL, max_tokens: MAX_ANSWER_TOKENS, system, messages }, { signal });
+    const model = ai.model || DEFAULT_MODEL;
+    // model đời mới: trả lời nhanh hơn (effort low) và có fallback phía máy chủ
+    const modern = isModernModel(model);
+    const client = new Anthropic({ apiKey: ai.apiKey });
+    const stream = modern
+      ? client.beta.messages.stream({ model, max_tokens: MAX_ANSWER_TOKENS, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low' }, system, messages }, { signal })
+      : client.messages.stream({ model, max_tokens: MAX_ANSWER_TOKENS, system, messages }, { signal });
     stream.on('text', onText);
     const final = await stream.finalMessage();
-    return final.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    if (final.stop_reason === 'refusal') throw new Error('AI từ chối trả lời câu hỏi này');
+    const text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    if (final.stop_reason === 'max_tokens') {
+      const note = '\n\n(Lưu ý: câu trả lời đã bị cắt vì vượt giới hạn độ dài của AI. Hãy hỏi ngắn hơn hoặc chia thành nhiều câu.)';
+      onText(note);
+      return text + note;
+    }
+    return text;
   }
   if (!ai.model) throw new Error('Admin chưa chọn model trong trang Cấu hình');
   const base = ((ai.provider === 'openai' && 'https://api.openai.com/v1') || (ai.provider === 'gemini' && 'https://generativelanguage.googleapis.com/v1beta/openai') || ai.baseUrl || '').replace(/\/$/, '');

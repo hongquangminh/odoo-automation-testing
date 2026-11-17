@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -24,7 +24,8 @@ const meta = (id, over = {}) => {
 };
 
 before(async () => {
-  root = mkdtempSync(join(tmpdir(), 'qc-backend-regressions-'));
+  // realpath: trên macOS /var là symlink về /private/var, so sánh đường dẫn trong hook phải cùng dạng
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'qc-backend-regressions-')));
   for (const d of ['web', 'scripts', 'src/bdd']) cpSync(join(SRC, d), join(root, d), { recursive: true });
   cpSync(join(SRC, 'package.json'), join(root, 'package.json'));
   symlinkSync(join(SRC, 'node_modules'), join(root, 'node_modules'));
