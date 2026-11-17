@@ -104,3 +104,37 @@ test('aiGenerateAll: file dài tự chia phần, báo tiến độ, phần lỗi
     srv.close();
   }
 });
+
+test('#173 Dừng huỷ request đang chờ AI (đóng kết nối thật), việc báo đã dừng; dừng trước khi gọi thì không gọi model', async () => {
+  const { createServer } = await import('node:http');
+  const { aiReview } = await import('../lib/ai-review.mjs');
+  let hits = 0, closed;
+  const gotClose = new Promise((r) => { closed = r; });
+  const gateway = createServer((req) => { hits++; req.on('close', closed); }); // không bao giờ trả lời: giống AI đang nghĩ
+  await new Promise((r) => gateway.listen(0, '127.0.0.1', r));
+  try {
+    const ai = { provider: 'custom', baseUrl: `http://127.0.0.1:${gateway.address().port}/v1`, model: 'm', apiKey: 'k' };
+    const text = 'Tính năng: A\n  Kịch bản: B\n    Khi bấm nút "New"\n';
+    const job = startJob({ kind: 'review', projectId: 'p6', by: 'an', file: 'a', work: ({ signal }) => aiReview(text, 'a.feature', ai, { signal }) });
+    while (!hits) await new Promise((r) => setTimeout(r, 10));
+    const t0 = Date.now();
+    assert.equal(stopJob(job.id), true);
+    await gotClose; // máy chủ AI thấy kết nối bị đóng
+    const result = await job.done;
+    assert.ok(Date.now() - t0 < 2000);
+    assert.match(result.errors[0], /Đã dừng/);
+    assert.equal(getJob(job.id, 'p6').status, 'error');
+    // dừng trước khi gọi: nhánh một phần cũng không gọi model
+    const { aiReviewParts } = await import('../lib/ai-review.mjs');
+    let called = 0;
+    await assert.rejects(aiReviewParts(text, async () => { called++; return { summary: '', issues: [] }; }, 'a', { stopped: () => true }), /Đã dừng/);
+    await assert.rejects(aiGenerateAll({ source: 'ngắn', name: 'n', stopped: () => true }), /Đã dừng/);
+    assert.equal(called, 0);
+    assert.equal(hits, 1);
+    // sinh kịch bản cũng huỷ được request đang chờ
+    const gen = startJob({ kind: 'generate', projectId: 'p6', by: 'an', file: 'g', work: ({ signal }) => aiGenerateAll({ source: 'ngắn', name: 'n', ai, signal }) });
+    while (hits < 2) await new Promise((r) => setTimeout(r, 10));
+    stopJob(gen.id);
+    assert.match((await gen.done).errors[0], /Đã dừng/);
+  } finally { gateway.closeAllConnections(); gateway.close(); }
+});

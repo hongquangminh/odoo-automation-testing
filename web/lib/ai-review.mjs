@@ -297,7 +297,7 @@ export function splitFeature(text) {
  */
 export async function aiReviewParts(text, review, name = 'kịch bản', { progress = () => {}, stopped = () => false } = {}) {
   const parts = splitFeature(text);
-  if (parts.length === 1) return review(text);
+  if (parts.length === 1) { if (stopped()) throw new Error('Đã dừng trước khi có phần nào xong'); return review(text); }
   const got = new Array(parts.length);
   let next = 0, done = 0;
   progress(0, parts.length);

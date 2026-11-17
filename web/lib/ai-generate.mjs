@@ -142,17 +142,17 @@ export function onlySkipped(feature) {
  * labels: nhãn thật đọc từ Odoo cho các menu mà bản nháp dùng, để AI sửa một lần nếu có chỗ sai
  * @returns {Promise<{summary: string, notes: string[], feature: string, warnings: string[]}>}
  */
-export async function aiGenerate({ source, name, part, ai, menus = [], roles = [], labels }) {
+export async function aiGenerate({ source, name, part, ai, menus = [], roles = [], labels, signal }) {
   const menuText = menus.length ? `\n\nDanh sách menu có thật trên Odoo:\n${menus.slice(0, MAX_MENUS).join('\n')}` : '';
   const roleText = roles.length ? `\n\nVai trò Odoo khai báo trên môi trường (tên → slug):\n${roles.map((r) => `${r.name} → ${r.slug}`).join('\n')}` : '';
   const user = `Tài liệu test case (${name}${part ? `, phần ${part}` : ''}):\n\n${source}${menuText}${roleText}`;
-  let r = parse(await complete(ai, SYSTEM, SCHEMA, user));
+  let r = parse(await complete(ai, SYSTEM, SCHEMA, user, signal));
   const problems = async (f) => [...checkFeature(f, name), ...(await labels(f)).warnings.filter((w) => !w.startsWith('Không kiểm tra được'))];
   let found = await problems(r.feature);
   if (found.length) {
     // một vòng sửa duy nhất với nhãn thật của Odoo; chỉ nhận bản sửa nếu không tệ hơn về cú pháp
     const { hint } = await labels(r.feature);
-    const fixed = parse(await complete(ai, SYSTEM, SCHEMA, `${user}\n\nBản nháp trước của bạn:\n${r.feature}\n\nMáy phát hiện các vấn đề sau, hãy sửa và trả lại toàn bộ kịch bản (giữ nguyên summary/notes nếu không đổi):\n${found.join('\n')}${hint && `\n\n${hint}`}`));
+    const fixed = parse(await complete(ai, SYSTEM, SCHEMA, `${user}\n\nBản nháp trước của bạn:\n${r.feature}\n\nMáy phát hiện các vấn đề sau, hãy sửa và trả lại toàn bộ kịch bản (giữ nguyên summary/notes nếu không đổi):\n${found.join('\n')}${hint && `\n\n${hint}`}`, signal));
     if (checkFeature(fixed.feature, name).length <= checkFeature(r.feature, name).length) r = fixed;
     found = await problems(r.feature);
   }
@@ -171,17 +171,18 @@ export function mergeFeatures(features) {
  * progress(done, total) báo tiến độ; stopped() true thì thôi nhận phần mới và trả những phần đã xong.
  * @returns {Promise<{summary: string, notes: string[], feature: string, warnings: string[]}>}
  */
-export async function aiGenerateAll({ source, name, ai, menus, roles, labels, progress = () => {}, stopped = () => false }) {
-  if (source.length <= MAX_SOURCE) return aiGenerate({ source, name, ai, menus, roles, labels });
+export async function aiGenerateAll({ source, name, ai, menus, roles, labels, progress = () => {}, stopped = () => false, signal }) {
+  if (stopped()) throw new Error('Đã dừng trước khi có phần nào xong');
+  if (source.length <= MAX_SOURCE) return aiGenerate({ source, name, ai, menus, roles, labels, signal });
   const parts = splitSource(name, source), n = parts.length, got = new Array(n);
   let next = 0, done = 0;
   progress(0, n);
   const worker = async () => {
     while (!stopped() && next < n) {
       const i = next++, p = `${i + 1}/${n}${parts[i].label && ` (${parts[i].label})`}`;
-      const run = () => aiGenerate({ source: parts[i].text, name, part: p, ai, menus, roles, labels }).then((r) => ({ r }), (e) => ({ error: e.message }));
+      const run = () => aiGenerate({ source: parts[i].text, name, part: p, ai, menus, roles, labels, signal }).then((r) => ({ r }), (e) => ({ error: e.message }));
       got[i] = await run();
-      if (got[i].error) got[i] = await run();
+      if (got[i].error && !stopped()) got[i] = await run();
       progress(++done, n);
     }
   };

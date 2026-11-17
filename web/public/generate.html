@@ -108,7 +108,7 @@ function waiting(d) {
     ? `${qcIcon('bot')} File dài nên được chia ${d.total} phần, đã sinh ${d.done}/${d.total}. Có thể đóng trang, kết quả xem lại ở mục Việc AI.`
     : `${qcIcon('bot')} AI đang đọc test case và đối chiếu menu trên Odoo… Có thể đóng trang, kết quả xem lại ở mục Việc AI.`;
 }
-$('#stop').onclick = () => { $('#stop').disabled = true; $('#hint').textContent = 'Đang dừng sau các phần đang chạy…'; fetch('api/job/stop?id=' + encodeURIComponent(jobId), { method: 'POST' }); };
+$('#stop').onclick = () => { $('#stop').disabled = true; $('#hint').textContent = 'Đang dừng…'; fetch('api/job/stop?id=' + encodeURIComponent(jobId), { method: 'POST' }); };
 
 function showResult(d, source) {
   $('#summary').innerHTML = `<b>${qcIcon('bot')} ${esc(d.summary)}</b>${d.menusKnown ? '' : '<p class="muted">Chưa đọc được menu từ Odoo (kiểm tra môi trường trong Cấu hình) nên AI không đối chiếu được tên menu.</p>'}`;
