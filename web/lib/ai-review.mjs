@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
+/** Model Claude đời mới: có fallbacks/effort và trả lời cắt được ở trần cao */
+export const isModernModel = (model) => /^claude-(opus-5|fable-5-[12]|sonnet-5-5)/.test(model);
 const keywords = readFileSync(new URL('../../src/bdd/keywords.json', import.meta.url), 'utf8');
 
 /** Phần mô tả cách bộ máy chạy, dùng chung cho AI kiểm tra và AI sinh kịch bản */
@@ -178,15 +180,17 @@ async function completeOnce(ai, system, schema, user, signal) {
   }
   const model = ai.model || DEFAULT_MODEL;
   // fallbacks/effort chỉ có ở các model Claude đời mới (Opus 5/5.5, Sonnet 5.5, Fable 5.1/5.2)
-  const modern = /^claude-(opus-5|fable-5-[12]|sonnet-5-5)/.test(model);
-  const response = await new Anthropic({ apiKey: ai.apiKey }).beta.messages.create({
+  const modern = isModernModel(model);
+  // stream để trần 64k không bị giới hạn 10 phút của gọi không streaming; phần suy nghĩ ăn vào trần nên 16k dễ cụt
+  const stream = new Anthropic({ apiKey: ai.apiKey }).beta.messages.stream({
     model,
-    max_tokens: 16000,
+    max_tokens: 64000,
     ...(modern && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
     system,
     output_config: { ...(modern && { effort: 'medium' }), format: { type: 'json_schema', schema } },
     messages: [{ role: 'user', content: user }],
   }, { signal });
+  const response = await stream.finalMessage();
   if (response.stop_reason === 'refusal') throw new Error('AI từ chối xử lý nội dung này');
   if (response.stop_reason === 'max_tokens') throw new Error('Nội dung quá dài để AI xử lý một lần, hãy tách thành nhiều file');
   return response.content.find((b) => b.type === 'text')?.text;
