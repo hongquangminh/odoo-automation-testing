@@ -47,3 +47,25 @@ console.log(JSON.stringify({ id, running: current.id, calls, errors, uncaught: u
   assert.equal(result.uncaught, null);
   assert.match(result.errors.join('\n'), /EISDIR/);
 });
+
+test('onDone ném lỗi (ghi lịch ENOSPC) không làm sập server', () => {
+  const result = runFixture(`
+const { startRun, current } = await import('./web/lib/runner.mjs');
+const project = { id: 'default', name: 'Default' }, target = { id: 'dev', name: 'Dev' };
+const errors = [];
+let uncaught = null, called = 0, busyAtCall;
+process.on('uncaughtException', (e) => { uncaught = e; });
+const log = console.error;
+console.error = (...args) => errors.push(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '));
+const id = startRun([], undefined, project, target, { onDone: () => { called++; busyAtCall = current.id; throw new Error('ENOSPC: no space left on device, write'); } });
+const deadline = Date.now() + 5000;
+while (!called && !uncaught && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+console.error = log;
+console.log(JSON.stringify({ id, running: current.id, called, busyAtCall: busyAtCall ?? null, errors, uncaught: uncaught ? String(uncaught) : null }));
+`, { QC_RUN_CMD: 'exit 0' });
+  assert.equal(result.called, 1);
+  assert.equal(result.busyAtCall, null, 'phải nhả bận trước khi gọi onDone');
+  assert.equal(result.running, null);
+  assert.equal(result.uncaught, null, 'lỗi của onDone không được thành uncaught làm sập server');
+  assert.match(result.errors.join('\n'), /Xử lý kết quả lần chạy \S+ lỗi:.*ENOSPC/);
+});

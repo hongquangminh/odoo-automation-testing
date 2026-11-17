@@ -76,7 +76,8 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
     } finally {
       current.id = current.proc = null; // nhả bận trước khi gọi onDone để callback chạy lần kế tiếp không thấy bận
     }
-    onDone?.(final); // luôn gọi 1 lần: AI sửa và lịch đang chờ kết quả để không treo
+    try { onDone?.(final); } // luôn gọi 1 lần: AI sửa và lịch đang chờ kết quả để không treo
+    catch (e) { console.error(`Xử lý kết quả lần chạy ${id} lỗi:`, e); } // callback lỗi (vd ghi lịch ENOSPC) không được làm sập server
   });
   return id;
 }
