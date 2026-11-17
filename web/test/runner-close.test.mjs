@@ -28,19 +28,22 @@ test('lỗi ghi meta.json trong handler close không giữ trạng thái bận',
   const result = runFixture(`
 const { startRun, current } = await import('./web/lib/runner.mjs');
 const project = { id: 'default', name: 'Default' }, target = { id: 'dev', name: 'Dev' };
-const errors = [];
-let uncaught = null, final;
+const errors = [], calls = [];
+let uncaught = null;
 process.on('uncaughtException', (e) => { uncaught = e; });
 const log = console.error;
 console.error = (...args) => errors.push(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '));
-const id = startRun([], undefined, project, target, { onDone: (m) => { final = m; } });
+const id = startRun([], undefined, project, target, { onDone: (m) => { calls.push(m); } });
 const deadline = Date.now() + 5000;
-while (current.id && !uncaught && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+while (!calls.length && !uncaught && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
 console.error = log;
-console.log(JSON.stringify({ id, running: current.id, final: final ?? null, errors, uncaught: uncaught ? String(uncaught) : null }));
+console.log(JSON.stringify({ id, running: current.id, calls, errors, uncaught: uncaught ? String(uncaught) : null }));
 `, { QC_RUN_CMD: BREAK_META });
   assert.equal(result.running, null, 'lần chạy sau vẫn bị báo bận');
-  assert.equal(result.final, null, 'không được gọi onDone với kết quả dở');
+  assert.equal(result.calls.length, 1, 'onDone phải được gọi đúng 1 lần để AI/lịch không treo');
+  assert.equal(result.calls[0].id, result.id);
+  assert.equal(result.calls[0].status, 'failed');
+  assert.match(result.calls[0].note, /^Không ghi được kết quả lần chạy: .*EISDIR/);
   assert.equal(result.uncaught, null);
   assert.match(result.errors.join('\n'), /EISDIR/);
 });
