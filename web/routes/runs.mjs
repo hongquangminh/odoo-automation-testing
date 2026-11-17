@@ -66,6 +66,8 @@ export async function handle({ req, res, p, q, url, session, role, visible, ids,
     if (!/^\d{8}-\d{6}$/.test(id) || !ids.includes(readMeta(id)?.projectId)) return send(res, 404, 'Không có file');
     let f = resolve(RUNS, '.' + p.slice('/runs'.length));
     if (!f.startsWith(join(RUNS, id) + sep)) return send(res, 403, 'Không được phép');
+    // trace Playwright (report/data/*.zip) chứa mật khẩu/cookie Odoo: chỉ admin hệ thống tải được, để mở trace cũ còn sót
+    if (role !== 'admin' && /\.zip$/i.test(f) && f.startsWith(join(RUNS, id, 'report', 'data') + sep)) return send(res, 403, 'Không được phép');
     if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
     return existsSync(f) ? sendFile(res, f) : send(res, 404, 'Không có file');
   }
