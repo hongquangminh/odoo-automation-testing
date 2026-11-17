@@ -8,7 +8,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 VERSIONS=("$@"); [ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(17 18 19)
 IMG=${ODOO_IMAGE_PREFIX:-mirror.gcr.io/library}
-# Chạy được trên máy có sẵn dịch vụ khác (VPS self-hosted runner): mọi container/mạng đều tên ci-*, cổng chỉ mở ở 127.0.0.1 và do Docker chọn, không đụng container khác.
+# Chạy được trên máy có sẵn dịch vụ khác (máy dev, runner tự host): mọi container/mạng đều tên ci-*, cổng chỉ mở ở 127.0.0.1 và do Docker chọn, không đụng container khác.
 # Mặc định mỗi lần chạy dựng mới (kéo image mới nhất) và dọn sạch khi xong. MATRIX_KEEP=1: giữ container giữa các lần chạy cho nhanh (máy dev).
 KEEP=${MATRIX_KEEP:-}
 cleanup() { [ -n "$KEEP" ] && return 0; docker rm -f ci-pg "${VERSIONS[@]/#/ci-o}" >/dev/null 2>&1; docker network rm ci-qn >/dev/null 2>&1; return 0; }
@@ -51,7 +51,8 @@ for v in "${VERSIONS[@]}"; do
     for f in templates/*/*.feature; do cp "$f" "features/_tpl/$(basename "$(dirname "$f")")-$(basename "$f")"; done
   fi
   export ODOO_URL=$URL ODOO_DB="q$v" ODOO_USER=$ADM ODOO_PASSWORD=$ADM CI=1
-  npx bddgen >/dev/null 2>&1
+  # lỗi sinh test phải hiện ra và tính là lỗi, không chạy tiếp với .features-gen cũ của bản trước
+  npx bddgen >/dev/null || { rc=1; rm -rf features/_matrix features/_tpl; continue; }
   npx playwright test --project=qc --project=chromium _matrix tests/sales ${TEMPLATES:+_tpl} --reporter=line --retries=0 || rc=1
   rm -rf features/_matrix features/_tpl
   [ -n "$KEEP" ] || docker rm -f "ci-o$v" >/dev/null 2>&1 # giải phóng RAM trước bản kế tiếp

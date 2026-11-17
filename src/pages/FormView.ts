@@ -43,6 +43,7 @@ export class FormView {
       const shown = (await menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
       throw new Error(`Không có gợi ý nào khớp "${text}"${key ? ` ở ô "${key}"` : ''}: bản ghi này chưa có trong Odoo hoặc tên khác${shown.length ? `. Gợi ý đang hiện: ${shown.slice(0, 5).join(', ')}` : ''}`);
     });
+    // hasText không phân biệt hoa/thường nên so khớp chính xác và kiểm tra giá trị cũng vậy (kịch bản ghi "ncc công ty", Odoo hiện "NCC Công Ty")
     const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`, 'i') });
     const candidates = await exact.count() ? exact : matches;
     if (await candidates.count() !== 1) throw new Error(`Có nhiều gợi ý khớp "${text}". Nhập tên đầy đủ để chọn đúng bản ghi.`);
@@ -84,6 +85,8 @@ export class FormView {
 
   /** Dòng hóa đơn mua ẩn cột Product (cột tùy chọn): bật lên để chọn sản phẩm */
   private async showProductColumn(list: Locator) {
+    // cột đang hiện (nhận theo tên kỹ thuật để không phụ thuộc ngôn ngữ: "Sản phẩm" ở tiếng Việt)
+    if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return;
     if (await list.locator('thead th').filter({ hasText: /^\s*Product\s*$/ }).count()) return;
     if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return; // giao diện không phải tiếng Anh: cột sản phẩm đã hiện
     const toggle = list.locator('.o_optional_columns_dropdown_toggle, .o_optional_columns_dropdown button').first();

@@ -83,7 +83,9 @@ async function translations(request: APIRequestContext, key: string, lang: strin
 }
 
 /** Ngôn ngữ giao diện của tài khoản đang đăng nhập trong `request`. */
-const langOf = new WeakMap<APIRequestContext, string>(); // đổi tài khoản giữa chừng thì tạo request mới nên không bị lệch
+const langOf = new WeakMap<APIRequestContext, string>();
+/** Đăng nhập lại tài khoản khác trên cùng trang (vai trò) vẫn dùng chung `page.request`: quên ngôn ngữ đã nhớ để đọc lại. */
+export const forgetLang = (request: APIRequestContext) => { langOf.delete(request); };
 const currentLang = async (request: APIRequestContext): Promise<string> => {
   const hit = langOf.get(request);
   if (hit) return hit;

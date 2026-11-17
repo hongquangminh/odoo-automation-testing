@@ -58,3 +58,15 @@ test('stat button and payment assertions read the number and the ribbon', async 
   await expectPayment(page, ['Partial']);
   await expect(expectPayment(page, ['Not Paid'], 100)).rejects.toThrow();
 });
+
+test('payment assertion accepts In Payment for Paid and a translated ribbon; stat compares numbers like lines', async ({ page }) => {
+  await page.setContent(`<div class="o_form_view"><button class="oe_stat_button"><span class="o_stat_value">5.00</span><span class="o_stat_text">Units</span></button>
+    <div class="o_widget_web_ribbon"><span class="ribbon">In Payment</span></div></div>`);
+  await expectPayment(page, ['Paid']);
+  await expectStat(page, ['Units'], '5');
+  await page.locator('.ribbon').evaluate((el) => { el.textContent = 'Đã thanh toán'; });
+  await expectPayment(page, ['Paid', 'Đã thanh toán']);
+  await expect(expectPayment(page, ['Partial', 'Thanh toán một phần'], 100)).rejects.toThrow();
+  await page.locator('.ribbon').evaluate((el) => el.remove());
+  await expectPayment(page, ['Not Paid']);
+});

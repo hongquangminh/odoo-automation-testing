@@ -72,7 +72,7 @@ export async function expectStat(page: Page, labels: string[], value: string, ti
     const hit = buttons.find((b) => want.includes(b.label.toLowerCase()));
     return hit ? hit.value : `(không thấy nút "${labels[0]}"; đang có: ${buttons.map((b) => b.label).join(', ') || 'không có nút nào'})`;
   };
-  await expect.poll(read, { timeout }).toBe(value);
+  await expect.poll(async () => comparable(await read()), { timeout }).toBe(comparable(value));
 }
 
 /** Dấu "Paid / In Payment / Partial" trên hóa đơn; "Not Paid" = chưa có dấu nào. "Paid" và "Partial" chấp nhận cả "In Payment": Odoo Enterprise chỉ đổi sang Paid sau khi khớp sao kê ngân hàng, và hóa đơn trả một phần vẫn hiện "In Payment" cho tới lúc đó (bản Community hiện thẳng Paid/Partial). */
