@@ -112,13 +112,20 @@ function render() {
   $('#clear').hidden = !msgs.length;
   if (near) scrollTo(0, document.documentElement.scrollHeight);
 }
-$('#log').addEventListener('click', function (e) {
+$('#log').addEventListener('click', async function (e) {
   var b = e.target.closest('button[data-act]');
   if (!b) return;
   var t = b.parentNode, mi = +t.dataset.m, code = blocks(msgs[mi].content)[+t.dataset.b], q = msgs[mi - 1];
   if (code == null) return;
   if (b.dataset.act === 'copy') { try { navigator.clipboard.writeText(code); b.textContent = 'Đã sao chép'; } catch (x) { b.textContent = 'Không sao chép được'; } return; }
   var path = q && q.file && /\.feature$/.test(q.file) ? q.file : '';
+  if (path && msgs[mi].partial) { // file dài: AI chỉ trả các kịch bản cần sửa, ghép vào file đầy đủ trước khi mở trình soạn thảo
+    b.disabled = true;
+    var r = await fetch('api/chat/merge', { method: 'POST', body: JSON.stringify({ file: path, text: code }) }).then(function (x) { return x.json(); }).catch(function () { return { errors: ['Không kết nối được máy chủ'] }; });
+    b.disabled = false;
+    if (r.errors) return note(r.errors.join(' '));
+    code = r.text;
+  }
   try { sessionStorage.setItem('qc-ai-apply', JSON.stringify({ path: path, text: code })); } catch (x) { b.textContent = 'Trình duyệt không cho chuyển sang trình soạn thảo, hãy bấm Sao chép'; return; }
   location.href = 'editor' + (path ? '?path=' + encodeURIComponent(path) : '');
 });
@@ -136,7 +143,7 @@ async function ask(text, file) {
   var buf = '';
   var onEvent = function (d) {
     if (d.t) { a.content += d.t; }
-    if (d.done) a.checks = d.checks;
+    if (d.done) { a.checks = d.checks; if (d.partial) a.partial = true; }
     if (d.error) a.error = d.error;
   };
   var feed = function (chunk) {

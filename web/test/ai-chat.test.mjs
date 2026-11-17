@@ -8,7 +8,8 @@ import { join } from 'node:path';
 
 process.env.WEB_PASSWORD ??= 'x';
 process.env.QC_CHAT_DIR = mkdtempSync(join(tmpdir(), 'qc-chat-'));
-const { chatSystem, checkBlocks, clearChat, readChat, streamChat, toModel, writeChat } = await import('../lib/ai-chat.mjs');
+const { checkFeature } = await import('../../scripts/check-feature.mjs');
+const { mergeScenarios, chatSystem, checkBlocks, clearChat, readChat, streamChat, toModel, writeChat } = await import('../lib/ai-chat.mjs');
 
 const GOOD = '# language: vi\nTính năng: A\n\n  Kịch bản: B\n    Biết mở menu "Sales > Orders"\n';
 
@@ -23,21 +24,57 @@ test('chatSystem: có tên dự án, bản Odoo, kịch bản, lỗi lần chạ
   assert.match(chatSystem({ project: { name: 'X' }, cases: [], runs: [] }), /Chưa có lần chạy nào/);
 });
 
-test('chatSystem: kịch bản đính kèm quá dài bị từ chối trước khi gọi AI, không gửi bản cắt mất đuôi', async (t) => {
-  let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    calls++;
-    return { ok: true, body: (async function* () { yield Buffer.from('data: [DONE]\n\n'); })() };
-  });
-  const content = GOOD + '#'.repeat(15_000 - GOOD.length - 'TAIL'.length) + 'TAIL';
-  const context = { project: { name: 'X' }, cases: [], runs: [], attached: { path: 'a.feature', text: content, warnings: [] } };
-  assert.ok(chatSystem(context).includes(content));
-  await assert.rejects(async () => streamChat(
-    { provider: 'custom', baseUrl: 'http://offline', model: 'fake' },
-    chatSystem({ ...context, attached: { ...context.attached, text: content + 'x' } }),
-    [{ role: 'user', content: 'Sửa kịch bản này' }], () => {},
-  ), /15[.,]?000.*[Tt]ách/);
-  assert.equal(calls, 0);
+/** File dài kiểu Max: n kịch bản @tc-10001.., chia nhóm */
+const bigFeature = (n) => '# language: vi\nTính năng: Test case theo nhóm\n\n' + Array.from({ length: n }, (_, i) => {
+  const code = 10001 + i;
+  return `  # ===== TC-${code} · ghi chú dài ${'x'.repeat(60)}\n  @tc-${code} @nhom-${i % 2 ? 'b' : 'a'}\n  Kịch bản: TC-${code} Tạo mục số ${code}\n    Biết mở menu "Sales > Orders > Orders"\n    Khi bấm nút "New"\n    Thì kiểm tra thấy chữ "Orders"\n`;
+}).join('\n');
+
+test('chatSystem: file đính kèm quá dài chỉ gửi mục lục + kịch bản được hỏi, đếm đúng cả file', () => {
+  const text = bigFeature(300);
+  assert.ok(text.length > 15_000);
+  const ctx = { project: { name: 'X' }, cases: [{ path: 'features/p/a.feature', app: 'Sales', suite: 'S', tags: ['tc-10001', 'nhom-a'], count: 300 }], attached: { path: 'features/p/a.feature', text, warnings: [] },
+    runs: [{ startedAt: '2026-11-15T01:00:00Z', envName: 'UAT', status: 'failed', stats: { passed: 0, failed: 1 }, tests: [{ status: 'failed', title: 'TC-10250 Tạo mục số 10250', file: 'features/p/a.feature', step: 'bấm nút "New"', error: 'Không thấy "New"' }] }] };
+  const s = chatSystem({ ...ctx, question: 'Vì sao kịch bản "TC-10001 Tạo mục số 10001" bị lỗi?' });
+  assert.ok(s.length < 40_000, String(s.length));
+  assert.match(s, /Tổng số kịch bản trong file: 300/);
+  assert.match(s, /tổng cộng 300 kịch bản/);
+  assert.match(s, /\n300 · @tc-10300 · TC-10300 Tạo mục số 10300/); // mục lục đủ cả file
+  assert.match(s, /nhom-a \(150\)/);
+  assert.ok(s.includes('Kịch bản: TC-10001 Tạo mục số 10001'), 'kịch bản được hỏi có nội dung đầy đủ');
+  assert.ok(s.includes('Kịch bản: TC-10250 Tạo mục số 10250'), 'kịch bản lỗi ở lần chạy gần nhất cũng được kèm');
+  assert.ok(!s.includes('Kịch bản: TC-10100 Tạo mục số 10100'), 'kịch bản không liên quan không gửi');
+  assert.match(s, /10250 Tạo mục số 10250 · ✘ lỗi ở lần chạy gần nhất/);
+  assert.match(s, /chỉ trả lại các kịch bản cần sửa/);
+  assert.ok(!chatSystem({ ...ctx, question: 'hỏi chung', runs: [] }).includes('Kịch bản: TC-10001 Tạo mục số 10001'));
+  assert.match(chatSystem({ ...ctx, question: 'hỏi chung', runs: [] }), /nhờ QC nêu mã/);
+  assert.match(chatSystem({ ...ctx, question: 'tc10002 sai gì' }), /Kịch bản: TC-10002 Tạo mục số 10002/); // mã viết liền cũng khớp
+});
+
+test('chatSystem: danh sách kịch bản của dự án có số kịch bản mỗi file, không liệt kê tag mã từng kịch bản', () => {
+  const s = chatSystem({ project: { name: 'X' }, runs: [], cases: [{ path: 'features/p/a.feature', app: 'Sales', suite: 'S', tags: ['tc-10001', 'tc-10002', 'smoke'], count: 284 }, { path: 'features/p/b.feature', app: 'CRM', suite: 'T', tags: [], count: 16 }] });
+  assert.match(s, /2 file, tổng cộng 300 kịch bản/);
+  assert.match(s, /a\.feature · Sales · S · 284 kịch bản · @smoke\n/);
+});
+
+test('chatSystem: lỗi của kịch bản được hỏi luôn được kể, dù nằm ngoài 15 lỗi đầu', () => {
+  const tests = Array.from({ length: 40 }, (_, i) => ({ status: 'failed', title: `TC-${10001 + i} Mục ${10001 + i}`, file: 'f', step: 's', error: `lỗi số ${10001 + i}` }));
+  const runs = [{ startedAt: '2026-11-15T01:00:00Z', envName: 'UAT', status: 'failed', stats: { passed: 0, failed: 40 }, tests }];
+  assert.ok(!chatSystem({ project: { name: 'X' }, cases: [], runs, question: 'sao lỗi?' }).includes('lỗi số 10040'));
+  assert.ok(chatSystem({ project: { name: 'X' }, cases: [], runs, question: 'Vì sao TC-10040 lỗi?' }).includes('lỗi số 10040'));
+});
+
+test('mergeScenarios: thay đúng kịch bản theo mã, giữ ghi chú #, thêm kịch bản mới ở cuối, các kịch bản khác nguyên vẹn', () => {
+  const full = bigFeature(3);
+  const patch = '@tc-10002 @nhom-b\nKịch bản: TC-10002 Tạo mục số 10002\n  Biết mở menu "CRM > Pipeline"\n\n@tc-99999\nKịch bản: Mới hoàn toàn\n  Biết mở menu "Sales > Orders > Orders"\n';
+  const r = mergeScenarios(full, patch);
+  assert.deepEqual([r.replaced, r.added], [1, 1]);
+  assert.ok(r.text.includes('# ===== TC-10002 · ghi chú dài'), 'giữ ghi chú');
+  assert.ok(r.text.includes('CRM > Pipeline') && r.text.includes('TC-10001 Tạo mục số 10001') && r.text.includes('TC-10003 Tạo mục số 10003'));
+  assert.equal((r.text.match(/Kịch bản:/g) ?? []).length, 4);
+  assert.ok(r.text.trimEnd().endsWith('Biết mở menu "Sales > Orders > Orders"'));
+  assert.equal(checkFeature(r.text, 'x').length, 0);
+  assert.equal(mergeScenarios(full, 'không phải kịch bản').error, 'Đề xuất không có kịch bản nào');
 });
 
 test('lịch sử chat: riêng theo dự án và người dùng, xoá được, chỉ giữ 100 tin cuối', () => {
