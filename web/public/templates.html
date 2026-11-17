@@ -33,7 +33,7 @@
 <div id="list">Đang tải…</div>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const msg = (t, k = 'err') => { const m = $('#msg'); m.className = t ? k : ''; m.textContent = t; };
 async function api(url, opts) {
   const r = await fetch(url, opts);

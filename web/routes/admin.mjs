@@ -1,4 +1,5 @@
 // Cấu hình dự án, môi trường, lịch, thông báo, AI và tài khoản (trang Cấu hình, Tài khoản).
+import { purgeUserChats } from '../lib/ai-chat.mjs';
 import { purgeJobs } from '../lib/ai-jobs.mjs';
 import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
 import { revokeSessions } from '../lib/auth.mjs';
@@ -73,6 +74,7 @@ export async function handle({ req, res, p, session, role, project }) {
     if (req.method === 'POST' && p === '/api/admin/users/delete') {
       if (current.id) return busy(res);
       store.deleteUser(body.user).forEach(purge);
+      purgeUserChats(body.user);
       revokeSessions(body.user);
       return json(res, { users: userRows() });
     }
