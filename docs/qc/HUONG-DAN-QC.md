@@ -30,6 +30,7 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Kiểm tra tồn kho** | Tên sản phẩm | Tồn kho thay đổi so với lúc ghi nhớ (`10`, `+10` hoặc `-4`) | `Mực in (hộp)` / `-4` |
 | **Ghi nhớ mã chứng từ hiện tại** | | | (nhớ mã đơn đang mở, vd `P00008`) |
 | **Nhập mã đã ghi nhớ** | Nhãn ô nhập | | `Auto-Complete` |
+| **Mở bản ghi** | Chữ có trên đúng 1 dòng của danh sách đang mở | | `Phần mềm ERP` (mở tài sản/hóa đơn có sẵn) |
 | **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
 | **Kiểm tra không thấy chữ** | Đoạn chữ không được xuất hiện (test phân quyền) | | `Quotations` |
 | **Đăng nhập với vai trò** | Tên vai trò khai báo trên môi trường | | `Kế toán` |

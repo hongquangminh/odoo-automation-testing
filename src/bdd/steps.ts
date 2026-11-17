@@ -81,6 +81,16 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     if (view) await page.locator(`.o_switch_view.o_${view[1].toLowerCase()}.active`).waitFor({ timeout: 10_000 }).catch(() => {}); // shortcut: tên class đoán từ nhãn, không khớp thì thôi chờ
   },
 
+  // mở một bản ghi có sẵn trong danh sách đang hiện (hóa đơn, tài sản...) theo chữ trên dòng
+  'Mở bản ghi': async ({ page, form }, text) => {
+    form.clearPicked();
+    const rows = page.locator('.o_list_renderer .o_data_row').filter({ hasText: text });
+    await expect(rows.first(), `Không thấy dòng có chữ "${text}" trong danh sách`).toBeVisible();
+    if ((await rows.count()) > 1) throw new Error(`Có ${await rows.count()} dòng khớp "${text}". Ghi đầy đủ hơn để chọn đúng một dòng.`);
+    await rows.first().locator('td:not(.o_list_record_selector):not(.o_handle_cell)').first().click();
+    await expect(page.locator('.o_form_view').first()).toBeVisible();
+  },
+
   'Nhập': async ({ page, form }, label, value) => {
     // ô "Search" của danh sách (không có nhãn trong form): gõ vào thanh tìm kiếm rồi Enter
     if (/^(search|tìm kiếm)$/i.test(label.trim())) {
