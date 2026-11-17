@@ -121,7 +121,15 @@ const aiWait = (el, url, opts, seq = el.aiSeq) => pollAi(url, opts, (d) => {
   if (el.aiSeq !== seq) return;
   if (d.info) { el.innerHTML = aiFixProgressHtml(d, aiStopping.has(d.pending)); } else el.innerHTML = `<div class="ai">${qcIcon('bot')} AI đang đọc kịch bản${d.total > 1 ? `, đã xong ${d.done}/${d.total} phần` : ''}… Có thể đóng trang, kết quả xem lại ở mục <a href="ai-jobs?job=${encodeURIComponent(d.pending)}">Việc AI</a>.
     ${d.total > 1 ? `<button type="button" class="alt" data-stop="${encodeURIComponent(d.pending)}">Dừng</button>` : ''}</div>`;
-  el.querySelector('[data-stop]')?.addEventListener('click', (e) => { e.target.disabled = true; e.target.textContent = 'Đang dừng…'; aiStopping.add(d.pending); fetch('api/job/stop?id=' + e.target.dataset.stop, { method: 'POST' }); });
+  el.querySelector('[data-stop]')?.addEventListener('click', async (e) => {
+    const btn = e.target;
+    btn.disabled = true; btn.textContent = 'Đang dừng…'; aiStopping.add(d.pending);
+    const r = await fetch('api/job/stop?id=' + btn.dataset.stop, { method: 'POST' }).then((x) => x.json()).catch(() => ({ errors: ['Không kết nối được máy chủ'] }));
+    if (!r.errors) return;
+    aiStopping.delete(d.pending);
+    btn.disabled = false; btn.textContent = 'Dừng';
+    el.insertAdjacentHTML('beforeend', `<p class="err">${aiEsc(r.errors.join(' '))}</p>`);
+  });
 });
 async function askAi(el, url, body, onApply) {
   const seq = aiClaim(el);
