@@ -78,10 +78,12 @@ export async function expectStat(page: Page, labels: string[], value: string, ti
 /** Dấu "Paid / In Payment / Partial" trên hóa đơn; "Not Paid" = chưa có dấu nào. "Paid" và "Partial" chấp nhận cả "In Payment": Odoo Enterprise chỉ đổi sang Paid sau khi khớp sao kê ngân hàng, và hóa đơn trả một phần vẫn hiện "In Payment" cho tới lúc đó (bản Community hiện thẳng Paid/Partial). */
 export async function expectPayment(page: Page, labels: string[], timeout = 10_000) {
   const want = labels.map((l) => l.trim().toLowerCase());
+  if (want.includes('chưa thanh toán')) want.push('not paid'); // bản tiếng Việt không có dấu khi chưa thanh toán
   if (want.includes('paid') || want.includes('partial')) want.push('in payment');
   await expect.poll(async () => {
     const ribbons = (await page.locator('.o_form_view .o_widget_web_ribbon .ribbon').filter({ visible: true }).evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim().toLowerCase()))).filter(Boolean);
     const hit = ribbons.find((r) => want.includes(r));
-    return hit ? want[0] : ribbons[0] ?? 'not paid'; // khớp bất kỳ nhãn nào được chấp nhận ("Paid" hoặc "In Payment") thì coi như đúng
+    if (!ribbons.length) return want.includes('not paid') ? want[0] : 'not paid'; // chưa có dấu nào = chưa thanh toán; kịch bản ghi nhãn tiếng Việt thì labels đã kèm "Not Paid"
+    return hit ? want[0] : ribbons[0]; // khớp bất kỳ nhãn nào được chấp nhận ("Paid" hoặc "In Payment") thì coi như đúng
   }, { timeout }).toBe(want[0]);
 }
