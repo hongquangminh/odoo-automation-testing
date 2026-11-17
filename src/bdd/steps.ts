@@ -58,6 +58,14 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
   'Bấm nút': async ({ page, form }, text) => {
     form.clearPicked();
+    // "SHOPEE > Giao dịch": nút nằm trong thẻ có chữ SHOPEE (bảng điều khiển Kế toán có một thẻ cho mỗi sổ nhật ký, nút cùng nhãn lặp ở mọi thẻ)
+    const [cardText, inCard] = text.split('>').map((t) => t.trim());
+    if (inCard) {
+      const card = page.locator('.o_kanban_record').filter({ hasText: cardText });
+      await expect(card, `Cần đúng 1 thẻ có chữ "${cardText}" trên màn hình`).toHaveCount(1);
+      await buttonLocator(card, inCard, await other(page, inCard)).click();
+      return;
+    }
     const major = await odooMajor(page.request);
     // hộp thoại xác nhận "Ok" chỉ có từ Odoo 19; bản cũ hủy luôn nên bỏ qua nếu không thấy hộp thoại
     if (await dismissConfirm(page, text, major)) return;
@@ -137,7 +145,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Sửa dòng': async ({ form }, target, value) => {
     const cell = await form.lineCell(...lineTarget(target));
     await cell.click();
-    const input = cell.locator('input').first();
+    const input = cell.locator('input, select').first();
+    // cột lựa chọn (vd Phương thức tách của Chi phí nhập kho) là ô <select>: chọn theo chữ hiển thị
+    await input.waitFor();
+    if (await input.evaluate((el) => el.tagName === 'SELECT')) {
+      await input.selectOption({ label: value });
+      return input.press('Tab');
+    }
     await input.fill(value);
     await input.press('Tab');
   },
@@ -206,8 +220,20 @@ async function localDate(page: Page, value: string): Promise<string> {
   return date_format.replace('%Y', m[1]).replace('%y', m[1].slice(2)).replace('%m', m[2]).replace('%d', m[3]);
 }
 
+/** Nhãn gọi các ô của dòng thêm nhanh trong Khớp ngân hàng → tên field (ngày là nút chọn ngày, mặc định hôm nay nên chưa hỗ trợ nhập) */
+const QUICK_CREATE_FIELDS: Record<string, string> = {
+  'diễn giải': 'payment_ref', 'nhãn': 'payment_ref', label: 'payment_ref',
+  'đối tượng công nợ': 'partner_id', 'đối tác': 'partner_id', partner: 'partner_id',
+  'số tiền': 'amount', amount: 'amount',
+};
+
 /** Field trên form theo nhãn hiển thị, vd "Customer" / "Khách hàng". Bỏ qua dấu "?" tooltip sau nhãn. */
 async function fieldInput(page: Page, label: string): Promise<Locator> {
+  // dòng "Mới" của màn hình Khớp ngân hàng không có nhãn, chỉ có ô gợi ý chữ: ghép nhãn tiếng Việt/Anh với tên field
+  const quick = page.locator('.o_bank_reconciliation_quick_create');
+  const quickName = QUICK_CREATE_FIELDS[label.trim().toLowerCase()];
+  if (quickName && /\/reconciliation/.test(page.url())) await quick.waitFor({ timeout: 10_000 }).catch(() => {}); // dòng này hiện sau khi bấm Mới một lúc
+  if (quickName && (await quick.count())) return quick.locator(`.o_field_widget[name="${quickName}"] input`).first();
   const names = [label, ...(TEXT_ALIASES[label] ?? []), ...(await other(page, label)), ...(await fieldAliases(page.request, key, label))];
   const labelEl = page.locator('.o_form_view label.o_form_label')
     .filter({ hasText: new RegExp(`^\\s*(${names.map(escapeRegex).join('|')})\\s*\\??\\s*$`, 'i') }).first();

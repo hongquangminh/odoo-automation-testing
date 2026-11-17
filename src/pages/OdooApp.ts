@@ -58,7 +58,8 @@ export class OdooApp {
   }
 
   async waitReady() {
-    await expect(this.page.locator('.o_action_manager .o_view_controller').first()).toBeVisible();
+    // báo cáo kế toán động (Bảng cân đối thử, Công nợ quá hạn...) không dùng list/form/kanban mà có màn hình riêng
+    await expect(this.page.locator('.o_action_manager .o_view_controller, .o_action_manager .o_action.account_report').first()).toBeVisible();
   }
 
   async expectBreadcrumb(text: string | RegExp) {
