@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { chromium } from '@playwright/test';
 
 const SRC = resolve(import.meta.dirname, '..', '..');
 const PORT = 19600 + (process.pid % 300);
@@ -18,7 +19,7 @@ const ADMIN_PW = randomBytes(9).toString('hex');
 const WEB_PW = randomBytes(9).toString('hex');
 const ENV_PW = randomBytes(9).toString('hex');
 
-let root, server, cookie;
+let root, server, cookie, browser;
 let defaultEnvId, projectB, projectBEnvId, projectGone;
 
 const post = (p, body, headers = {}) => fetch(BASE + p, {
@@ -65,6 +66,7 @@ before(async () => {
 });
 
 after(async () => {
+  await browser?.close();
   server?.kill();
   if (root) rmSync(root, { recursive: true, force: true });
 });
@@ -124,5 +126,69 @@ test('issue #176A: POST với x-project/x-env cũ báo 409, không ghi sang targ
     const user = await jsonOf(await post('/api/admin/users', { user: 'tai-khoan-thu', password: ENV_PW, own: false }, { 'x-project': 'khong-ton-tai' }));
     assert.equal(user.status, 200);
     assert.ok(user.body.users.some((u) => u.user === 'tai-khoan-thu'));
+  });
+
+  await t.test('(h) x-env cũ không chặn thao tác chỉ phụ thuộc dự án; route dùng môi trường vẫn chặn', async () => {
+    const staleEnv = { 'x-project': 'default', 'x-env': 'env-da-xoa' };
+    const project = await jsonOf(await post('/api/admin/project', { name: 'Dự án mặc định' }, staleEnv));
+    assert.equal(project.status, 200); // trang Cấu hình vẫn lưu được cấu hình dự án dù môi trường đang chọn đã mất
+    const job = await jsonOf(await post('/api/job/stop?id=khong-co', {}, staleEnv));
+    assert.equal(job.status, 200); // dừng việc AI theo id việc + dự án, không cần môi trường
+    assert.match(job.body.errors[0], /không còn chạy/);
+    assert.equal((await post('/api/stop', {}, staleEnv)).status, 404); // dừng lần chạy theo dự án
+    assert.equal((await post('/api/chat/clear', {}, staleEnv)).status, 200); // xoá lịch sử chat theo dự án
+    const ticket = await jsonOf(await post('/api/ticket', { envId: defaultEnvId, file: FILE, title: 'Kịch bản', url: 'https://example.com/176' }, staleEnv));
+    assert.equal(ticket.status, 200); // ticket dùng body.envId + dự án, không dùng môi trường đang chọn
+    const check = await jsonOf(await post(`/api/check?path=${encodeURIComponent(FILE)}`, GHERKIN('Kiểm tra'), staleEnv));
+    assert.equal(check.status, 409); // kiểm tra nhãn dùng môi trường nên vẫn phải chặn
+  });
+
+  await t.test('(j) tab cũ: 409, tải lại trang thì nav nhận môi trường máy chủ đã chọn và ghi được', async () => {
+    const proj = (await jsonOf(await post('/api/admin/projects', { name: 'Dự án phục hồi' }))).body.id;
+    const env = (await jsonOf(await post('/api/admin/env', { name: 'Dev', url: 'http://127.0.0.1:1', user: 'qc', password: ENV_PW }, { 'x-project': proj }))).body.envs.find((e) => e.name === 'Dev');
+    const path = `features/${proj}/ban-hang/phuc-hoi.feature`;
+    const text = GHERKIN('Sau khi tải lại');
+    browser ??= await chromium.launch();
+    const context = await browser.newContext({ extraHTTPHeaders: { cookie } });
+    try {
+      // chỉ đặt lựa chọn cũ ở lần tải đầu; tải lại phải dùng giá trị nav đã nhận từ /api/state
+      await context.addInitScript(({ proj, env }) => {
+        if (!sessionStorage.getItem('qc-stale-seeded')) {
+          localStorage.setItem('qc_project', proj); localStorage.setItem('qc_env', env);
+          sessionStorage.setItem('qc-stale-seeded', '1');
+        }
+      }, { proj, env: env.id });
+      const page = await context.newPage();
+      await page.goto(BASE + '/');
+      await page.waitForSelector('.qc-top');
+
+      // môi trường đang chọn bị xoá trong lúc trang còn mở
+      assert.equal((await post('/api/admin/env/delete', { id: env.id }, { 'x-project': proj })).status, 200);
+      const before = await page.evaluate(async ({ path, text }) => ({ status: (await fetch('/api/save?path=' + encodeURIComponent(path), { method: 'POST', body: text })).status }), { path, text });
+      assert.equal(before.status, 409);
+
+      await page.reload();
+      await page.waitForSelector('.qc-top');
+      assert.equal(await page.evaluate(() => localStorage.getItem('qc_env')), '');
+      const after = await page.evaluate(async ({ path, text }) => ({ status: (await fetch('/api/save?path=' + encodeURIComponent(path), { method: 'POST', body: text })).status }), { path, text });
+      assert.equal(after.status, 200);
+      assert.match(onDisk(path), /Sau khi tải lại/);
+    } finally { await context.close(); }
+  });
+
+  await t.test('(k) trang Việc AI hiện lỗi khi bấm Dừng mà việc không dừng được', async () => {
+    const id = 'job-thu-dung';
+    writeFileSync(join(root, 'runs/ai-jobs', `${id}.json`), JSON.stringify({ id, kind: 'review', projectId: 'default', by: 'admin', file: 'a.feature', status: 'running', startedAt: new Date().toISOString(), done: 0, total: 1 }));
+    browser ??= await chromium.launch();
+    const context = await browser.newContext({ extraHTTPHeaders: { cookie } });
+    try {
+      const page = await context.newPage();
+      await page.goto(BASE + '/ai-jobs');
+      const stop = page.locator(`[data-stop="${id}"]`);
+      await stop.waitFor();
+      await stop.click();
+      await page.waitForFunction(() => /không còn chạy/.test(document.querySelector('#msg').textContent));
+      assert.equal(await stop.isEnabled(), true);
+    } finally { await context.close(); }
   });
 });

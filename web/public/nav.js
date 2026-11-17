@@ -125,7 +125,9 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   loaded();
   if (!st) return;
   qcUser = st.user;
-  store('qc_project', st.project?.id ?? ''); store('qc_env', st.env ?? '');
+  // nhận dự án/môi trường máy chủ đã chọn (có thể là fallback khi lựa chọn cũ bị xoá) để lời gọi sau không gửi lại id cũ
+  ctx.project = st.project?.id ?? ''; ctx.env = st.env ?? '';
+  store('qc_project', ctx.project); store('qc_env', ctx.env);
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const groups = [['Kiểm thử', [['/dashboard', 'Tổng quan', '<path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-8"/>'], ['/', 'Kịch bản kiểm thử', '<polygon points="6 3 20 12 6 21"/>'], ['/results', 'Kết quả chạy', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
     ['/templates', 'Bộ test mẫu', '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'], ['/generate', 'Sinh bằng AI', '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>'], ['/chat', 'Chat AI', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/>'], ['/editor', 'Soạn kịch bản', '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'], ['/ai-jobs', 'Việc AI', '<path d="M4 6h16M4 12h8M4 18h6"/><circle cx="17" cy="16" r="4"/><path d="M17 14v2l1 1"/>']]],

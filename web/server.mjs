@@ -22,6 +22,8 @@ import * as statics from './routes/static.mjs';
 
 // Mỗi nhóm route kiểm tra method + đường dẫn của mình; nhóm nào đã trả lời (res.headersSent) thì dừng, không nhóm nào thì 404.
 const groups = [statics, runs, admin, ai, chat, cases];
+// Route ghi thật sự dùng môi trường đang chọn; dừng việc/lần chạy, chat, cấu hình dự án, ticket... chỉ cần dự án
+const ENV_WRITE = new Set(['/api/run', '/api/check', '/api/autofill', '/api/suggest', '/api/upload', '/api/template/use', '/api/save', '/api/ai', '/api/ai/fix', '/api/generate', '/api/chat']);
 
 const server = createServer(async (req, res) => {
   let url, p;
@@ -57,7 +59,8 @@ const server = createServer(async (req, res) => {
     // Tab cũ còn giữ dự án/môi trường đã bị xoá hoặc thu quyền: thao tác ghi phải báo lỗi, không lặng lẽ ghi sang target đầu tiên.
     // GET vẫn fallback để mở trang; đăng nhập/ra, tạo dự án và quản lý tài khoản không phụ thuộc dự án đang chọn.
     const noProjectWrite = p === '/api/admin/projects' || p.startsWith('/api/admin/users');
-    if (req.method !== 'GET' && !noProjectWrite && ((wantProject && !pickedProject) || (wantEnv && !project?.envs.some((x) => x.id === wantEnv)))) {
+    const usesEnv = ENV_WRITE.has(p) && !(p === '/api/run' && q('retry')); // chạy lại lỗi dùng môi trường của lần chạy cũ
+    if (req.method !== 'GET' && !noProjectWrite && ((wantProject && !pickedProject) || (usesEnv && wantEnv && !project?.envs.some((x) => x.id === wantEnv)))) {
       return json(res, { errors: ['Dự án hoặc môi trường đang chọn không còn (đã xoá hoặc bị thu quyền). Tải lại trang.'] }, 409);
     }
     const conn = store.conn(env);
