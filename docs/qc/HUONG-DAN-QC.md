@@ -131,6 +131,12 @@ kiểm tra dòng "<chữ trên dòng> > <tên cột>" là "<giá trị>"
 kiểm tra thấy chữ "..."
 ```
 
+**Mẹo khi tài khoản để tiếng Việt (UAT):** ghi nhãn, tên menu, trạng thái đúng chữ đang hiện trên màn hình (vd `Hoá đơn` có dấu "oá", `Mới`, `Xác nhận`, `Đã vào sổ`). Tên sản phẩm cũng theo tiếng Việt đang hiện (vd sản phẩm mã CCDC-MAYIN hiện là "Máy in").
+- `bấm nút "SHOPEE > Giao dịch"`: bấm nút nằm trong thẻ có chữ SHOPEE (bảng điều khiển Kế toán có mỗi sổ nhật ký một thẻ, nút cùng nhãn lặp ở mọi thẻ).
+- `sửa dòng "<dòng> > <cột>" là "<chữ>"` chọn được cả cột dạng danh sách chọn (vd `Phương thức tách` là `Theo số tiền` ở Chi phí nhập kho).
+- Màn hình Khớp ngân hàng: sau `bấm nút "Mới"` nhập các ô bằng nhãn `Số tiền`, `Diễn giải`, `Đối tượng công nợ`, rồi `bấm nút "Thêm & Đóng"`.
+- Ô nhập nhiều giá trị (vd `Lệnh chuyển hàng`): nhập tên đầy đủ của một bản ghi (`HCM-KCL/IN/00151`, không chỉ `HCM-KCL/IN`).
+
 **Vai trò Odoo (test phân quyền):** môi trường trên web QC có thể khai báo nhiều vai trò, mỗi vai trò một tài khoản Odoo. Gắn tag `@vai-tro-<tên viết liền không dấu>` (vd `@vai-tro-ke-toan` cho vai trò "Kế toán") trên `Kịch bản:` hoặc `Tính năng:` để chạy bằng tài khoản đó (tag kịch bản thắng tag tính năng; Excel dùng dòng `Tag`), hoặc dùng bước `đăng nhập với vai trò "Kế toán"` để đổi giữa chừng. Không gắn thì chạy bằng tài khoản chính (vai trò "Mặc định"). Chạy tay không qua web: đặt biến `ODOO_ROLES` (JSON `[{"name","slug","user","password"}]`).
 
 **Tag trong Gherkin:** ghi `@tên-tag` ở dòng ngay trên `Tính năng:` (áp cho mọi kịch bản trong file) hoặc ngay trên `Kịch bản:`, vd `@smoke @hoi-quy`. Tên tag không có dấu cách.

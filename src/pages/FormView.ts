@@ -51,7 +51,10 @@ export class FormView {
     await item.click();
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
-    if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text), 'i'));
+    // ô nhiều giá trị (Lệnh chuyển hàng của Chi phí nhập kho...): chọn xong ô nhập trống và giá trị hiện thành thẻ bên cạnh
+    const tags = input.locator('xpath=ancestor::*[contains(@class,"o_field_many2many_tags")][1]');
+    if (await tags.count()) await expect(tags.locator('.o_tag').filter({ hasText: new RegExp(escapeRegex(text), 'i') }).first()).toBeVisible();
+    else if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text), 'i'));
     if (key) this.picked.set(key, { input, text });
   }
 
@@ -87,12 +90,12 @@ export class FormView {
   private async showProductColumn(list: Locator) {
     // cột đang hiện (nhận theo tên kỹ thuật để không phụ thuộc ngôn ngữ: "Sản phẩm" ở tiếng Việt)
     if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return;
-    if (await list.locator('thead th').filter({ hasText: /^\s*Product\s*$/ }).count()) return;
+    if (await list.locator('thead th').filter({ hasText: /^\s*(Product|Sản phẩm)\s*$/ }).count()) return;
     if (await list.locator('thead th[data-name="product_id"], thead th[data-name="product_template_id"]').count()) return; // giao diện không phải tiếng Anh: cột sản phẩm đã hiện
     const toggle = list.locator('.o_optional_columns_dropdown_toggle, .o_optional_columns_dropdown button').first();
     if (!(await toggle.count())) return;
     await toggle.click();
-    await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: /^\s*Product\s*$/ }).first().click();
+    await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: /^\s*(Product|Sản phẩm)\s*$/ }).first().click();
     await this.page.keyboard.press('Escape');
   }
 
