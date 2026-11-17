@@ -12,6 +12,7 @@ import { odooMajor } from '../odoo-version';
 import { config } from '../config';
 import { OdooRpc } from '../odoo-rpc';
 import { aliases, fieldAliases, menuPath } from './i18n';
+import { parseQty } from './quantity';
 
 /** Nhãn của ngôn ngữ khác đang có trên máy chủ (vd "New" ↔ "Mới"), để kịch bản chạy được dù tài khoản để tiếng nào. */
 const key = `${config.url}|${config.db}`;
@@ -149,7 +150,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Nhập mã đã ghi nhớ': async (f, label) => actions['Nhập'](f, label, recalledCode(f.page)),
 
   'Thêm dòng sản phẩm': async ({ form }, product, qty) => {
-    await form.addProduct(product, qty ? Number(qty) : undefined);
+    await form.addProduct(product, qty ? parseQty(qty) : undefined);
   },
 
   'Sửa dòng': async ({ form }, target, value) => {
@@ -202,7 +203,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     await new PosTerminal(page, (t) => other(page, t)).open(shop);
   },
 
-  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page, (t) => other(page, t)).addProduct(product, Number(qty || 1)),
+  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page, (t) => other(page, t)).addProduct(product, parseQty(qty || 1)),
 
   'Thanh toán': async ({ page }, method) => new PosTerminal(page, (t) => other(page, t)).pay(method),
 

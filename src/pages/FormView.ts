@@ -127,10 +127,15 @@ export class FormView {
     const matches = exact.length ? exact : candidates;
     if (matches.length !== 1) throw new Error(`Có ${matches.length} dòng khớp "${rowText}". Nhập tên đầy đủ để chọn đúng dòng.`);
     const { list, row } = matches[0];
-    const headers = await list.locator('thead th').allInnerTexts();
-    const col = headers.findIndex((h) => h.trim().toLowerCase() === column.trim().toLowerCase());
-    if (col < 0) throw new Error(`Không thấy cột "${column}". Các cột: ${headers.map((h) => h.trim()).filter(Boolean).join(', ')}`);
-    return row.locator('td').nth(col);
+    const headers = list.locator('thead th');
+    const titles = await headers.allInnerTexts();
+    const want = column.trim().toLowerCase();
+    // ưu tiên tiêu đề hiển thị; không khớp thì nhận tên field (th[data-name]) để chạy được trên giao diện đã dịch ("Số lượng")
+    const names = await headers.evaluateAll((els) => els.map((el) => (el.getAttribute('data-name') ?? '').toLowerCase()));
+    const col = titles.findIndex((h) => h.trim().toLowerCase() === want);
+    const at = col < 0 ? names.findIndex((name) => name === want) : col;
+    if (at < 0) throw new Error(`Không thấy cột "${column}". Các cột: ${titles.map((h) => h.trim()).filter(Boolean).join(', ')}`);
+    return row.locator('td').nth(at);
   }
 
   async clickButton(name: string) {

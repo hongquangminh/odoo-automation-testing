@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { FormView } from '../src/pages/FormView';
+import { parseQty } from '../src/bdd/quantity';
 
 const MOCK_HTML = `<!DOCTYPE html>
 <html>
@@ -133,5 +134,49 @@ test.describe('FormView.picked (#114)', () => {
     // Bấm Lưu: không bị điền đè giá trị cũ
     await form.save();
     await expect(input).toHaveValue('');
+  });
+});
+
+test.describe('FormView.lineCell theo tên kỹ thuật (#195)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  const VI_LIST_HTML = `<div class="o_form_view"><div class="o_field_x2many"><div class="o_list_renderer"><table>
+    <thead><tr><th data-name="product_id">Sản phẩm</th><th data-name="product_uom_qty">Số lượng</th><th data-name="price_unit">Đơn giá</th></tr></thead><tbody>
+    <tr class="o_data_row"><td name="product_id">Mực in (hộp)</td><td>2</td><td>20.000</td></tr>
+    </tbody></table></div></div></div>`;
+
+  test('tìm cột theo tên field khi giao diện dịch tiêu đề (Số lượng ↔ product_uom_qty)', async ({ page }) => {
+    await page.setContent(VI_LIST_HTML);
+    const form = new FormView(page);
+    await expect(await form.lineCell('Mực in (hộp)', 'product_uom_qty')).toHaveText('2');
+  });
+
+  test('vẫn tìm được cột theo tiêu đề hiển thị nguyên văn', async ({ page }) => {
+    await page.setContent(VI_LIST_HTML);
+    const form = new FormView(page);
+    await expect(await form.lineCell('Mực in (hộp)', 'Số lượng')).toHaveText('2');
+  });
+
+  test('báo lỗi kèm danh sách tiêu đề đang thấy khi không có cột', async ({ page }) => {
+    await page.setContent(VI_LIST_HTML);
+    const form = new FormView(page);
+    await expect(form.lineCell('Mực in (hộp)', 'quantity')).rejects.toThrow(/Không thấy cột "quantity".*Sản phẩm, Số lượng, Đơn giá/);
+  });
+});
+
+test.describe('parseQty (#195)', () => {
+  test('nhận số thập phân kiểu Việt Nam và số nguyên', () => {
+    expect(parseQty('2,5')).toBe(2.5);
+    expect(parseQty('2.5')).toBe(2.5);
+    expect(parseQty('3')).toBe(3);
+    expect(parseQty(' 10 ')).toBe(10);
+    expect(parseQty(1.5)).toBe(1.5);
+  });
+
+  test('báo lỗi rõ ràng với giá trị không phải số', () => {
+    expect(() => parseQty('abc')).toThrow(/abc/);
+    expect(() => parseQty('1.234,5')).toThrow(/1\.234,5/);
+    expect(() => parseQty('')).toThrow();
+    expect(() => parseQty('NaN')).toThrow(/NaN/);
   });
 });
