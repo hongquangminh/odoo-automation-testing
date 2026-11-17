@@ -11,6 +11,7 @@ Tính năng: Hóa đơn nhà cung cấp (Vendor Bills)
     Và lưu
     Thì kiểm tra trạng thái là "Draft"
     Và kiểm tra trường "Vendor" là "Nhà cung cấp Demo HN"
+    Và kiểm tra dòng "Mực in (hộp) > Quantity" là "3"
 
   Kịch bản: Xác nhận (ghi sổ) hóa đơn nhà cung cấp
     Biết mở menu "Accounting > Vendors > Bills"

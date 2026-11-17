@@ -71,14 +71,16 @@ const tkLabel = (u) => { try { const x = new URL(u); return (x.host + x.pathname
 const ticketLine = (u) => (u ? `${qcIcon('ticket')} <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(tkLabel(u))}</a>` : '<span class="muted">Chưa có ticket</span>'); // link gắn ở trang Kết quả chạy, theo môi trường + kịch bản
 const trendNote = (t) => t.trend === 'new' ? 'Lần chạy trước đạt.' : t.trend === 'unknown' ? 'Chưa đủ lịch sử trong khoảng này để biết là lỗi mới hay lặp lại.' : '';
 
-let loadSeq = 0;
+let loadSeq = 0, lastData = '';
 async function load() {
   const seq = ++loadSeq;
   let r, d;
   try { r = await fetch('api/dashboard?' + new URLSearchParams({ days: $('#days').value, env: $('#env').value || envId || '' })); d = await r.json(); } catch { return; } // mất mạng: nav.js đã báo, lần sau tự thử lại
   if (seq !== loadSeq) return; // đã đổi môi trường/khoảng ngày trong lúc chờ: bỏ kết quả cũ đến trễ, không ghi đè kết quả mới
-  if (!r.ok) { $('#out').textContent = ''; return msg(d.errors.join('\n')); }
+  if (!r.ok) { $('#out').textContent = ''; lastData = ''; return msg(d.errors.join('\n')); }
   msg('');
+  if (JSON.stringify(d) === lastData) return; // tự cập nhật mà số liệu không đổi: không vẽ lại (giữ ô đang focus khi dùng bàn phím)
+  lastData = JSON.stringify(d);
   $('#ctx').textContent = `${$('#env').selectedOptions[0]?.textContent || ''} · ${$('#days').selectedOptions[0].textContent}`;
   const rows = (list, cols, empty) => list.length ? `<table>${list.map(cols).join('')}</table>` : `<p class="muted">${empty}</p>`;
   $('#out').className = '';

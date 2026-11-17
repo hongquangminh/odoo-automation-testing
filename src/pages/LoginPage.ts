@@ -1,5 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { config, findRole } from '../config';
+import { forgetLang } from '../bdd/i18n';
 
 export class LoginPage {
   constructor(private readonly page: Page) {}
@@ -26,6 +27,7 @@ export class LoginPage {
     await this.goto(config.db);
     await this.login(user, password);
     await this.expectLoggedIn();
+    forgetLang(this.page.request); // tài khoản vai trò có thể để ngôn ngữ khác tài khoản chính
   }
 
   async expectLoggedIn() {

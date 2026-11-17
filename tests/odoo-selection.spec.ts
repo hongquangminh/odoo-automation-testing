@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { FormView } from '../src/pages/FormView';
+import { OdooApp } from '../src/pages/OdooApp';
 import { PosTerminal } from '../src/pages/PosTerminal';
 import { expectTextAbsent } from '../src/bdd/assertions';
 
@@ -36,6 +37,32 @@ test('autocomplete allows a unique decorated name and rejects ambiguous partial 
   form = await autocomplete(page, ['Company A VIP', 'Company A Branch']);
   await expect(form.pickAutocomplete(page.locator('input'), 'Company A')).rejects.toThrow(/Company A/);
   await expect(page.locator('input')).toHaveValue('Company A');
+});
+
+test('autocomplete matches names regardless of letter case like the field assertion', async ({ page }) => {
+  let form = await autocomplete(page, ['NCC Công Ty VIP', 'NCC Công Ty']);
+  await form.pickAutocomplete(page.locator('input'), 'ncc công ty');
+  await expect(page.locator('input')).toHaveValue('NCC Công Ty');
+  form = await autocomplete(page, ['[CODE] Mực In']);
+  await form.pickAutocomplete(page.locator('input'), 'mực in');
+  await expect(page.locator('input')).toHaveValue('[CODE] Mực In');
+});
+
+test('product column shown under a translated header is not looked up in the optional column menu', async ({ page }) => {
+  await page.setContent(`<div class="o_form_view"><div class="o_field_x2many"><div class="o_list_renderer"><table>
+    <thead><tr><th data-name="product_id">Sản phẩm</th><th><button class="o_optional_columns_dropdown_toggle" onclick="this.dataset.clicked=1"></button></th></tr></thead>
+    <tbody></tbody></table></div></div></div>`);
+  const form = new FormView(page);
+  await (form as any).showProductColumn(page.locator('.o_list_renderer'));
+  await expect(page.locator('.o_optional_columns_dropdown_toggle')).not.toHaveAttribute('data-clicked', '1');
+});
+
+test('menu item prefers the exact name over a preceding item containing it', async ({ page }) => {
+  await page.setContent(`<div class="o_menu_sections"><button>Configuration</button></div>
+    <div class="o-dropdown--menu"><a class="dropdown-item" onclick="location.hash='putaway'">Putaway Rules</a><a class="dropdown-item" onclick="location.hash='rules'">Rules</a></div>
+    <div class="o_action_manager"><div class="o_view_controller">x</div></div>`);
+  await new OdooApp(page).openMenu('Configuration', 'Rules');
+  await expect(page).toHaveURL(/#rules$/);
 });
 
 test('autocomplete matches regardless of letter case and names the missing record', async ({ page }) => {

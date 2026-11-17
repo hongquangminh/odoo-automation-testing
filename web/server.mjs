@@ -77,5 +77,6 @@ rmSync(join(ROOT, AI_FIX_DIR), { recursive: true, force: true }); // file nháp 
 for (const p of store.db.projects) for (const s of p.schedules ?? []) {
   if (s.last?.status === 'running') store.markSchedule(p.id, s.id, { last: { ...s.last, at: new Date().toISOString(), status: 'failed', note: interruptedNote } });
 }
-setInterval(tickSchedules, 30_000);
+// lỗi trong lịch (đĩa đầy, file bị xoá giữa chừng...) chỉ ghi log: ném ra khỏi setInterval là tắt cả server
+setInterval(() => { try { tickSchedules(); } catch (e) { console.error(e); } }, 30_000);
 server.listen(PORT, () => console.log(`Web QC: http://localhost:${PORT}`));

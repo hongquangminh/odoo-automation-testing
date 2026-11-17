@@ -12,6 +12,9 @@ const KEEP = 100; // số tin nhắn giữ lại mỗi cuộc trò chuyện
 const SEND = 16; // số tin gần nhất gửi kèm cho AI
 const CLIP = 6000; // mỗi tin cũ gửi tối đa chừng này ký tự (bản kịch bản dài đã nằm trong lịch sử)
 const MAX_ATTACHMENT = 15_000;
+// Câu trả lời có thể là cả file đính kèm đã sửa (≤ 15.000 ký tự tiếng Việt, cỡ 5-7 nghìn token) cộng phần suy nghĩ của model đời mới;
+// 4096 cắt cụt khối gherkin. Chỉ tính phí token thật sự sinh ra, nên trần cao không làm tăng chi phí.
+const MAX_ANSWER_TOKENS = 32_000;
 
 /** Lịch sử theo dự án + người dùng. shortcut: file JSON nhỏ, một máy chủ; nâng cấp khi cần chia sẻ hội thoại giữa nhiều người */
 const file = (projectId, user) => join(DIR, String(projectId).replace(/[^\w-]/g, '_'), `${Buffer.from(String(user)).toString('base64url')}.json`);
@@ -107,7 +110,7 @@ export function toModel(history, userText) {
  */
 export async function streamChat(ai, system, messages, onText, signal) {
   if (ai.provider === 'anthropic') {
-    const stream = new Anthropic({ apiKey: ai.apiKey }).messages.stream({ model: ai.model || DEFAULT_MODEL, max_tokens: 4096, system, messages }, { signal });
+    const stream = new Anthropic({ apiKey: ai.apiKey }).messages.stream({ model: ai.model || DEFAULT_MODEL, max_tokens: MAX_ANSWER_TOKENS, system, messages }, { signal });
     stream.on('text', onText);
     const final = await stream.finalMessage();
     return final.content.filter((b) => b.type === 'text').map((b) => b.text).join('');

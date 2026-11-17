@@ -34,14 +34,24 @@ export class OdooApp {
       .or(this.page.locator('.o_menu_sections').getByRole('menuitem', { name: section, exact: true }))
       .first();
     // thanh menu hẹp (Kế toán có nhiều mục) thì Odoo gom bớt mục vào nút "+": mở rộng cửa sổ cho hiện đủ
-    if (!(await top.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
-      await this.page.setViewportSize({ width: 1920, height: 1080 });
+    const visible = () => top.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false);
+    if (!(await visible())) await this.page.setViewportSize({ width: 1920, height: 1080 });
+    // vẫn không đủ chỗ (nhiều mục / nhãn tiếng Việt dài): mục nằm trong nút "+", mở nút đó rồi bấm thẳng mục con, Odoo liệt kê phẳng cả mục con trong đó
+    if (!(await visible()) && (await this.page.locator('.o_menu_sections_more button').count())) {
+      await this.page.locator('.o_menu_sections_more button').click();
+      // shortcut: nhận theo chữ trong menu "+" nên 2 mục trùng tên ở 2 nhóm khác nhau sẽ bấm mục đầu tiên
+      await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: item ?? new RegExp(`^\\s*${escapeRegex(section)}\\s*$`) }).first().click();
+      return this.waitReady();
     }
     await top.click();
     if (item) {
       // đợi màn hình đổi sang menu mới: nếu không, Accounting còn dashboard cũ thì bước kế tiếp bấm nhầm nút của dashboard
       const before = this.page.url();
-      await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: item }).first().click();
+      // khớp nguyên tên trước như openApp: mục ghi "Rules" không được nhận nhầm một mục chứa chữ đó đứng trước (vd "Putaway Rules")
+      const items = this.page.locator('.o-dropdown--menu .dropdown-item');
+      const exact = items.filter({ hasText: new RegExp(`^\\s*${escapeRegex(item)}\\s*$`, 'i') });
+      await items.first().waitFor();
+      await ((await exact.count()) ? exact : items.filter({ hasText: item })).first().click();
       await expect(this.page).not.toHaveURL(before).catch(() => {}); // menu trùng màn hình đang mở thì URL không đổi
     }
     await this.waitReady();

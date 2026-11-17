@@ -328,11 +328,15 @@ $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
 $('#save').onclick = save; // AI chỉ chạy khi QC bấm AI kiểm tra, không tự chạy mỗi lần lưu để khỏi tốn lượt AI
 $('#run').onclick = async () => {
-  const p = await save();
-  if (!p) return;
-  const r = await post('api/run?file=' + encodeURIComponent(p));
-  if (r.errors) return msg(r.errors.join('\n'));
-  location.href = './';
+  const btn = $('#run');
+  btn.disabled = true; // bấm đúp: không lưu và gửi lệnh chạy lần hai (lần hai sẽ báo "Đang có lần chạy khác")
+  try {
+    const p = await save();
+    if (!p) return;
+    const r = await post('api/run?file=' + encodeURIComponent(p));
+    if (r.errors) return msg(r.errors.join('\n'));
+    location.href = './';
+  } finally { btn.disabled = false; }
 };
 
 if (path) {

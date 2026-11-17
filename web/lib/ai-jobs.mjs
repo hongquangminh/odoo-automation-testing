@@ -38,22 +38,32 @@ for (const id of ids()) {
 export const hashText = (t) => createHash('sha1').update(t).digest('hex');
 export function startJob({ kind, projectId, by, file: name, path, input, work }) {
   const meta = { id: randomUUID(), kind, projectId, by, file: name, path, inputHash: input === undefined ? undefined : hashText(input), status: 'running', startedAt: new Date().toISOString(), done: 0, total: 1 };
-  const job = { meta, stop: false, abort: new AbortController() };
+  const job = { meta, stop: false, purged: false, abort: new AbortController() };
   save(meta);
   job.done = work({
-    progress: (done, total, info) => { meta.done = done; meta.total = total; if (info) meta.info = info; save(meta); },
+    progress: (done, total, info) => { meta.done = done; meta.total = total; if (info) meta.info = info; if (!job.purged) save(meta); },
     stopped: () => job.stop,
     signal: job.abort.signal,
   }).then((r) => r, (e) => { console.error(e); return { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI lỗi: ${e.message}`] }; })
     .then((result) => {
       delete meta.info; // chi tiết tiến độ chỉ có nghĩa khi đang chạy
       Object.assign(meta, { status: result.errors ? 'error' : 'done', finishedAt: new Date().toISOString(), result });
-      save(meta);
+      if (!job.purged) save(meta); // dự án đã bị xoá trong lúc chạy: không ghi lại file
       live.delete(meta.id);
       return result;
     });
   live.set(meta.id, job);
   return { id: meta.id, done: job.done };
+}
+
+/** Xoá lịch sử việc AI của dự án (khi xoá dự án): id dự án có thể được dùng lại cho dự án mới, không để người khác thấy kết quả cũ. Việc đang chạy được dừng và không ghi lại */
+export function purgeJobs(projectId) {
+  for (const id of ids()) {
+    const j = live.get(id);
+    if ((j?.meta ?? read(id))?.projectId !== projectId) continue;
+    if (j) { j.stop = true; j.purged = true; j.abort.abort(); live.delete(id); }
+    rmSync(file(id), { force: true });
+  }
 }
 
 /** Việc của dự án (id lạ hoặc dự án khác → undefined); đang chạy thì lấy bản trong bộ nhớ để có tiến độ mới nhất */

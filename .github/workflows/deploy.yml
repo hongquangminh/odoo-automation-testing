@@ -12,6 +12,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Mặc định chỉ đọc; job build/deploy tự xin thêm quyền packages của mình.
+permissions:
+  contents: read
+
 env:
   IMAGE: ghcr.io/${{ github.repository }}
 
@@ -20,6 +24,7 @@ jobs:
     # Runner tự host chạy code của nhánh: PR từ fork không được chạy (repo private nên thường không có)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # treo (vd. cài trình duyệt) thì dừng sớm thay vì chạy tới 6 giờ mặc định
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -48,6 +53,7 @@ jobs:
     # Chỉ main được build image và đổi production; chạy tay ở nhánh khác vẫn chạy kiểm tra nhưng không deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -66,6 +72,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
     concurrency: # một lần deploy vào VPS tại một thời điểm
       group: deploy-production
