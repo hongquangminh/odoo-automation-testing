@@ -1,7 +1,7 @@
 // "Chat AI" của dự án: QC hỏi, AI trả lời dựa trên kịch bản, kết quả chạy gần nhất và bản Odoo của dự án. Chỉ tư vấn, không tự sửa hay lưu gì.
 // Câu trả lời chảy về trình duyệt từng đoạn (streamChat); lịch sử lưu theo dự án + người dùng trong runs/chats/.
 import Anthropic from '@anthropic-ai/sdk';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { RUNS } from './config.mjs';
@@ -29,6 +29,13 @@ export function writeChat(projectId, user, messages) {
 }
 export const clearChat = (projectId, user) => rmSync(file(projectId, user), { force: true });
 /** Xoá hết hội thoại của dự án (khi xoá dự án) */
+/** Xoá lịch sử chat của một người dùng ở mọi dự án (khi xoá tài khoản): tài khoản mới trùng tên không được thấy lại hội thoại cũ */
+export function purgeUserChats(user) {
+  const name = `${Buffer.from(String(user)).toString('base64url')}.json`;
+  let dirs = [];
+  try { dirs = readdirSync(DIR); } catch { return; }
+  for (const d of dirs) rmSync(join(DIR, d, name), { force: true });
+}
 export const purgeChats = (projectId) => rmSync(join(DIR, String(projectId).replace(/[^\w-]/g, '_')), { recursive: true, force: true });
 
 /** Bản Odoo của môi trường (đọc từ web/session/authenticate, nhớ 10 phút); không đọc được thì '' */

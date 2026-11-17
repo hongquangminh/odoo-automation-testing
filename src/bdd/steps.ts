@@ -15,6 +15,12 @@ import { aliases, fieldAliases, menuPath } from './i18n';
 
 /** Nhãn của ngôn ngữ khác đang có trên máy chủ (vd "New" ↔ "Mới"), để kịch bản chạy được dù tài khoản để tiếng nào. */
 const key = `${config.url}|${config.db}`;
+/** Số lượng trong kịch bản: dùng dấu chấm thập phân ("2.5"); chữ hay dấu phẩy làm Number() ra NaN và ô bị gõ "NaN" nên báo lỗi rõ ngay */
+const quantity = (text: string): number => {
+  const n = Number(String(text).trim());
+  if (!Number.isFinite(n)) throw new Error(`Số lượng "${text}" không đọc được: nhập số, dùng dấu chấm cho số thập phân (ví dụ 2.5)`);
+  return n;
+};
 const other = (page: Page, text: string) => aliases(page.request, key, text);
 
 /**
@@ -139,7 +145,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Nhập mã đã ghi nhớ': async (f, label) => actions['Nhập'](f, label, recalledCode(f.page)),
 
   'Thêm dòng sản phẩm': async ({ form }, product, qty) => {
-    await form.addProduct(product, qty ? Number(qty) : undefined);
+    await form.addProduct(product, qty ? quantity(qty) : undefined);
   },
 
   'Sửa dòng': async ({ form }, target, value) => {
@@ -192,7 +198,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     await new PosTerminal(page, (t) => other(page, t)).open(shop);
   },
 
-  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page, (t) => other(page, t)).addProduct(product, Number(qty || 1)),
+  'Chọn sản phẩm': async ({ page }, product, qty) => new PosTerminal(page, (t) => other(page, t)).addProduct(product, quantity(qty || '1')),
 
   'Thanh toán': async ({ page }, method) => new PosTerminal(page, (t) => other(page, t)).pay(method),
 

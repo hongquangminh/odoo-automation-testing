@@ -9,7 +9,7 @@ on:
   schedule:
     - cron: '0 18 * * *' # 18:00 UTC = 01:00 giờ Việt Nam; chỉ chạy trên nhánh main
   pull_request:
-    paths: ['src/**', 'templates/**', 'playwright.config.ts', 'scripts/odoo-matrix.sh', 'scripts/matrix/**', '.github/workflows/odoo-matrix.yml']
+    paths: ['src/**', 'templates/**', 'playwright.config.ts', 'package.json', 'package-lock.json', 'scripts/odoo-matrix.sh', 'scripts/matrix/**', '.github/workflows/odoo-matrix.yml']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

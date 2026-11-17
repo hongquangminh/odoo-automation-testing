@@ -67,8 +67,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
     const done = withResults({ ...meta, status: stoppedBy ? 'stopped' : code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
     const final = stoppedBy ? { ...done, note: `Đã dừng bởi ${stoppedBy}${done.tests ? `, ${done.tests.filter((t) => t.status !== 'skipped').length} kịch bản đã chạy xong trước khi dừng` : ''}` }
       : done.tests ? done : { ...done, note: spawnError ? `Không chạy được: ${spawnError.message}` : logReason(join(dir, 'log.txt')) };
-    writeMeta(id, final);
-    current.id = current.proc = null;
+    try { writeMeta(id, final); } finally { current.id = current.proc = null; } // ghi lỗi (đĩa đầy...) cũng không để các lần chạy sau báo bận mãi
     onDone?.(final);
   });
   return id;
