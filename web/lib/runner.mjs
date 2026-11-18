@@ -92,7 +92,7 @@ export function stopRun(by) {
 }
 
 /** Chạy theo lịch: kiểm tra mỗi 30 giây, đến giờ mà đang có lần chạy khác thì đợi (tối đa GRACE_MIN phút) vì dùng chung 1 tài khoản Odoo */
-function runSchedule(p, s, key, skipNote) {
+async function runSchedule(p, s, key, skipNote) {
   const env = p.envs.find((e) => e.id === s.envId);
   const cfg = store.notifyConf(p);
   const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(p.tickets) }))
@@ -104,7 +104,7 @@ function runSchedule(p, s, key, skipNote) {
   const conn = env && store.conn(env);
   if (skipNote) return fail(skipNote);
   if (!conn?.odooUrl || !conn.odooUser || !conn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
-  const files = listCases(p.id).filter((c) => !s.tag || c.tags.includes(s.tag)).map((c) => c.path);
+  const files = (await listCases(p.id)).filter((c) => !s.tag || c.tags.includes(s.tag)).map((c) => c.path);
   if (!files.length) return fail(s.tag ? `Không có kịch bản nào gắn tag @${s.tag}` : 'Dự án chưa có kịch bản nào');
   const id = startRun(files, s.tag || undefined, p, env, {
     by: `Lịch: ${s.name}`,
@@ -118,7 +118,7 @@ function runSchedule(p, s, key, skipNote) {
 export function tickSchedules() {
   for (const p of store.db.projects) for (const s of p.schedules ?? []) {
     const due = dueSlot(s);
-    if (due?.expired) runSchedule(p, s, due.key, 'Bỏ qua lần chạy này: server tắt hoặc đang chạy test khác quá lâu so với giờ hẹn');
-    else if (due && !current.id) runSchedule(p, s, due.key);
+    if (due?.expired) void runSchedule(p, s, due.key, 'Bỏ qua lần chạy này: server tắt hoặc đang chạy test khác quá lâu so với giờ hẹn');
+    else if (due && !current.id) void runSchedule(p, s, due.key);
   }
 }

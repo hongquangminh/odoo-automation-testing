@@ -18,7 +18,7 @@ export async function handle({ req, res, p, q, url, session, role, visible, ids,
       role, user: session.user, aiEnabled: aiReady(aiOf(project)), running: current.id, runningInternal: !!(current.id && readMeta(current.id)?.internal), canConfig: role === 'admin' || store.selfManaged(session.user),
       projects: visible.map(({ id, name, owner }) => ({ id, name, private: !!owner })), project: project && { id: project.id, name: project.name },
       envs: project?.envs.map(({ id, name, url, roles = [] }) => ({ id, name, url, roles: roles.map((r) => r.name) })) ?? [], env: env?.id ?? null,
-      tickets: project?.tickets ?? [], cases: project ? listCases(project.id) : [], runs: runs.slice(0, 50), hist: histories(forEnv(runs, env?.id)), // lịch sử theo môi trường đang chọn
+      tickets: project?.tickets ?? [], cases: project ? await listCases(project.id) : [], runs: runs.slice(0, 50), hist: histories(forEnv(runs, env?.id)), // lịch sử theo môi trường đang chọn
       owners: Object.fromEntries(visible.filter((x) => x.owner).map((x) => [x.id, x.owner])), // admin hệ thống thấy dự án riêng: nhãn "riêng của ..."
     });
   }
@@ -41,7 +41,7 @@ export async function handle({ req, res, p, q, url, session, role, visible, ids,
     const envId = q('env') === 'all' ? null : q('env') || env?.id;
     const days = Math.min(Math.max(Number(q('days')) || 30, 1), 365);
     const from = new Date(Date.now() - days * 864e5).toISOString();
-    const d = dashboard(runsBetween(project.id, envId, from), appOf(project.id)), ticketOf = ticketIndex(project.tickets);
+    const d = dashboard(runsBetween(project.id, envId, from), await appOf(project.id)), ticketOf = ticketIndex(project.tickets);
     d.failing.forEach((t) => { t.ticket = ticketOf(t.envId, t); });
     return json(res, { ...d, failedSchedules: failedSchedules(project.schedules, project.envs, envId, from), env: envId, period: days });
   }
@@ -58,7 +58,7 @@ export async function handle({ req, res, p, q, url, session, role, visible, ids,
       name = `ket-qua-${project.id}-${new Date().toISOString().slice(0, 10)}.xlsx`;
     }
     if (!runs?.length) return json(res, { errors: ['Không có lần chạy nào để xuất'] }, 404);
-    return send(res, 200, await exportRuns(runs, appOf(runs[0].projectId), ticketIndex(store.project(runs[0].projectId)?.tickets)), MIME['.xlsx'], name);
+    return send(res, 200, await exportRuns(runs, await appOf(runs[0].projectId), ticketIndex(store.project(runs[0].projectId)?.tickets)), MIME['.xlsx'], name);
   }
   if (req.method === 'GET' && p.startsWith('/runs/')) {
     // chỉ phục vụ thư mục của lần chạy thuộc dự án được phép (runs/ còn chứa cấu hình đã mã hoá, khoá, file tạm)
@@ -93,7 +93,7 @@ export async function handle({ req, res, p, q, url, session, role, visible, ids,
     }
     if (!conn.odooUrl || !conn.odooUser || !conn.odooPassword) return json(res, { errors: [env ? `Môi trường "${env.name}" chưa đủ thông tin: admin vào Cấu hình dự án, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu` : 'Dự án chưa có môi trường Odoo nào: admin vào Cấu hình dự án để thêm'] }, 400);
     const tag = q('tag');
-    const files = tag ? listCases(project.id).filter((c) => c.tags.includes(tag)).map((c) => c.path)
+    const files = tag ? (await listCases(project.id)).filter((c) => c.tags.includes(tag)).map((c) => c.path)
       : url.searchParams.getAll('file').map(qc).filter((f) => f && existsSync(join(ROOT, f)));
     if (!files.length) return json(res, { errors: [tag ? `Không có kịch bản nào gắn tag @${tag}` : 'Chọn ít nhất 1 kịch bản'] }, 400);
     return json(res, { id: startRun(files, tag || undefined, project, env) });

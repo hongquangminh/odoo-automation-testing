@@ -20,7 +20,7 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
     const text = (await readBody(req)).toString('utf8');
     const name = basename(q('path') || 'kịch bản');
     const path = qc(q('path'));
-    const errors = path?.endsWith('.feature') ? check(path, Buffer.from(text)) : checkFeature(text, name);
+    const errors = path?.endsWith('.feature') ? await check(path, Buffer.from(text)) : checkFeature(text, name);
     const labels = errors.length ? { warnings: [], fixes: quickFixes(text, name) } : await scanLabels(conn, text, name);
     return json(res, { errors, ...labels });
   }
@@ -36,7 +36,7 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
     const path = qc(name.endsWith('.xlsx') ? `testcases/${project.id}/${name}` : `features/${project.id}/${name}`);
     if (!path) return json(res, { errors: ['Chỉ nhận file .xlsx hoặc .feature'] }, 400);
     if (q('dry')) { // xem trước, không ghi: tên kịch bản trong file và file này có thay file cũ không
-      const { errors, text } = convert(path, await readBody(req));
+      const { errors, text } = await convert(path, await readBody(req));
       return json(res, { errors, path, exists: existsSync(join(ROOT, path)), scenarios: [...text.matchAll(/^\s*(?:Kịch bản|Scenario)\s*:\s*(.+?)\s*$/gm)].map((x) => x[1]) });
     }
     if (current.id) return busy(res);

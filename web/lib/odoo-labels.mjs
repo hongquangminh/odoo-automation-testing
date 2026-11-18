@@ -15,11 +15,22 @@ const TTL = 10 * 60e3;
 const cache = new Map();
 async function cached(key, fn) {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) return hit.value;
-  const value = await fn();
-  cache.set(key, { at: Date.now(), value });
-  return value;
+  if (hit?.value !== undefined && Date.now() - hit.at < TTL) return hit.value;
+  if (hit?.promise) return hit.promise;
+  const promise = (async () => {
+    try {
+      const value = await fn();
+      cache.set(key, { at: Date.now(), value });
+      return value;
+    } catch (e) {
+      cache.delete(key);
+      throw e;
+    }
+  })();
+  cache.set(key, { at: Date.now(), promise });
+  return promise;
 }
+export const cachedTestable = cached;
 const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 const unescape = (s) => s.replace(/&(quot|amp|lt|gt|apos|#\d+);/g, (_, e) => ({ quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" })[e] ?? String.fromCharCode(e.slice(1)));
 

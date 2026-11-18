@@ -16,12 +16,12 @@ import { aiOf, store } from '../lib/store.mjs';
 /** Xoá dữ liệu trên đĩa của dự án đã xoá, cả việc AI: id dự án (slug của tên) có thể được dùng lại cho dự án mới */
 const purge = (id) => { purgeRuns(id); purgeJobs(id); };
 
-const adminView = (p, listUsers) => ({
+const adminView = async (p, listUsers) => ({
   id: p.id, name: p.name, owner: p.owner ?? null, providers: PROVIDERS, defaultModel: DEFAULT_MODEL,
   ai: { provider: p.ai.provider || 'anthropic', baseUrl: p.ai.baseUrl, model: p.ai.model, hasKey: !!store.unseal(p.ai.apiKey) },
   envs: p.envs.map((e) => ({ id: e.id, name: e.name, url: e.url, db: e.db, user: e.user, data: e.data ?? {}, hasPassword: !!store.unseal(e.password), roles: (e.roles ?? []).map((r) => ({ name: r.name, slug: slug(r.name), user: r.user, hasPassword: !!store.unseal(r.password) })) })),
   schedules: (p.schedules ?? []).map((s) => { const due = dueSlot(s); return { ...s, next: nextRun(s), waiting: !!due && !due.expired }; }), // waiting: đã đến giờ nhưng chờ lần chạy khác xong
-  tags: [...new Set(listCases(p.id).flatMap((c) => c.tags))].sort(),
+  tags: [...new Set((await listCases(p.id)).flatMap((c) => c.tags))].sort(),
   channels: CHANNEL_INFO, notify: { baseUrl: p.notify?.baseUrl ?? '', values: Object.fromEntries(CHANNEL_INFO.flatMap((c) => c.fields.map((f) => [f.key, f.secret ? !!store.unseal(p.notify?.[f.key]) : p.notify?.[f.key] ?? '']))) }, // ô bí mật chỉ báo đã có hay chưa
   users: listUsers && !p.owner ? Object.entries(store.db.users).map(([name, u]) => ({ user: name, managed: !!u.hash, own: !!u.own, assigned: u.projects.includes(p.id) })) : [],
 });
@@ -124,7 +124,7 @@ export async function handle({ req, res, p, session, role, project }) {
       return json(res, { users: userRows() });
     }
     if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);
-    const view = () => json(res, adminView(project, !self));
+    const view = async () => json(res, await adminView(project, !self));
     if (req.method === 'GET' && p === '/api/admin/project') return view();
     if (req.method === 'POST' && p === '/api/admin/project') {
       // body.ai = null hoặc sai kiểu: store truy cập thuộc tính trực tiếp nên phải chặn ở đây, không để lỗi máy chủ

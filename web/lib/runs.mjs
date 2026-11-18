@@ -27,7 +27,7 @@ export const withTests = (m) => (m.status === 'running' ? { ...m, progress: read
 /** Lần chạy của dự án, lọc theo môi trường (null = tất cả) và khoảng thời gian [from, to) dạng ISO */
 export const runsBetween = (projectId, envId, from, to) => listRuns(projectId, Infinity).filter((m) => (!envId || m.envId === envId) && (!from || m.startedAt >= from) && (!to || m.startedAt < to));
 /** Phân hệ Odoo của file kịch bản trong 1 dự án */
-export const appOf = (projectId) => { const apps = Object.fromEntries(listCases(projectId).map((c) => [c.path, c.app])); return (file) => apps[file] || 'Khác'; };
+export const appOf = async (projectId) => { const apps = Object.fromEntries((await listCases(projectId)).map((c) => [c.path, c.app])); return (file) => apps[file] || 'Khác'; };
 /** Thêm kết quả theo kịch bản từ result.json; lần chạy cũ (trước khi có tính năng này) được bổ sung 1 lần */
 export function withResults(meta) {
   const dir = join(RUNS, meta.id);
