@@ -93,7 +93,6 @@ const effectiveAi = (ai) => aiTarget(aiOf({ ai }));
 
 /** Bỏ qua kiểm SSRF chỉ khi đích thực gọi (aiTarget) trùng hệt; không dùng isSameAiTarget/origin (#107). */
 function sameAiTarget(prev, next) {
-  if (isSameAiTarget(prev, next)) return true;
   const a = effectiveAi(prev), b = effectiveAi(next);
   return !a.error && !b.error && a.provider === b.provider && a.base === b.base;
 }
