@@ -1,6 +1,8 @@
 // issue #198 mục 3–4: không chặn event loop, cache chuyển đổi/mtime, single-flight Odoo, cache parse job
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { finished } from 'node:stream/promises';
+import { Writable } from 'node:stream';
 import { readFile } from 'node:fs/promises';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,8 +13,23 @@ import ExcelJS from 'exceljs';
 process.env.WEB_PASSWORD ??= 'x';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const casesSrc = await readFile(new URL('../lib/cases.mjs', import.meta.url), 'utf8');
+const staticSrc = await readFile(new URL('../routes/static.mjs', import.meta.url), 'utf8');
+const { handle: staticRoute } = await import('../routes/static.mjs');
 const { convert, asGherkin, __getSpawnCount, __resetSpawnCount } = await import('../lib/cases.mjs');
 const { client, menuPaths } = await import('../lib/odoo-labels.mjs');
+
+async function fetchMau() {
+  const req = { method: 'GET' };
+  const chunks = [];
+  const res = Object.assign(new Writable({ write(c, _, cb) { chunks.push(c); cb(); } }), { headers: {} });
+  res.writeHead = (code, h) => { res.statusCode = code; res.headers = h; };
+  const on = {};
+  res.on = (ev, fn) => { (on[ev] ||= []).push(fn); return res; };
+  res.emit = (ev, ...a) => on[ev]?.forEach((fn) => fn(...a));
+  await staticRoute({ req, res, p: '/mau.xlsx' });
+  await finished(res);
+  return { status: res.statusCode, buf: Buffer.concat(chunks) };
+}
 
 async function makeXlsx() {
   const workbook = new ExcelJS.Workbook();
@@ -21,6 +38,21 @@ async function makeXlsx() {
   sheet.addRow([1, 'Lưu', '', '']);
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
+
+test('mau.xlsx: không execFileSync, tải được trong lúc timer chạy', async () => {
+  assert.doesNotMatch(staticSrc, /execFileSync/);
+  let ticks = 0;
+  const t = setInterval(() => { ticks++; }, 10);
+  const t0 = Date.now();
+  const { status, buf } = await fetchMau();
+  const elapsed = Date.now() - t0;
+  clearInterval(t);
+  assert.equal(status, 200);
+  assert.ok(ticks >= Math.max(3, Math.floor(elapsed / 15) - 3));
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  assert.ok(wb.worksheets.length > 0);
+});
 
 test('cases: convert bất đồng bộ, không còn execFileSync', async () => {
   assert.doesNotMatch(casesSrc, /execFileSync/);
