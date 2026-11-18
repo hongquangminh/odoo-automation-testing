@@ -16,7 +16,7 @@ const RUN_CMD = process.env.QC_RUN_CMD || 'npm run pretest --silent && npx playw
 const CHILD_ENV = /^(PATH|HOME|USER|SHELL|LANG|TZ|TMPDIR|CI|FORCE_COLOR|(NODE|PLAYWRIGHT|ODOO|QC|LC|NPM|npm)_.*|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|SSL_CERT_.*)$/;
 export const childEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => CHILD_ENV.test(k)));
 /** Lần chạy hiện tại: id + tiến trình test của nó ({ child, stoppedBy }; nút Dừng ngắt nhóm tiến trình này). Chạy lần lượt vì dùng chung 1 tài khoản Odoo */
-export const current = { id: null, proc: null };
+export const current = { id: null, proc: null, starting: false };
 
 /** Không có result.json = lỗi trước khi chạy test (cấu hình, chuyển Excel...): lấy dòng lỗi cuối trong log để QC biết lý do */
 function logReason(log) {
@@ -27,7 +27,10 @@ function logReason(log) {
 
 /** `internal` = lần chạy thử của "AI sửa và chạy thử": không hiện trong lịch sử/thống kê của QC; `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
 export function startRun(files, tag, project, target, { by, retryOf, titles, internal, onDone } = {}) {
+  if (current.id || current.starting) return null;
+  current.starting = true;
   let id, dir;
+  try {
   for (let at = Date.now(); ; at += 1000) {
     id = new Date(at).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
     dir = join(RUNS, id);
@@ -80,6 +83,12 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
     catch (e) { console.error(`Xử lý kết quả lần chạy ${id} lỗi:`, e); } // callback lỗi (vd ghi lịch ENOSPC) không được làm sập server
   });
   return id;
+  } catch (e) {
+    current.id = current.proc = null;
+    throw e;
+  } finally {
+    current.starting = false;
+  }
 }
 
 /** Dừng lần chạy đang diễn ra: SIGINT cho Playwright kịp ghi báo cáo phần đã chạy, 15 giây sau còn sống thì ngắt hẳn cả nhóm tiến trình */
@@ -106,6 +115,7 @@ async function runSchedule(p, s, key, skipNote) {
   if (!conn?.odooUrl || !conn.odooUser || !conn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
   const files = (await listCases(p.id)).filter((c) => !s.tag || c.tags.includes(s.tag)).map((c) => c.path);
   if (!files.length) return fail(s.tag ? `Không có kịch bản nào gắn tag @${s.tag}` : 'Dự án chưa có kịch bản nào');
+  if (current.id) return;
   const id = startRun(files, s.tag || undefined, p, env, {
     by: `Lịch: ${s.name}`,
     onDone: (m) => {
@@ -113,12 +123,14 @@ async function runSchedule(p, s, key, skipNote) {
       if (m.status !== 'passed' || !s.onlyFail) notify(m);
     },
   });
+  if (!id) return;
   store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), runId: id, status: 'running' } });
 }
+const runErr = (e) => console.error(e);
 export function tickSchedules() {
   for (const p of store.db.projects) for (const s of p.schedules ?? []) {
     const due = dueSlot(s);
-    if (due?.expired) void runSchedule(p, s, due.key, 'Bỏ qua lần chạy này: server tắt hoặc đang chạy test khác quá lâu so với giờ hẹn');
-    else if (due && !current.id) void runSchedule(p, s, due.key);
+    if (due?.expired) runSchedule(p, s, due.key, 'Bỏ qua lần chạy này: server tắt hoặc đang chạy test khác quá lâu so với giờ hẹn').catch(runErr);
+    else if (due && !current.id) runSchedule(p, s, due.key).catch(runErr);
   }
 }

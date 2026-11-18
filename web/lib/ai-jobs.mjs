@@ -9,7 +9,7 @@ const DIR = process.env.QC_AI_JOBS_DIR || join(RUNS, 'ai-jobs'); // biến môi 
 const KEEP_MS = 14 * 24 * 3600_000;
 mkdirSync(DIR, { recursive: true });
 const live = new Map(); // id → { meta, done: Promise, stop: boolean }; shortcut: chỉ 1 máy chủ, chưa tiếp tục việc đang dở sau khi khởi động lại
-const diskCache = new Map(); // id → { mtimeMs, size, meta }
+const diskCache = new Map(); // id → { mtimeMs, size, meta }; shortcut: chưa theo inode/ctime, thay file ngoài tiến trình cùng size có thể giữ bản cũ đến khi save/purge
 let diskReadCount = 0;
 export const __getReadCount = () => diskReadCount;
 export const __resetReadCount = () => { diskReadCount = 0; };

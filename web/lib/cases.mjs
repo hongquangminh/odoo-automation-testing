@@ -26,6 +26,16 @@ async function runExcelToFeature(filePath, pipe) {
 }
 
 const gherkinByFile = new Map(); // path → { mtimeMs, size, text }
+const gherkinBusy = new Map(); // path|sig → Promise
+const saveQueue = new Map(); // projectId → Promise
+
+const fileSig = (st) => `${st.mtimeMs}|${st.size}`;
+const withSave = (projectId, fn) => {
+  const prev = saveQueue.get(projectId) ?? Promise.resolve();
+  const job = prev.then(fn, fn);
+  saveQueue.set(projectId, job);
+  return job.finally(() => { if (saveQueue.get(projectId) === job) saveQueue.delete(projectId); });
+};
 
 /** Đường dẫn kịch bản QC được phép (tính từ thư mục gốc): testcases/<dự án>/<tên>.xlsx hoặc features/<dự án>/**.feature, <dự án> phải nằm trong `ids`. Chặn ../ và file sinh tự động. */
 export function qcPath(rel, ids) {
@@ -37,22 +47,28 @@ export function qcPath(rel, ids) {
   return null;
 }
 const walk = (dir) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`) : []);
-const infoCache = new Map(); // path → { mtime, tags, app, suite }; Excel phải chuyển đổi mới đọc được nên chỉ đọc lại khi file đổi
-async function info(path, mtime) {
+const infoCache = new Map(); // path → { sig, tags, app, suite }
+async function info(path, sig) {
   const hit = infoCache.get(path);
-  if (hit?.mtime === +mtime) return hit;
-  let i = { tags: [], app: 'Khác', suite: '', count: 0 };
-  try { i = caseInfo(await asGherkin(path)); } catch {}
-  infoCache.set(path, { ...i, mtime: +mtime });
-  return i;
+  if (hit?.sig === sig) return hit;
+  try {
+    const i = caseInfo(await asGherkin(path));
+    const row = { ...i, sig };
+    infoCache.set(path, row);
+    return row;
+  } catch {
+    return { tags: [], app: 'Khác', suite: '', count: 0 };
+  }
 }
 export const listCases = async (id) => {
   const paths = [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter((f) => qcPath(f, [id])).sort();
   const out = [];
   for (const path of paths) {
-    const mtime = statSync(join(ROOT, path)).mtime;
-    const { tags, app, suite, count } = await info(path, mtime);
-    out.push({ path, mtime, tags, app, suite, count });
+    let st;
+    try { st = statSync(join(ROOT, path)); } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    const sig = fileSig(st);
+    const { tags, app, suite, count } = await info(path, sig);
+    out.push({ path, mtime: st.mtime, tags, app, suite, count });
   }
   return out;
 };
@@ -61,12 +77,21 @@ export const listCases = async (id) => {
 export const asGherkin = async (path) => {
   if (!path.endsWith('.xlsx')) return readFileSync(join(ROOT, path), 'utf8');
   const full = join(ROOT, path);
-  const { mtimeMs, size } = statSync(full);
+  const st = statSync(full);
+  const sig = fileSig(st);
   const hit = gherkinByFile.get(path);
-  if (hit && hit.mtimeMs === mtimeMs && hit.size === size) return hit.text;
-  const text = await runExcelToFeature(full, false);
-  gherkinByFile.set(path, { mtimeMs, size, text });
-  return text;
+  if (hit && `${hit.mtimeMs}|${hit.size}` === sig) return hit.text;
+  const busyKey = `${path}|${sig}`;
+  if (gherkinBusy.has(busyKey)) return gherkinBusy.get(busyKey);
+  const task = runExcelToFeature(full, false).then((text) => {
+    try {
+      const now = statSync(full);
+      if (fileSig(now) === sig) gherkinByFile.set(path, { mtimeMs: now.mtimeMs, size: now.size, text });
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    return text;
+  }).finally(() => gherkinBusy.delete(busyKey));
+  gherkinBusy.set(busyKey, task);
+  return task;
 };
 
 /** @id đã dùng ở file khác cùng dự án: ghép kịch bản giữa các lần chạy theo ID nên trùng là so sánh/ticket bị gộp nhầm 2 kịch bản */
@@ -96,12 +121,15 @@ export async function convert(path, buf) {
 export const check = async (path, buf) => (await convert(path, buf)).errors;
 /** Lưu nếu hợp lệ; cảnh báo nhãn không thấy trên Odoo không chặn lưu */
 export async function save(path, buf, conn) {
-  const errors = await check(path, buf);
-  if (errors.length) return { errors, warnings: [] };
-  mkdirSync(dirname(join(ROOT, path)), { recursive: true });
-  writeFileSync(join(ROOT, path) + '.tmp', buf);
-  renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
-  gherkinByFile.delete(path);
-  infoCache.delete(path);
-  return { errors, warnings: await labelWarnings(conn, await asGherkin(path), basename(path)) };
+  const projectId = path.split('/')[1];
+  return withSave(projectId, async () => {
+    const errors = await check(path, buf);
+    if (errors.length) return { errors, warnings: [] };
+    mkdirSync(dirname(join(ROOT, path)), { recursive: true });
+    writeFileSync(join(ROOT, path) + '.tmp', buf);
+    renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
+    gherkinByFile.delete(path);
+    infoCache.delete(path);
+    return { errors, warnings: await labelWarnings(conn, await asGherkin(path), basename(path)) };
+  });
 }

@@ -89,13 +89,20 @@ export async function handle({ req, res, p, q, url, session, role, visible, ids,
       if (!c.odooUrl || !c.odooUser || !c.odooPassword) return json(res, { errors: [`Môi trường "${target.name}" chưa đủ thông tin kết nối Odoo`] }, 400);
       const { files, gone, titles, cases } = retryFiles(withTests(m), (f) => existsSync(join(ROOT, f)));
       if (!files.length) return json(res, { errors: [gone ? `Cả ${gone} file lỗi đã bị xoá khỏi dự án, không còn gì để chạy lại` : 'Lần chạy này không có kịch bản lỗi nào'] }, 400);
-      return json(res, { id: startRun(files, undefined, project, target, { retryOf: from, titles }), files: files.length, cases, gone });
+      if (current.id) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
+      const id = startRun(files, undefined, project, target, { retryOf: from, titles });
+      if (!id) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
+      return json(res, { id, files: files.length, cases, gone });
     }
     if (!conn.odooUrl || !conn.odooUser || !conn.odooPassword) return json(res, { errors: [env ? `Môi trường "${env.name}" chưa đủ thông tin: admin vào Cấu hình dự án, nhập địa chỉ, tài khoản, mật khẩu Odoo rồi bấm Lưu` : 'Dự án chưa có môi trường Odoo nào: admin vào Cấu hình dự án để thêm'] }, 400);
     const tag = q('tag');
     const files = tag ? (await listCases(project.id)).filter((c) => c.tags.includes(tag)).map((c) => c.path)
       : url.searchParams.getAll('file').map(qc).filter((f) => f && existsSync(join(ROOT, f)));
+    if (current.id) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
     if (!files.length) return json(res, { errors: [tag ? `Không có kịch bản nào gắn tag @${tag}` : 'Chọn ít nhất 1 kịch bản'] }, 400);
-    return json(res, { id: startRun(files, tag || undefined, project, env) });
+    if (current.id) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
+    const id = startRun(files, tag || undefined, project, env);
+    if (!id) return json(res, { errors: ['Đang có lần chạy khác'] }, 409);
+    return json(res, { id });
   }
 }

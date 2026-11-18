@@ -42,16 +42,18 @@ async function makeXlsx() {
 test('mau.xlsx: không execFileSync, tải được trong lúc timer chạy', async () => {
   assert.doesNotMatch(staticSrc, /execFileSync/);
   let ticks = 0;
-  const t = setInterval(() => { ticks++; }, 10);
-  const t0 = Date.now();
-  const { status, buf } = await fetchMau();
-  const elapsed = Date.now() - t0;
-  clearInterval(t);
-  assert.equal(status, 200);
-  assert.ok(ticks >= Math.max(3, Math.floor(elapsed / 15) - 3));
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buf);
-  assert.ok(wb.worksheets.length > 0);
+  let t;
+  try {
+    t = setInterval(() => { ticks++; }, 10);
+    const t0 = Date.now();
+    const { status, buf } = await fetchMau();
+    const elapsed = Date.now() - t0;
+    assert.equal(status, 200);
+    assert.ok(ticks >= Math.max(3, Math.floor(elapsed / 15) - 3));
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    assert.ok(wb.worksheets.length > 0);
+  } finally { clearInterval(t); }
 });
 
 test('cases: convert bất đồng bộ, không còn execFileSync', async () => {

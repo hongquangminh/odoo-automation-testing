@@ -30,10 +30,11 @@ export async function handle({ req, res, p }) {
     res.on('close', clean);
     try {
       await execFileAsync('node', ['scripts/make-excel-template.mjs', out], { cwd: ROOT });
+      if (res.destroyed) { clean(); return; }
       return sendFile(res, out, 'Mau-kich-ban.xlsx');
-    } catch {
+    } catch (e) {
       clean();
-      if (!res.writableEnded) return send(res, 500, 'Không tạo được file mẫu Excel');
+      throw e;
     }
   }
 }

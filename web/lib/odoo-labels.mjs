@@ -17,13 +17,16 @@ async function cached(key, fn) {
   const hit = cache.get(key);
   if (hit?.value !== undefined && Date.now() - hit.at < TTL) return hit.value;
   if (hit?.promise) return hit.promise;
-  const promise = (async () => {
+  let promise;
+  promise = (async () => {
     try {
       const value = await fn();
-      cache.set(key, { at: Date.now(), value });
+      const cur = cache.get(key);
+      if (cur?.promise === promise) cache.set(key, { at: Date.now(), value });
       return value;
     } catch (e) {
-      cache.delete(key);
+      const cur = cache.get(key);
+      if (cur?.promise === promise) cache.delete(key);
       throw e;
     }
   })();
@@ -59,6 +62,7 @@ export function client(s) {
     return { cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), context: d.result.user_context };
   });
   async function req(path, params, retry = true) {
+    const sessionKey = `session|${key}`;
     const { cookie } = await login();
     const r = await fetch(base + path, params
       ? { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params }), signal: AbortSignal.timeout(20_000), redirect: 'manual' }
@@ -66,7 +70,11 @@ export function client(s) {
     if (isRedirect(r)) throw redirectError(r, base);
     const d = await r.json().catch(() => null);
     const expired = !d || d.error?.code === 100;
-    if (expired && retry) { cache.delete(`session|${key}`); return req(path, params, false); }
+    if (expired && retry) {
+      const hit = cache.get(sessionKey);
+      if (hit?.value?.cookie === cookie) cache.delete(sessionKey);
+      return req(path, params, false);
+    }
     if (!d) throw notJson(r.status);
     if (d.error) throw new Error(d.error.data?.message || d.error.message);
     return params ? d.result : d;
