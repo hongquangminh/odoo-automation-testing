@@ -59,16 +59,19 @@ async function serveSettings(page, { view: initial } = {}) {
   };
 }
 
-async function serveEditor(page, { fileBody, delayFile, aiApply, onSave } = {}) {
+const SAMPLE_KW = { step: 'bấm nút "{string}"' };
+
+async function serveEditor(page, { fileBody, delayFile, aiApply, onSave, aiEnabled = false } = {}) {
   let pendingFile;
+  const apiState = { ...state, aiEnabled };
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     if (path === '/editor') return route.fulfill({ contentType: 'text/html', body: EDITOR_HTML });
     if (path === '/nav.js') return route.fulfill({ contentType: 'text/javascript', body: NAV_JS });
     if (path === '/ai.js') return route.fulfill({ contentType: 'text/javascript', body: AI_JS });
-    if (path === '/api/state') return route.fulfill({ json: state });
-    if (path === '/api/keywords') return route.fulfill({ json: {} });
+    if (path === '/api/state') return route.fulfill({ json: apiState });
+    if (path === '/api/keywords') return route.fulfill({ json: SAMPLE_KW });
     if (path === '/api/ai/last') return route.fulfill({ json: {} });
     if (path === '/api/file' && route.request().method() === 'GET') {
       if (delayFile) {
@@ -226,9 +229,9 @@ test('Editor: khoá textarea đến khi nạp xong; sau đó hiện bản gốc 
     const page = await browser.newPage();
     const filePath = 'features/default/slow.feature';
     const serverBody = '# language: vi\nTính năng: Từ máy chủ\n';
-    const aiLast = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/ai/last');
     const { fulfillFile } = await serveEditor(page, { delayFile: true });
     await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
+    assert.match(await page.locator('#state').textContent(), /Đang nạp file/);
     assert.equal(await page.locator('#text').isDisabled(), true, 'phải khoá trước khi nạp xong');
     await page.locator('#text').click({ force: true });
     assert.equal(await page.inputValue('#text'), '');
@@ -239,6 +242,7 @@ test('Editor: khoá textarea đến khi nạp xong; sau đó hiện bản gốc 
       fillRejected = true;
     }
     assert.ok(fillRejected || (await page.inputValue('#text')) === '', 'không nhận input sớm');
+    const aiLast = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/ai/last');
     await fulfillFile(serverBody);
     await aiLast;
     await page.waitForFunction(() => !document.querySelector('#text').disabled);
@@ -255,7 +259,6 @@ test('Editor: đổi tên trước khi nạp xong vẫn áp dụng nội dung v�
     const filePath = 'features/default/handoff.feature';
     const serverBody = '# language: vi\nTính năng: Gốc\n';
     const aiText = '# language: vi\nTính năng: Từ AI\n';
-    const aiLast = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/ai/last');
     const { fulfillFile } = await serveEditor(page, {
       delayFile: true,
       aiApply: { path: filePath, text: aiText },
@@ -263,12 +266,91 @@ test('Editor: đổi tên trước khi nạp xong vẫn áp dụng nội dung v�
     await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
     assert.equal(await page.locator('#text').isDisabled(), true);
     await page.fill('#name', 'doi-ten.feature');
+    const aiLast = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/ai/last');
     await fulfillFile(serverBody);
     await aiLast;
     await page.waitForFunction(() => !document.querySelector('#text').disabled);
     assert.equal(await page.inputValue('#text'), aiText);
     assert.match(await page.locator('#applied').textContent(), /AI đã sửa/);
     assert.equal(await page.inputValue('#name'), 'doi-ten.feature');
+    await page.click('#undoAi');
+    assert.equal(await page.inputValue('#text'), serverBody);
+    assert.match(await page.locator('#state').textContent(), /Chưa lưu/, 'Hoàn tác phải giữ đổi tên chưa lưu');
+    assert.equal(await page.locator('#state').isVisible(), true);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Editor: GET treo — chèn bước/Kiểm tra/AI bị chặn, không đổi textarea', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const filePath = 'features/default/locked.feature';
+    let checkPosts = 0;
+    let aiPosts = 0;
+    await serveEditor(page, { delayFile: true, aiEnabled: true });
+    await page.route('**/api/check', async (route) => {
+      checkPosts++;
+      await route.fulfill({ json: { errors: [] } });
+    });
+    await page.route('**/api/ai', async (route) => {
+      aiPosts++;
+      await route.fulfill({ json: { summary: 'x' } });
+    });
+    await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
+    await page.waitForFunction(() => document.querySelector('#state')?.textContent?.includes('Đang nạp file'));
+    await page.waitForFunction(() => document.querySelector('#steps button'));
+    await page.click('#steps button');
+    await page.fill('#add', 'bấm nút "Lưu"');
+    await page.press('#add', 'Enter');
+    assert.equal(await page.inputValue('#text'), '');
+    assert.equal(await page.inputValue('#add'), 'bấm nút "Lưu"', 'chỉ xoá ô Thêm bước khi thực sự chèn');
+    assert.match(await page.locator('#state').textContent(), /Đang nạp file/);
+    assert.equal(checkPosts, 0);
+    assert.equal(await page.locator('#check').isDisabled(), true);
+    await page.locator('#check').click({ force: true });
+    assert.equal(checkPosts, 0);
+    assert.equal(await page.locator('#aibtn').isDisabled(), true);
+    await page.locator('#aibtn').click({ force: true });
+    await page.waitForTimeout(200);
+    assert.equal(aiPosts, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Editor: GET 500 — chèn bước và Kiểm tra vẫn bị chặn', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const filePath = 'features/default/err.feature';
+    let checkPosts = 0;
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      if (path === '/editor') return route.fulfill({ contentType: 'text/html', body: EDITOR_HTML });
+      if (path === '/nav.js') return route.fulfill({ contentType: 'text/javascript', body: NAV_JS });
+      if (path === '/ai.js') return route.fulfill({ contentType: 'text/javascript', body: AI_JS });
+      if (path === '/api/state') return route.fulfill({ json: { ...state, aiEnabled: true } });
+      if (path === '/api/keywords') return route.fulfill({ json: SAMPLE_KW });
+      if (path === '/api/ai/last') return route.fulfill({ json: {} });
+      if (path === '/api/file') return route.fulfill({ status: 500, body: 'err' });
+      if (path === '/api/check') {
+        checkPosts++;
+        return route.fulfill({ json: { errors: [] } });
+      }
+      return route.abort();
+    });
+    await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
+    await page.waitForFunction(() => document.querySelector('#msg')?.textContent?.includes('Không mở được file'));
+    await page.waitForFunction(() => document.querySelector('#steps button'));
+    await page.click('#steps button');
+    assert.equal(await page.inputValue('#text'), '');
+    assert.equal(await page.locator('#check').isDisabled(), true);
+    await page.evaluate(() => document.querySelector('#check').click());
+    assert.equal(checkPosts, 0);
+    assert.equal(await page.locator('#text').isDisabled(), true);
   } finally {
     await browser.close();
   }
