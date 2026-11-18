@@ -1,18 +1,15 @@
 // Đăng nhập: 2 tài khoản từ .env + tài khoản QC do admin tạo; phiên lưu trong bộ nhớ.
-import { randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { ADMIN_PASSWORD, ADMIN_USER, WEB_PASSWORD, WEB_USER } from './config.mjs';
 import { store } from './store.mjs';
-
-const scryptAsync = promisify(scrypt);
 
 // 2 tài khoản: QC (soạn, chạy) và admin (thêm trang Cấu hình). Không đặt ADMIN_PASSWORD thì không ai vào được Cấu hình.
 // Đăng nhập bằng trang /login + cookie phiên (thay Basic auth) để có nút Đăng xuất / đổi tài khoản.
 const LOGIN_SALT = randomBytes(16);
-const hashLoginSync = (s) => scryptSync(s, LOGIN_SALT, 32);
-const ACCOUNTS = [['qc', WEB_USER, hashLoginSync(`${WEB_USER}:${WEB_PASSWORD}`)], ...(ADMIN_PASSWORD ? [['admin', ADMIN_USER, hashLoginSync(`${ADMIN_USER}:${ADMIN_PASSWORD}`)]] : [])];
-export const checkLogin = async (user, password) => {
-  const got = await scryptAsync(`${user}:${password}`, LOGIN_SALT, 32);
+const hashLogin = (s) => scryptSync(s, LOGIN_SALT, 32);
+const ACCOUNTS = [['qc', WEB_USER, hashLogin(`${WEB_USER}:${WEB_PASSWORD}`)], ...(ADMIN_PASSWORD ? [['admin', ADMIN_USER, hashLogin(`${ADMIN_USER}:${ADMIN_PASSWORD}`)]] : [])];
+export const checkLogin = (user, password) => {
+  const got = hashLogin(`${user}:${password}`);
   for (const [role, name, h] of ACCOUNTS) {
     if (name !== user) continue;
     if (got.length === h.length && timingSafeEqual(got, h)) return [role, user];

@@ -57,7 +57,9 @@ after(async () => {
 test('auth.mjs không băm mật khẩu đăng nhập bằng sha256', () => {
   const src = readFileSync(AUTH_SRC, 'utf8');
   assert.doesNotMatch(src, /createHash\s*\(\s*['"]sha256['"]\s*\)/);
-  assert.match(src, /scrypt/);
+  assert.match(src, /scryptSync/);
+  assert.doesNotMatch(src, /promisify\s*\(\s*scrypt\s*\)/);
+  assert.doesNotMatch(src, /export const checkLogin = async/);
 });
 
 test('đăng nhập .env: sai mật khẩu và sai tên trả 401', async () => {
@@ -69,8 +71,9 @@ test('đăng nhập .env: sai mật khẩu và sai tên trả 401', async () => 
 test('WEB_USER trùng ADMIN_USER: mỗi mật khẩu .env vào đúng vai (hồi quy; fail trên checkLogin chỉ lấy bản ghi đầu)', async () => {
   const shared = 'same-' + randomBytes(4).toString('hex');
   const [qcPw, adminPw] = Array.from({ length: 2 }, () => randomBytes(18).toString('hex'));
-  const dupRoot = realpathSync(mkdtempSync(join(tmpdir(), 'qc-login-same-name-')));
+  let dupRoot, dup;
   try {
+    dupRoot = realpathSync(mkdtempSync(join(tmpdir(), 'qc-login-same-name-')));
     for (const d of ['web', 'scripts', 'src/bdd']) cpSync(join(SRC, d), join(dupRoot, d), { recursive: true });
     cpSync(join(SRC, 'package.json'), join(dupRoot, 'package.json'));
     symlinkSync(join(SRC, 'node_modules'), join(dupRoot, 'node_modules'));
@@ -79,7 +82,7 @@ test('WEB_USER trùng ADMIN_USER: mỗi mật khẩu .env vào đúng vai (hồi
     const port = 26000 + Math.floor(Math.random() * 5000);
     const dupBase = `http://127.0.0.1:${port}`;
     let err = '';
-    const dup = spawn(process.execPath, ['web/server.mjs'], {
+    dup = spawn(process.execPath, ['web/server.mjs'], {
       cwd: dupRoot,
       env: { ...process.env, PORT: String(port), WEB_USER: shared, WEB_PASSWORD: qcPw, ADMIN_USER: shared, ADMIN_PASSWORD: adminPw, SECRET_KEY: randomBytes(32).toString('hex') },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -103,10 +106,9 @@ test('WEB_USER trùng ADMIN_USER: mỗi mật khẩu .env vào đúng vai (hồi
     const dupGet = async (path, cookie) => { const r = await fetch(dupBase + path, { headers: { cookie } }); return { status: r.status, body: await r.json() }; };
     assert.equal((await dupGet('/api/admin/users', admin.cookie)).status, 200);
     assert.equal((await dupGet('/api/admin/users', qc.cookie)).status, 403);
-    dup.kill();
-    await new Promise((r) => dup.once('exit', r));
   } finally {
-    rmSync(dupRoot, { recursive: true, force: true });
+    if (dup && dup.exitCode === null) { dup.kill(); await new Promise((r) => dup.once('exit', r)); }
+    if (dupRoot) rmSync(dupRoot, { recursive: true, force: true });
   }
 });
 
