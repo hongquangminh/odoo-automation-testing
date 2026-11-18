@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import cp from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { promisify } from 'node:util';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { once } from 'node:events';
 import { setImmediate as turn } from 'node:timers/promises';
@@ -37,6 +37,24 @@ store.notifyConf = () => ({});
 const base = 'Tính năng: Thử\n  Kịch bản: Thử\n    Biết lưu\n';
 const withID = base.replace('  Kịch bản', '  @id:REVIEW198\n  Kịch bản');
 const project = (id) => ({ id: `${id}${process.pid}`, name: id, envs: [target], tickets: [] });
+
+const runMeta = (dir) => {
+  const f = join(RUNS, dir, 'meta.json');
+  if (!existsSync(f)) return null;
+  try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; }
+};
+const runDirs = () => readdirSync(RUNS).filter((name) => {
+  const p = join(RUNS, name);
+  try { return statSync(p).isDirectory() && existsSync(join(p, 'meta.json')); } catch { return false; }
+});
+const runsForProject = (projectId) => runDirs().map((id) => runMeta(id)).filter((m) => m?.projectId === projectId);
+const findFailedSpawnRun = (projectId) => {
+  for (const id of runDirs()) {
+    const m = runMeta(id);
+    if (m?.projectId === projectId && m.status === 'failed' && /ERR_INVALID_ARG_VALUE/.test(m.note ?? '')) return { id, meta: m };
+  }
+  return null;
+};
 
 const until = async (condition) => {
   for (let i = 0; i < 120 && !condition(); i++) await turn();
@@ -115,7 +133,6 @@ test('startRun song song chỉ một lượt', async () => {
 
 test('spawn env NUL: meta an toàn và nhả runner', () => {
   const p = project('r198spawn');
-  const before = new Set(readdirSync(RUNS));
   const secret = 'DUMMY-SENSITIVE-PROBE';
   const logs = [];
   const origErr = console.error;
@@ -130,8 +147,9 @@ test('spawn env NUL: meta an toàn và nhả runner', () => {
       return true;
     });
     assert.deepEqual(current, { id: null, proc: null, starting: false });
-    const id = readdirSync(RUNS).find((x) => !before.has(x));
-    const meta = JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8'));
+    const found = findFailedSpawnRun(p.id);
+    assert.ok(found, 'không thấy lần chạy spawn lỗi của dự án test');
+    const { id, meta } = found;
     assert.equal(meta.status, 'failed');
     assert.match(meta.note, /ERR_INVALID_ARG_VALUE/);
     assert.doesNotMatch(JSON.stringify(meta), new RegExp(secret));
@@ -256,14 +274,13 @@ test('xoá lịch lúc đọc Excel → không sinh run', async () => {
   const p = project('r198-sch-del');
   dueSchedule(p);
   workbook(p.id);
-  const before = readdirSync(RUNS);
   try {
     tickSchedules();
     await until(() => pending.length);
     store.deleteSchedule(p.id, 's');
     await release();
     await turn();
-    assert.deepEqual(readdirSync(RUNS), before);
+    assert.equal(runsForProject(p.id).length, 0);
   } finally {
     await finishRun();
     rmSync(join(root, 'testcases', p.id), { recursive: true, force: true });
@@ -277,14 +294,13 @@ test('lịch vượt grace lúc đọc Excel → không sinh run', async () => {
   Date.now = () => clock;
   dueSchedule(p, { time: '05:00' });
   workbook(p.id);
-  const before = readdirSync(RUNS);
   try {
     tickSchedules();
     await until(() => pending.length);
     Date.now = () => clock + 60_000;
     await release();
     await turn();
-    assert.deepEqual(readdirSync(RUNS), before);
+    assert.equal(runsForProject(p.id).length, 0);
   } finally {
     Date.now = realNow;
     await finishRun();
