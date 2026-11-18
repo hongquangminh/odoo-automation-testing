@@ -1,5 +1,8 @@
 // Chạy test (một lần một lượt), dừng, và chạy theo lịch.
-import { spawn } from 'node:child_process';
+import { spawn as defaultSpawn } from 'node:child_process';
+let spawnImpl = defaultSpawn;
+/** shortcut: chỉ test đồng bộ lỗi spawn */
+export const __setSpawnForTest = (fn) => { spawnImpl = fn ?? defaultSpawn; };
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, RUNS } from './config.mjs';
@@ -49,16 +52,24 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
   if (titles) filters.push('--grep', `\\.features-gen/(?:${Object.entries(titles).map(([f, ts]) => `${spec(f)}\\.js .* (?:${ts.map(escapeRegex).join('|')})`).join('|')})(?: @\\S+)*$`);
   const log = createWriteStream(join(dir, 'log.txt'));
   const s = store.conn(target);
-  const child = spawn('sh', ['-c', RUN_CMD, 'sh', ...filters], {
-    cwd: ROOT, detached: true, // nhóm tiến trình riêng để Dừng ngắt được cả npm/playwright/trình duyệt
-    env: {
-      ...childEnv(),
-      ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO_ROLES: JSON.stringify(s.odooRoles), ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
-      CI: '1', FORCE_COLOR: '0',
-      PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',
-      PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'), QC_PROGRESS_FILE: join(dir, 'progress.json'),
-    },
-  });
+  let child;
+  try {
+    child = spawnImpl('sh', ['-c', RUN_CMD, 'sh', ...filters], {
+      cwd: ROOT, detached: true, // nhóm tiến trình riêng để Dừng ngắt được cả npm/playwright/trình duyệt
+      env: {
+        ...childEnv(),
+        ODOO_URL: s.odooUrl, ODOO_DB: s.odooDb, ODOO_USER: s.odooUser, ODOO_PASSWORD: s.odooPassword, ODOO_ROLES: JSON.stringify(s.odooRoles), ODOO19E_DB: '', // không để biến cũ của server lẫn sang môi trường khác
+        CI: '1', FORCE_COLOR: '0',
+        PLAYWRIGHT_HTML_OUTPUT_DIR: join(dir, 'report'), PLAYWRIGHT_HTML_OPEN: 'never',
+        PLAYWRIGHT_JSON_OUTPUT_NAME: join(dir, 'result.json'), QC_PROGRESS_FILE: join(dir, 'progress.json'),
+      },
+    });
+  } catch (e) {
+    log.destroy();
+    writeMeta(id, { ...meta, status: 'failed', finishedAt: new Date().toISOString(), note: `Không chạy được: ${e.message}` });
+    current.id = current.proc = null;
+    throw e;
+  }
   current.proc = { child };
   let spawnError;
   child.once('error', (e) => { spawnError = e; });
@@ -101,7 +112,7 @@ export function stopRun(by) {
 }
 
 /** Chạy theo lịch: kiểm tra mỗi 30 giây, đến giờ mà đang có lần chạy khác thì đợi (tối đa GRACE_MIN phút) vì dùng chung 1 tài khoản Odoo */
-async function runSchedule(p, s, key, skipNote) {
+export async function runSchedule(p, s, key, skipNote) {
   const env = p.envs.find((e) => e.id === s.envId);
   const cfg = store.notifyConf(p);
   const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(p.tickets) }))
@@ -115,16 +126,30 @@ async function runSchedule(p, s, key, skipNote) {
   if (!conn?.odooUrl || !conn.odooUser || !conn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
   const files = (await listCases(p.id)).filter((c) => !s.tag || c.tags.includes(s.tag)).map((c) => c.path);
   if (!files.length) return fail(s.tag ? `Không có kịch bản nào gắn tag @${s.tag}` : 'Dự án chưa có kịch bản nào');
+  const freshP = store.project(p.id);
+  if (!freshP) return;
+  const freshS = freshP.schedules?.find((x) => x.id === s.id);
+  if (!freshS?.enabled) return;
+  const due = dueSlot(freshS);
+  if (!due || due.key !== key) return;
+  const freshEnv = freshP.envs.find((e) => e.id === freshS.envId);
+  if (!freshEnv) return fail('Môi trường chạy lịch đã bị xoá');
+  const freshConn = store.conn(freshEnv);
+  if (!freshConn?.odooUrl || !freshConn.odooUser || !freshConn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
+  const use = freshS.tag === s.tag
+    ? files
+    : (await listCases(p.id)).filter((c) => !freshS.tag || c.tags.includes(freshS.tag)).map((c) => c.path);
+  if (!use.length) return fail(freshS.tag ? `Không có kịch bản nào gắn tag @${freshS.tag}` : 'Dự án chưa có kịch bản nào');
   if (current.id) return;
-  const id = startRun(files, s.tag || undefined, p, env, {
-    by: `Lịch: ${s.name}`,
+  const id = startRun(use, freshS.tag || undefined, freshP, freshEnv, {
+    by: `Lịch: ${freshS.name}`,
     onDone: (m) => {
-      store.markSchedule(p.id, s.id, { last: { at: m.finishedAt, runId: id, status: m.status } });
-      if (m.status !== 'passed' || !s.onlyFail) notify(m);
+      store.markSchedule(freshP.id, freshS.id, { last: { at: m.finishedAt, runId: id, status: m.status } });
+      if (m.status !== 'passed' || !freshS.onlyFail) notify(m);
     },
   });
   if (!id) return;
-  store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), runId: id, status: 'running' } });
+  store.markSchedule(freshP.id, freshS.id, { lastKey: key, last: { at: new Date().toISOString(), runId: id, status: 'running' } });
 }
 const runErr = (e) => console.error(e);
 export function tickSchedules() {

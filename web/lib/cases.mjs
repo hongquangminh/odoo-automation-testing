@@ -7,6 +7,8 @@ import { checkFeature } from '../../scripts/check-feature.mjs';
 import { ROOT, RUNS } from './config.mjs';
 import { labelWarnings } from './odoo-labels.mjs';
 import { caseInfo } from './results.mjs';
+import { current } from './runner.mjs';
+import { templatePayload } from './templates.mjs';
 
 const execFileAsync = promisify(execFile);
 let spawnCount = 0;
@@ -28,6 +30,7 @@ async function runExcelToFeature(filePath, pipe) {
 const gherkinByFile = new Map(); // path → { mtimeMs, size, text }
 const gherkinBusy = new Map(); // path|sig → Promise
 const saveQueue = new Map(); // projectId → Promise
+export const SAVE_BUSY = 'Đang chạy test, đợi chạy xong rồi thử lại';
 
 const fileSig = (st) => `${st.mtimeMs}|${st.size}`;
 const withSave = (projectId, fn) => {
@@ -53,14 +56,20 @@ async function info(path, sig) {
   if (hit?.sig === sig) return hit;
   try {
     const i = caseInfo(await asGherkin(path));
-    const row = { ...i, sig };
+    const st = statSync(join(ROOT, path));
+    const nowSig = fileSig(st);
+    if (nowSig !== sig) return { tags: [], app: 'Khác', suite: '', count: 0 };
+    const row = { ...i, sig: nowSig };
     infoCache.set(path, row);
     return row;
   } catch {
     return { tags: [], app: 'Khác', suite: '', count: 0 };
   }
 }
+let listHook;
+export const __listHook = (fn) => { listHook = fn; };
 export const listCases = async (id) => {
+  if (listHook) await listHook(id);
   const paths = [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter((f) => qcPath(f, [id])).sort();
   const out = [];
   for (const path of paths) {
@@ -119,17 +128,43 @@ export async function convert(path, buf) {
   }
 }
 export const check = async (path, buf) => (await convert(path, buf)).errors;
+
+async function writeCase(path, buf) {
+  const errors = await check(path, buf);
+  if (errors.length) return { errors, warnings: [] };
+  mkdirSync(dirname(join(ROOT, path)), { recursive: true });
+  writeFileSync(join(ROOT, path) + '.tmp', buf);
+  renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
+  gherkinByFile.delete(path);
+  infoCache.delete(path);
+  const name = basename(path);
+  const text = path.endsWith('.xlsx') ? await asGherkin(path) : buf.toString('utf8');
+  return { errors: [], warnings: [], path, name, text };
+}
+
 /** Lưu nếu hợp lệ; cảnh báo nhãn không thấy trên Odoo không chặn lưu */
 export async function save(path, buf, conn) {
   const projectId = path.split('/')[1];
-  return withSave(projectId, async () => {
-    const errors = await check(path, buf);
-    if (errors.length) return { errors, warnings: [] };
-    mkdirSync(dirname(join(ROOT, path)), { recursive: true });
-    writeFileSync(join(ROOT, path) + '.tmp', buf);
-    renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
-    gherkinByFile.delete(path);
-    infoCache.delete(path);
-    return { errors, warnings: await labelWarnings(conn, await asGherkin(path), basename(path)) };
+  const locked = await withSave(projectId, async () => {
+    if (current.id) return { busy: true };
+    return writeCase(path, buf);
   });
+  if (locked.busy) return { errors: [SAVE_BUSY], warnings: [] };
+  if (locked.errors?.length) return locked;
+  return { errors: [], warnings: await labelWarnings(conn, locked.text, locked.name) };
+}
+
+/** Chép bộ mẫu: chọn tên đích trong hàng đợi lưu để hai lần dùng cùng mẫu không đè nhau */
+export async function saveTemplate(root, templateId, projectId, conn, data = {}) {
+  const locked = await withSave(projectId, async () => {
+    if (current.id) return { busy: true };
+    const t = templatePayload(root, templateId, projectId, (f) => existsSync(join(ROOT, f)), data);
+    if (!t) return { errors: ['Không có bộ mẫu này'], warnings: [] };
+    const w = await writeCase(t.path, Buffer.from(t.text));
+    if (w.errors?.length) return w;
+    return { ...w, path: t.path, replaced: t.replaced };
+  });
+  if (locked.busy) return { errors: [SAVE_BUSY], warnings: [] };
+  if (locked.errors?.length) return locked;
+  return { errors: [], warnings: await labelWarnings(conn, locked.text, locked.name), path: locked.path, replaced: locked.replaced };
 }

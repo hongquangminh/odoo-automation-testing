@@ -29,6 +29,7 @@ export async function handle({ req, res, p }) {
     const clean = () => { try { rmSync(out, { force: true }); } catch {} };
     res.on('close', clean);
     try {
+      if (process.env.QC_TEST_MAU_FAIL) throw new Error('sinh lỗi'); // shortcut: chỉ để test handler lỗi, không dùng production
       await execFileAsync('node', ['scripts/make-excel-template.mjs', out], { cwd: ROOT });
       if (res.destroyed) { clean(); return; }
       return sendFile(res, out, 'Mau-kich-ban.xlsx');
