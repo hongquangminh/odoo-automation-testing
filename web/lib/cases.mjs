@@ -11,13 +11,9 @@ import { current } from './runner.mjs';
 import { pickTemplate } from './templates.mjs';
 
 const execFileAsync = promisify(execFile);
-let spawnCount = 0;
-export const __getSpawnCount = () => spawnCount;
-export const __resetSpawnCount = () => { spawnCount = 0; };
 
-async function runExcelToFeature(filePath, pipe) {
-  spawnCount++;
-  const opts = { cwd: ROOT, encoding: 'utf8', ...(pipe ? { stdio: 'pipe' } : {}) };
+async function runExcelToFeature(filePath) {
+  const opts = { cwd: ROOT, encoding: 'utf8' };
   try {
     const { stdout } = await execFileAsync('node', ['scripts/excel-to-feature.mjs', filePath], opts);
     return stdout;
@@ -89,7 +85,7 @@ export const asGherkin = async (path) => {
   if (hit && `${hit.mtimeMs}|${hit.size}` === sig) return hit.text;
   const busyKey = `${path}|${sig}`;
   if (gherkinBusy.has(busyKey)) return gherkinBusy.get(busyKey);
-  const task = runExcelToFeature(full, false).then((text) => {
+  const task = runExcelToFeature(full).then((text) => {
     try {
       const now = statSync(full);
       if (fileSig(now) === sig) gherkinByFile.set(path, { mtimeMs: now.mtimeMs, size: now.size, text });
@@ -115,7 +111,7 @@ export async function convert(path, buf) {
   const tmp = join(RUNS, `.check-${process.hrtime.bigint()}.xlsx`);
   writeFileSync(tmp, buf);
   try {
-    const text = await runExcelToFeature(tmp, true);
+    const text = await runExcelToFeature(tmp);
     return { errors: await checkAll(path, text), text }; // bước đã kiểm khi chuyển; check lại để bắt luật cấp file như @id trùng giữa các sheet và với file khác
   } catch (e) {
     const msg = /^\w*Error: (.+ \/ sheet .+)$/m.exec(String(e.stderr))?.[1] || 'File không phải Excel .xlsx hoặc bị hỏng';

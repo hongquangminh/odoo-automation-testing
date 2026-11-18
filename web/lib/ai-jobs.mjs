@@ -10,10 +10,6 @@ const KEEP_MS = 14 * 24 * 3600_000;
 mkdirSync(DIR, { recursive: true });
 const live = new Map(); // id → { meta, done: Promise, stop: boolean }; shortcut: chỉ 1 máy chủ, chưa tiếp tục việc đang dở sau khi khởi động lại
 const diskCache = new Map(); // id → { mtimeMs, size, meta }; shortcut: chưa theo inode/ctime, thay file ngoài tiến trình cùng size có thể giữ bản cũ đến khi save/purge
-let diskReadCount = 0;
-export const __getReadCount = () => diskReadCount;
-export const __resetReadCount = () => { diskReadCount = 0; };
-
 const file = (id) => join(DIR, `${id}.json`);
 const dropCache = (id) => diskCache.delete(id);
 const save = (meta) => { writeFileSync(`${file(meta.id)}.tmp`, JSON.stringify(meta)); renameSync(`${file(meta.id)}.tmp`, file(meta.id)); dropCache(meta.id); };
@@ -28,7 +24,6 @@ const read = (id) => {
       if (Date.now() - Date.parse(hit.meta.startedAt) > KEEP_MS) { rmSync(f, { force: true }); dropCache(id); return undefined; }
       return hit.meta;
     }
-    diskReadCount++;
     const m = JSON.parse(readFileSync(f, 'utf8'));
     // Máy chủ có thể chạy nhiều tuần: dọn cả khi đọc lịch sử, không chỉ lúc khởi động; việc còn chạy giữ trong live.
     if (Date.now() - Date.parse(m.startedAt) > KEEP_MS) { rmSync(f, { force: true }); dropCache(id); return undefined; }
@@ -62,10 +57,11 @@ export function startJob({ kind, projectId, by, file: name, path, input, work })
     signal: job.abort.signal,
   }).then((r) => r, (e) => {
     if (job.stop) return { errors: ['Đã dừng theo yêu cầu, chưa có phần nào xong'] };
-    console.error(e);
-    if (e.status === 401) return { errors: ['API key AI không đúng, admin kiểm tra lại trong trang Cấu hình'] };
     const m = e?.message;
-    if (m && m.length <= 120 && !/[\x00]|PASSWORD|SECRET|Bearer\s+\S{8,}/i.test(m)) return { errors: [`AI lỗi: ${m}`] };
+    const safe = m && m.length <= 120 && !/[\x00]|PASSWORD|SECRET|Bearer\s+\S{8,}/i.test(m);
+    console.error(safe ? m : `AI lỗi${e.status ? ` (HTTP ${e.status})` : ''}`);
+    if (e.status === 401) return { errors: ['API key AI không đúng, admin kiểm tra lại trong trang Cấu hình'] };
+    if (safe) return { errors: [`AI lỗi: ${m}`] };
     return { errors: [`AI lỗi${e.status ? ` (HTTP ${e.status})` : ''}`] };
   })
     .then((result) => {

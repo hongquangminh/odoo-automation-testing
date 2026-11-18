@@ -1,6 +1,6 @@
 // Chạy test (một lần một lượt), dừng, và chạy theo lịch.
 import { spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, RUNS } from './config.mjs';
 import { escapeRegex } from './http.mjs';
@@ -18,7 +18,8 @@ export const childEnv = (env = process.env) => Object.fromEntries(Object.entries
 /** Lần chạy hiện tại: id + tiến trình test của nó ({ child, stoppedBy }; nút Dừng ngắt nhóm tiến trình này). Chạy lần lượt vì dùng chung 1 tài khoản Odoo */
 export const current = { id: null, proc: null, starting: false };
 
-const spawnFailNote = (e) => `Không chạy được${e?.code ? ` (${e.code})` : ''}`;
+export const spawnFailNote = (e) => `Không chạy được${e?.code ? ` (${e.code})` : ''}`;
+export const spawnRunError = (e) => Object.assign(new Error(spawnFailNote(e)), { expose: true, status: 500, code: e?.code });
 
 /** Không có result.json = lỗi trước khi chạy test (cấu hình, chuyển Excel...): lấy dòng lỗi cuối trong log để QC biết lý do */
 function logReason(log) {
@@ -69,8 +70,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
   } catch (e) {
     log.destroy();
     writeMeta(id, { ...meta, status: 'failed', finishedAt: new Date().toISOString(), note: spawnFailNote(e) });
-    current.id = current.proc = null;
-    throw e;
+    throw spawnRunError(e);
   }
   current.proc = { child };
   let spawnError;
@@ -113,49 +113,53 @@ export function stopRun(by) {
   setTimeout(() => current.proc?.child === child && kill('SIGKILL'), 15_000).unref();
 }
 
+const aliveCasePaths = (paths) => paths.filter((f) => existsSync(join(ROOT, f)));
+
 /** Chạy theo lịch: kiểm tra mỗi 30 giây, đến giờ mà đang có lần chạy khác thì đợi (tối đa GRACE_MIN phút) vì dùng chung 1 tài khoản Odoo */
 async function runSchedule(p, s, key, skipNote) {
-  if (skipNote) {
-    const env = p.envs.find((e) => e.id === s.envId);
-    const cfg = store.notifyConf(p);
-    const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(p.tickets) }))
-      .then((r) => r.filter((x) => !x.ok).forEach((x) => console.error(`Gửi ${x.channel} lỗi: ${x.message}`)));
-    const fail = (note) => {
-      store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
-      return notify({ status: 'failed', envName: env?.name ?? '(đã xoá)', note });
-    };
-    return fail(skipNote);
+  if (!skipNote) {
+    const fp = store.project(p.id);
+    const fs = fp?.schedules?.find((x) => x.id === s.id);
+    if (!fp || !fs?.enabled) return;
+    const due0 = dueSlot(fs);
+    if (!due0 || due0.key !== key || due0.expired) return;
   }
-  const listed = await listCases(p.id);
-  const freshP = store.project(p.id);
-  const freshS = freshP?.schedules?.find((x) => x.id === s.id);
-  if (!freshP || !freshS?.enabled) return;
-  const due = dueSlot(freshS);
-  if (!due || due.key !== key || due.expired) return;
-  const freshEnv = freshP.envs.find((e) => e.id === freshS.envId);
+  const listed = skipNote ? null : await listCases(p.id);
+  const freshP = skipNote ? p : store.project(p.id);
+  const freshS = skipNote ? s : freshP?.schedules?.find((x) => x.id === s.id);
+  if (!skipNote && (!freshP || !freshS?.enabled)) return;
+  const freshEnv = freshP?.envs.find((e) => e.id === freshS?.envId);
   const cfg = store.notifyConf(freshP);
-  const notify = (m) => sendNotify(cfg, runMessage(m, { project: freshP, schedule: freshS, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(freshP.tickets) }))
+  const notify = (m) => sendNotify(cfg, runMessage(m, { project: freshP, schedule: freshS, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(freshP?.tickets ?? []) }))
     .then((r) => r.filter((x) => !x.ok).forEach((x) => console.error(`Gửi ${x.channel} lỗi: ${x.message}`)));
   const fail = (note) => {
     store.markSchedule(freshP.id, freshS.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
     return notify({ status: 'failed', envName: freshEnv?.name ?? '(đã xoá)', note });
   };
+  if (skipNote) return fail(skipNote);
+  const due = dueSlot(freshS);
+  if (!due || due.key !== key || due.expired) return;
   const freshConn = freshEnv && store.conn(freshEnv);
   if (!freshConn?.odooUrl || !freshConn.odooUser || !freshConn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
-  const use = listed.filter((c) => !freshS.tag || c.tags.includes(freshS.tag)).map((c) => c.path);
+  const use = aliveCasePaths(listed.filter((c) => !freshS.tag || c.tags.includes(freshS.tag)).map((c) => c.path));
   if (!use.length) return fail(freshS.tag ? `Không có kịch bản nào gắn tag @${freshS.tag}` : 'Dự án chưa có kịch bản nào');
   if (current.id || current.starting) return;
-  const id = startRun(use, freshS.tag || undefined, freshP, freshEnv, {
-    by: `Lịch: ${freshS.name}`,
-    onDone: (m) => {
-      store.markSchedule(freshP.id, freshS.id, { last: { at: m.finishedAt, runId: id, status: m.status } });
-      if (m.status !== 'passed' || !freshS.onlyFail) notify(m);
-    },
-  });
+  let id;
+  try {
+    id = startRun(use, freshS.tag || undefined, freshP, freshEnv, {
+      by: `Lịch: ${freshS.name}`,
+      onDone: (m) => {
+        store.markSchedule(freshP.id, freshS.id, { last: { at: m.finishedAt, runId: id, status: m.status } });
+        if (m.status !== 'passed' || !freshS.onlyFail) notify(m);
+      },
+    });
+  } catch (e) {
+    return fail(e.expose ? e.message : spawnFailNote(e));
+  }
   if (!id) return;
   store.markSchedule(freshP.id, freshS.id, { lastKey: key, last: { at: new Date().toISOString(), runId: id, status: 'running' } });
 }
-const runErr = (e) => console.error(e);
+const runErr = (e) => console.error(e?.expose ? e.message : spawnFailNote(e));
 export function tickSchedules() {
   for (const p of store.db.projects) for (const s of p.schedules ?? []) {
     const due = dueSlot(s);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import cp from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { promisify } from 'node:util';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { once } from 'node:events';
 import { setImmediate as turn } from 'node:timers/promises';
@@ -105,11 +105,11 @@ after(async () => {
 });
 
 test('startRun song song chỉ một lượt', async () => {
-  const ids = await Promise.all([0, 1].map(async (i) => {
-    await new Promise((r) => setTimeout(r, i * 5));
-    return startRun([], undefined, devProject, devTarget);
-  }));
-  assert.equal(ids.filter(Boolean).length, 1);
+  const a = startRun([], undefined, devProject, devTarget);
+  const b = startRun([], undefined, devProject, devTarget);
+  assert.ok(a);
+  assert.equal(b, null);
+  await once(current.proc.child, 'close');
   await finishRun();
 });
 
@@ -117,19 +117,30 @@ test('spawn env NUL: meta an toàn và nhả runner', () => {
   const p = project('r198spawn');
   const before = new Set(readdirSync(RUNS));
   const secret = 'DUMMY-SENSITIVE-PROBE';
+  const logs = [];
+  const origErr = console.error;
+  console.error = (...args) => logs.push(args.join(' '));
   store.conn = () => ({ ...conn, odooPassword: `${secret}\u0000x` });
   try {
-    assert.throws(() => startRun([], undefined, p, target), { code: 'ERR_INVALID_ARG_VALUE' });
+    assert.throws(() => startRun([], undefined, p, target), (e) => {
+      assert.equal(e.code, 'ERR_INVALID_ARG_VALUE');
+      assert.match(e.message, /ERR_INVALID_ARG_VALUE/);
+      assert.doesNotMatch(e.message, new RegExp(secret));
+      assert.ok(e.expose);
+      return true;
+    });
     assert.deepEqual(current, { id: null, proc: null, starting: false });
     const id = readdirSync(RUNS).find((x) => !before.has(x));
     const meta = JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8'));
     assert.equal(meta.status, 'failed');
     assert.match(meta.note, /ERR_INVALID_ARG_VALUE/);
     assert.doesNotMatch(JSON.stringify(meta), new RegExp(secret));
+    assert.doesNotMatch(logs.join(''), new RegExp(secret));
     const logPath = join(RUNS, id, 'log.txt');
     if (existsSync(logPath)) assert.doesNotMatch(readFileSync(logPath, 'utf8'), new RegExp(secret));
     rmSync(join(RUNS, id), { recursive: true, force: true });
   } finally {
+    console.error = origErr;
     store.conn = () => conn;
   }
 });
@@ -189,8 +200,12 @@ test('tickSchedules: lỗi async không unhandledRejection', async () => {
   writeFileSync(join(root, 'features', p.id, 'a.feature'), base);
   const orig = store.markSchedule;
   store.markSchedule = () => { throw new Error('disk full'); };
+  let errLogged = false;
+  const origErr = console.error;
+  console.error = (...args) => { errLogged = true; origErr(...args); };
   tickSchedules();
-  await new Promise((r) => setTimeout(r, 50));
+  await until(() => errLogged);
+  console.error = origErr;
   store.markSchedule = orig;
   store.db.projects = snap;
   process.off('unhandledRejection', onUR);
@@ -280,14 +295,14 @@ test('lịch vượt grace lúc đọc Excel → không sinh run', async () => {
 test('writeCase lưu xlsx: chỉ một spawn converter', async () => {
   const pid = `r198one${process.pid}`;
   const path = `testcases/${pid}/z.xlsx`;
-  const { save, __getSpawnCount, __resetSpawnCount } = await import(`../lib/cases.mjs?one-${Date.now()}`);
-  __resetSpawnCount();
+  const { save } = await import(`../lib/cases.mjs?one-${Date.now()}`);
   const saveP = save(path, Buffer.from('fake'), conn);
   await until(() => pending.length);
+  assert.equal(pending.length, 1);
   await release(base);
   const r = await saveP;
   assert.equal(r.errors.length, 0);
-  assert.equal(__getSpawnCount(), 1);
+  assert.equal(pending.length, 0);
   rmSync(join(root, 'testcases', pid), { recursive: true, force: true });
 });
 
@@ -301,6 +316,28 @@ test('save: runner đang starting → 409', async () => {
   } finally {
     current.starting = false;
   }
+});
+
+test('list race: xoá file khi đọc Excel không vào run', async () => {
+  await finishRun();
+  const p = project('r198-listdel');
+  const dir = join(root, 'testcases', p.id);
+  mkdirSync(dir, { recursive: true });
+  const gh = base.replace('  Kịch bản', '  @smoke\n  Kịch bản');
+  writeFileSync(join(dir, 'a.xlsx'), 'x');
+  writeFileSync(join(dir, 'b.xlsx'), 'x');
+  store.db.projects = [p];
+  const response = postRun(p, 'smoke');
+  await until(() => pending.length);
+  unlinkSync(join(dir, 'b.xlsx'));
+  await release(gh);
+  const r = await settle(response);
+  assert.equal(r.code, 200);
+  const meta = JSON.parse(readFileSync(join(RUNS, r.body.id, 'meta.json'), 'utf8'));
+  assert.ok(meta.files.includes(`testcases/${p.id}/a.xlsx`));
+  assert.ok(!meta.files.some((f) => f.endsWith('b.xlsx')));
+  await finishRun();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test('POST /api/run tag: runner sau listCases → 409', async () => {
@@ -427,14 +464,16 @@ test('asGherkin đồng thời: một tiến trình', async () => {
   sheet.addRow(['Bước', 'Hành động', 'Đối tượng', 'Giá trị']);
   sheet.addRow([1, 'Lưu', '', '']);
   writeFileSync(full, Buffer.from(await wb.xlsx.writeBuffer()));
-  const { asGherkin, __getSpawnCount, __resetSpawnCount } = await import('../lib/cases.mjs');
-  __resetSpawnCount();
+  const { asGherkin } = await import('../lib/cases.mjs');
   const gh = 'Tính năng: T\n  Kịch bản: A\n    Biết lưu\n';
-  const jobs = [asGherkin(rel), asGherkin(rel)];
+  const jobs = [asGherkin(rel)];
+  await turn();
+  jobs.push(asGherkin(rel));
   await until(() => pending.length);
+  assert.equal(pending.length, 1);
   pending.shift().ok({ stdout: gh });
   await Promise.all(jobs);
-  assert.equal(__getSpawnCount(), 1);
+  assert.equal(pending.length, 0);
   while (pending.length) pending.shift().ok({ stdout: gh });
   rmSync(join(root, 'testcases/r198dup'), { recursive: true, force: true });
 });
