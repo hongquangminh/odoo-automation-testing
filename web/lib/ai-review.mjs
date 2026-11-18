@@ -3,6 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
+import { isRedirect, redirectError } from './net-guard.mjs';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 /** Model Claude đời mới: có fallbacks/effort và trả lời cắt được ở trần cao */
@@ -79,12 +80,15 @@ export const aiReady = (ai) => !!(ai.apiKey || (ai.provider === 'custom' && ai.b
 const baseOf = ({ provider, baseUrl }) => (PROVIDERS[provider]?.baseUrl || baseUrl || '').replace(/\/$/, '');
 
 async function openaiFetch(ai, path, body, signal) {
-  const r = await fetch(baseOf(ai) + path, {
+  const base = baseOf(ai);
+  const r = await fetch(base + path, {
     method: body ? 'POST' : 'GET', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300_000)]) : AbortSignal.timeout(300_000),
     headers: { 'content-type': 'application/json', ...(ai.apiKey && { authorization: `Bearer ${ai.apiKey}` }) },
     // stream:true để dữ liệu chảy liên tục: gateway sau Cloudflare mà im lặng quá 100 giây sẽ bị 524; sseToJson ghép lại thành 1 trả lời
     body: body && JSON.stringify({ ...body, stream: true }),
+    redirect: 'manual', // không đi theo redirect: địa chỉ công khai có thể bị bẻ sang máy nội bộ, kèm cả prompt
   });
+  if (isRedirect(r)) throw redirectError(r, base, 'API AI');
   const text = await r.text();
   let d;
   try { d = JSON.parse(text); } catch { d = sseToJson(text); }

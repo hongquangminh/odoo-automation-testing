@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { RUNS } from './config.mjs';
 import { DEFAULT_MODEL, ENGINE, isModernModel, scenarioBlocks } from './ai-review.mjs';
+import { isRedirect, redirectError } from './net-guard.mjs';
 
 const DIR = process.env.QC_CHAT_DIR || join(RUNS, 'chats'); // biến môi trường chỉ để test không ghi vào runs/ thật
 const KEEP = 100; // số tin nhắn giữ lại mỗi cuộc trò chuyện
@@ -238,7 +239,9 @@ export async function streamChat(ai, system, messages, onText, signal) {
     method: 'POST', signal,
     headers: { 'content-type': 'application/json', ...(ai.apiKey && { authorization: `Bearer ${ai.apiKey}` }) },
     body: JSON.stringify({ model: ai.model, stream: true, messages: [{ role: 'system', content: system }, ...messages] }),
+    redirect: 'manual', // địa chỉ công khai bị bẻ sang máy nội bộ thì 302, không đi theo (nội dung chat sẽ bị gửi kèm)
   });
+  if (isRedirect(r)) throw redirectError(r, base, 'API AI');
   if (!r.ok) {
     const t = await r.text();
     let d; try { d = JSON.parse(t); } catch { d = {}; }

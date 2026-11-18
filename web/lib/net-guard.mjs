@@ -38,6 +38,21 @@ function privateV6(ip) {
 
 const isPrivate = (address) => (address.includes(':') ? privateV6(address) : privateV4(address.split('.').map(Number)));
 
+/** Phản hồi chuyển hướng: fetch với redirect: 'manual' trả về 3xx thay vì tự đi theo */
+export const isRedirect = (r) => (r.status >= 300 && r.status < 400) || r.type === 'opaqueredirect';
+
+/** Lỗi chuyển hướng, chỉ nêu origin đích (không phản chiếu nội dung phản hồi); `label` để câu lỗi đúng chỗ: Odoo, API AI, webhook */
+export function redirectError(r, base, label = 'này') {
+  let dest = '';
+  const loc = r.headers?.get?.('location');
+  if (loc) {
+    try { dest = new URL(loc, base).origin; } catch {}
+  }
+  const code = (r.status >= 300 && r.status < 400) ? `HTTP ${r.status}` : 'HTTP 30x';
+  const hint = dest ? ` (ví dụ ${dest})` : ' (ví dụ https://…)';
+  return new Error(`Địa chỉ ${label} chuyển hướng sang nơi khác (${code}). Admin kiểm tra và nhập đúng địa chỉ cuối cùng${hint} trong Cấu hình dự án`);
+}
+
 /** Chỉ cho http(s) và mọi địa chỉ phân giải ra phải là địa chỉ công khai; sai thì ném lỗi tiếng Việt ngắn. `resolve` chỉ để test giả lập DNS. */
 export async function assertPublicUrl(input, resolve = lookup) {
   let u;
