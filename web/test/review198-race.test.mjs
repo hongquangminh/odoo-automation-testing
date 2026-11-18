@@ -1,5 +1,5 @@
 // review #198: race blocker (runner, save, mau, asGherkin, Odoo session)
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import cp from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
@@ -25,7 +25,7 @@ const { RUNS } = await import('../lib/config.mjs');
 const { startRun, stopRun, current, tickSchedules } = await import('../lib/runner.mjs');
 const { store } = await import('../lib/store.mjs');
 const { handle: casesRoute } = await import('../routes/cases.mjs');
-const { handle: staticRoute } = await import('../routes/static.mjs');
+const { handle: runsRoute } = await import('../routes/runs.mjs');
 const { runDraft } = await import('../lib/ai-fix.mjs');
 
 const target = { id: 'e', name: 'E' };
@@ -68,6 +68,18 @@ const post = async (proj, p, params, data, envData) => {
   await casesRoute({ req, res, p, q: (k) => params[k], project: proj, conn, env: { data: envData }, qc: (x) => x });
   return res;
 };
+const postRun = async (proj, tag) => {
+  const url = new URL('http://local/api/run');
+  url.searchParams.set('tag', tag);
+  const req = { method: 'POST', url };
+  const res = { writeHead(code) { this.code = code; return this; }, end(body) { this.body = JSON.parse(body); } };
+  await runsRoute({
+    req, res, p: '/api/run', q: (k) => (k === 'tag' ? tag : null), url,
+    session: { user: 'tester' }, role: 'admin', visible: [proj], ids: [proj.id],
+    project: proj, env: target, conn, qc: (x) => x, noProject: () => {},
+  });
+  return res;
+};
 const workbook = (pid) => {
   mkdirSync(join(root, 'testcases', pid), { recursive: true });
   writeFileSync(join(root, 'testcases', pid, 'a.xlsx'), 'fixture');
@@ -82,6 +94,15 @@ const dueSchedule = (p, overrides = {}) => {
 
 const devProject = { id: 'default', name: 'Default' };
 const devTarget = { id: 'dev', name: 'Dev', url: 'https://odoo.test', db: 'd', user: 'u', password: 'p' };
+
+after(async () => {
+  await finishRun();
+  current.starting = false;
+  store.conn = originalConn;
+  store.db.projects = [];
+  while (pending.length) pending.shift().ok({ stdout: base });
+  globalThis.fetch = async () => { throw new Error('unexpected network'); };
+});
 
 test('startRun song song chỉ một lượt', async () => {
   const ids = await Promise.all([0, 1].map(async (i) => {
@@ -105,6 +126,8 @@ test('spawn env NUL: meta an toàn và nhả runner', () => {
     assert.equal(meta.status, 'failed');
     assert.match(meta.note, /ERR_INVALID_ARG_VALUE/);
     assert.doesNotMatch(JSON.stringify(meta), new RegExp(secret));
+    const logPath = join(RUNS, id, 'log.txt');
+    if (existsSync(logPath)) assert.doesNotMatch(readFileSync(logPath, 'utf8'), new RegExp(secret));
     rmSync(join(RUNS, id), { recursive: true, force: true });
   } finally {
     store.conn = () => conn;
@@ -254,6 +277,74 @@ test('lịch vượt grace lúc đọc Excel → không sinh run', async () => {
   }
 });
 
+test('writeCase lưu xlsx: chỉ một spawn converter', async () => {
+  const pid = `r198one${process.pid}`;
+  const path = `testcases/${pid}/z.xlsx`;
+  const { save, __getSpawnCount, __resetSpawnCount } = await import(`../lib/cases.mjs?one-${Date.now()}`);
+  __resetSpawnCount();
+  const saveP = save(path, Buffer.from('fake'), conn);
+  await until(() => pending.length);
+  await release(base);
+  const r = await saveP;
+  assert.equal(r.errors.length, 0);
+  assert.equal(__getSpawnCount(), 1);
+  rmSync(join(root, 'testcases', pid), { recursive: true, force: true });
+});
+
+test('save: runner đang starting → 409', async () => {
+  current.starting = true;
+  try {
+    const { save, SAVE_BUSY } = await import('../lib/cases.mjs');
+    const r = await save(`features/r198st${process.pid}/a.feature`, Buffer.from(base), conn);
+    assert.deepEqual(r.errors, [SAVE_BUSY]);
+    assert.ok(!existsSync(join(root, `features/r198st${process.pid}`)));
+  } finally {
+    current.starting = false;
+  }
+});
+
+test('POST /api/run tag: runner sau listCases → 409', async () => {
+  await finishRun();
+  const p = project('r198-runtag');
+  workbook(p.id);
+  store.db.projects = [p];
+  const gh = base.replace('  Kịch bản', '  @smoke\n  Kịch bản');
+  const response = postRun(p, 'smoke');
+  await turn();
+  await until(() => pending.length);
+  assert.ok(startRun([], undefined, p, target));
+  await release(gh);
+  const r = await settle(response);
+  await finishRun();
+  assert.equal(r.code, 409);
+  rmSync(join(root, 'testcases', p.id), { recursive: true, force: true });
+});
+
+test('đổi tag lúc đọc Excel: lịch dùng tag mới', async () => {
+  const p = project('r198-retag');
+  p.envs.push({ id: 'e2', name: 'E2' });
+  const s = dueSchedule(p, { tag: 'old' });
+  workbook(p.id);
+  const starts = [];
+  const orig = store.markSchedule;
+  store.markSchedule = (pid, id, patch) => { starts.push(patch); return orig(pid, id, patch); };
+  try {
+    tickSchedules();
+    await until(() => pending.length);
+    store.saveSchedule(p.id, { ...s, envId: 'e2', tag: 'new' });
+    await release(base.replace('  Kịch bản', '  @new\n  Kịch bản'));
+    await turn();
+    assert.ok(current.id);
+    const meta = JSON.parse(readFileSync(join(RUNS, current.id, 'meta.json'), 'utf8'));
+    assert.deepEqual([meta.envId, meta.tag], ['e2', 'new']);
+    assert.equal(starts[0]?.last?.status, 'running');
+  } finally {
+    await finishRun();
+    store.markSchedule = orig;
+    rmSync(join(root, 'testcases', p.id), { recursive: true, force: true });
+  }
+});
+
 test('lịch xoá khi danh sách rỗng → không markSchedule', async () => {
   const p = project('r198-sch-empty');
   dueSchedule(p, { tag: 'absent' });
@@ -324,7 +415,6 @@ test('mau.xlsx: execFile lỗi → handler ném', async () => {
     syncBuiltinESMExports();
   }
   assert.equal(err?.message, 'sinh lỗi mẫu');
-  void staticRoute;
 });
 
 test('asGherkin đồng thời: một tiến trình', async () => {

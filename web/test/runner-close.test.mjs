@@ -43,7 +43,7 @@ console.log(JSON.stringify({ id, running: current.id, calls, errors, uncaught: u
   assert.equal(result.calls.length, 1, 'onDone phải được gọi đúng 1 lần để AI/lịch không treo');
   assert.equal(result.calls[0].id, result.id);
   assert.equal(result.calls[0].status, 'failed');
-  assert.match(result.calls[0].note, /^Không ghi được kết quả lần chạy: .*EISDIR/);
+  assert.match(result.calls[0].note, /^Không ghi được kết quả lần chạy \(EISDIR\)/);
   assert.equal(result.uncaught, null);
   assert.match(result.errors.join('\n'), /EISDIR/);
 });

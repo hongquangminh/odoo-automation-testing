@@ -22,9 +22,12 @@ const spawnFailNote = (e) => `Không chạy được${e?.code ? ` (${e.code})` :
 
 /** Không có result.json = lỗi trước khi chạy test (cấu hình, chuyển Excel...): lấy dòng lỗi cuối trong log để QC biết lý do */
 function logReason(log) {
-  let lines = [];
-  try { lines = readFileSync(log, 'utf8').split('\n').map((l) => l.trim()).filter((l) => /error|lỗi|thiếu/i.test(l) && !l.startsWith('at ')); } catch {}
-  return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
+  try {
+    const raw = readFileSync(log, 'utf8');
+    if (/[\x00]|(ODOO|WEB|ADMIN|SECRET)_PASSWORD|PASSWORD=/i.test(raw)) return spawnFailNote({ code: 'LOG_SENSITIVE' });
+    const lines = raw.split('\n').map((l) => l.trim()).filter((l) => /error|lỗi|thiếu/i.test(l) && !l.startsWith('at '));
+    return lines.length ? `Không chạy được: ${lines.at(-1).replace(/^\w*Error: /, '')}` : undefined;
+  } catch { return undefined; }
 }
 
 /** `internal` = lần chạy thử của "AI sửa và chạy thử": không hiện trong lịch sử/thống kê của QC; `by` = ghi chú ai bấm chạy (lịch); `titles` = { file: [tên kịch bản] }: chỉ chạy các kịch bản này của từng file (chạy lại lỗi); `onDone(meta)` gọi sau khi lần chạy kết thúc */
@@ -85,7 +88,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
       writeMeta(id, final);
     } catch (e) {
       console.error(`Ghi kết quả lần chạy ${id} lỗi:`, e);
-      final = { ...meta, status: 'failed', finishedAt: new Date().toISOString(), note: `Không ghi được kết quả lần chạy: ${e.message}` };
+      final = { ...meta, status: 'failed', finishedAt: new Date().toISOString(), note: `Không ghi được kết quả lần chạy${e?.code ? ` (${e.code})` : ''}` };
     } finally {
       current.id = current.proc = null; // nhả bận trước khi gọi onDone để callback chạy lần kế tiếp không thấy bận
     }
@@ -141,7 +144,7 @@ async function runSchedule(p, s, key, skipNote) {
   if (!freshConn?.odooUrl || !freshConn.odooUser || !freshConn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
   const use = listed.filter((c) => !freshS.tag || c.tags.includes(freshS.tag)).map((c) => c.path);
   if (!use.length) return fail(freshS.tag ? `Không có kịch bản nào gắn tag @${freshS.tag}` : 'Dự án chưa có kịch bản nào');
-  if (current.id) return;
+  if (current.id || current.starting) return;
   const id = startRun(use, freshS.tag || undefined, freshP, freshEnv, {
     by: `Lịch: ${freshS.name}`,
     onDone: (m) => {
@@ -157,6 +160,6 @@ export function tickSchedules() {
   for (const p of store.db.projects) for (const s of p.schedules ?? []) {
     const due = dueSlot(s);
     if (due?.expired) runSchedule(p, s, due.key, 'Bỏ qua lần chạy này: server tắt hoặc đang chạy test khác quá lâu so với giờ hẹn').catch(runErr);
-    else if (due && !current.id) runSchedule(p, s, due.key).catch(runErr);
+    else if (due && !current.id && !current.starting) runSchedule(p, s, due.key).catch(runErr);
   }
 }

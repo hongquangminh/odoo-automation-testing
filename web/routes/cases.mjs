@@ -60,7 +60,7 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
   }
   if (req.method === 'POST' && p === '/api/delete') {
     const path = qc(q('path'));
-    if (current.id) return busy(res);
+    if (current.id || current.starting) return busy(res);
     if (path && existsSync(join(ROOT, path))) unlinkSync(join(ROOT, path));
     return json(res, { errors: [] });
   }

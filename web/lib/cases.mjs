@@ -129,7 +129,7 @@ export const check = async (path, buf) => (await convert(path, buf)).errors;
 async function writeCase(path, buf) {
   const { errors, text } = await convert(path, buf);
   if (errors.length) return { errors };
-  if (current.id) return { busy: true };
+  if (current.id || current.starting) return { busy: true };
   mkdirSync(dirname(join(ROOT, path)), { recursive: true });
   writeFileSync(join(ROOT, path) + '.tmp', buf);
   renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));

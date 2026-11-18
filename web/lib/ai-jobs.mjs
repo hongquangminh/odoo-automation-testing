@@ -60,7 +60,14 @@ export function startJob({ kind, projectId, by, file: name, path, input, work })
     progress: (done, total, info) => { meta.done = done; meta.total = total; if (info) meta.info = info; if (!job.purged) save(meta); },
     stopped: () => job.stop,
     signal: job.abort.signal,
-  }).then((r) => r, (e) => { if (job.stop) return { errors: ['Đã dừng theo yêu cầu, chưa có phần nào xong'] }; console.error(e); return { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI lỗi: ${e.message}`] }; })
+  }).then((r) => r, (e) => {
+    if (job.stop) return { errors: ['Đã dừng theo yêu cầu, chưa có phần nào xong'] };
+    console.error(e);
+    if (e.status === 401) return { errors: ['API key AI không đúng, admin kiểm tra lại trong trang Cấu hình'] };
+    const m = e?.message;
+    if (m && m.length <= 120 && !/[\x00]|PASSWORD|SECRET|Bearer\s+\S{8,}/i.test(m)) return { errors: [`AI lỗi: ${m}`] };
+    return { errors: [`AI lỗi${e.status ? ` (HTTP ${e.status})` : ''}`] };
+  })
     .then((result) => {
       delete meta.info; // chi tiết tiến độ chỉ có nghĩa khi đang chạy
       Object.assign(meta, { status: result.errors ? 'error' : 'done', finishedAt: new Date().toISOString(), result });
