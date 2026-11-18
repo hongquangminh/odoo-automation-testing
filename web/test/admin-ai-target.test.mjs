@@ -53,7 +53,7 @@ before(async () => {
   mockAi = http.createServer(async (req, res) => {
     let body = '';
     for await (const c of req) body += c;
-    aiReqs.push({ method: req.method, url: req.url, body });
+    aiReqs.push({ method: req.method, url: req.url, body, authorization: req.headers.authorization });
     if (req.url?.includes('/models')) {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ data: [{ id: 'mock-model-c' }] }));
@@ -108,15 +108,32 @@ test('#125 B: admin dự án lưu được gateway công khai, kiểm đúng c�
   const projId = (await view(projCookie)).id;
 
   await t.test('đường thành công: gateway công khai (fake DNS) lưu được, liệt kê model gọi đúng đích', async () => {
+    const STORED_KEY = 'PROJECT_KEY_STORED_125C';
     aiReqs = [];
-    const saved = await post('/api/admin/project', { name: 'Dự án của proj-admin-125c', ai: { provider: 'custom', baseUrl: gatewayUrl, model: 'm', apiKey: 'k' } }, { cookie: projCookie, project: projId });
+    const saved = await post('/api/admin/project', { name: 'Dự án của proj-admin-125c', ai: { provider: 'custom', baseUrl: gatewayUrl, model: 'm', apiKey: STORED_KEY } }, { cookie: projCookie, project: projId });
     assert.equal(saved.status, 200);
     assert.equal(saved.body.ai.baseUrl, gatewayUrl);
+    assert.equal(saved.body.ai.hasKey, true);
 
-    const models = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: gatewayUrl, apiKey: 'k' } }, { cookie: projCookie, project: projId });
+    const models = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: gatewayUrl, apiKey: '' } }, { cookie: projCookie, project: projId });
     assert.equal(models.body.ok, true, JSON.stringify(models.body));
     assert.deepEqual(models.body.models, ['mock-model-c']);
     assert.ok(aiReqs.some((r) => r.url === '/v1/models'));
+    assert.equal(aiReqs.find((r) => r.url === '/v1/models')?.authorization, `Bearer ${STORED_KEY}`, 'khoá trống phải dùng khoá đã lưu');
+
+    const NEW_KEY = 'PROJECT_KEY_NEW_125C';
+    const modelOnly = await post('/api/admin/project', { name: 'Dự án của proj-admin-125c', ai: { provider: 'custom', baseUrl: gatewayUrl, model: 'mock-model-c', apiKey: '' } }, { cookie: projCookie, project: projId });
+    assert.equal(modelOnly.status, 200);
+    assert.equal(modelOnly.body.ai.model, 'mock-model-c');
+    assert.equal(modelOnly.body.ai.hasKey, true, 'đổi model cùng đích, khoá trống vẫn giữ');
+
+    const keySwap = await post('/api/admin/project', { name: 'Dự án của proj-admin-125c', ai: { provider: 'custom', baseUrl: gatewayUrl, model: 'mock-model-c', apiKey: NEW_KEY } }, { cookie: projCookie, project: projId });
+    assert.equal(keySwap.status, 200);
+    assert.equal(keySwap.body.ai.hasKey, true);
+    aiReqs = [];
+    const afterKey = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: gatewayUrl, apiKey: '' } }, { cookie: projCookie, project: projId });
+    assert.equal(afterKey.body.ok, true);
+    assert.equal(aiReqs[0]?.authorization, `Bearer ${NEW_KEY}`);
   });
 
   await t.test('blender (Blocker 1): bỏ provider + địa chỉ nội bộ trong cùng request -> 400, lưu nguyên cấu hình cũ', async () => {
@@ -133,8 +150,11 @@ test('#125 B: admin dự án lưu được gateway công khai, kiểm đúng c�
     assert.equal((await view(projCookie, projId)).ai.provider, 'anthropic', 'cấu hình cũ còn nguyên');
   });
 
-  await t.test('trường bỏ qua thành rỗng như store ghi: bỏ baseUrl -> đích hiệu lực là mặc định hệ thống, không kiểm địa chỉ cũ', async () => {
-    // đang lưu anthropic; bỏ hết ô AI (rỗng) -> store ghi rỗng, đích chạy là mặc định hệ thống (custom, chưa có địa chỉ)
+  await t.test('trường bỏ qua thành rỗng như store ghi: seed baseUrl rồi bỏ trường khi lưu -> baseUrl xoá', async () => {
+    const seeded = await post('/api/admin/project', { name: 'Dự án của proj-admin-125c', ai: { provider: 'custom', baseUrl: gatewayUrl, model: 'm', apiKey: 'k' } }, { cookie: projCookie, project: projId });
+    assert.equal(seeded.status, 200);
+    assert.equal(seeded.body.ai.baseUrl, gatewayUrl);
+
     const res = await post('/api/admin/project', { name: 'Dự án của proj-admin-125c', ai: { provider: '', baseUrl: '', model: '', apiKey: '' } }, { cookie: projCookie, project: projId });
     assert.equal(res.status, 200);
     assert.equal((await view(projCookie, projId)).ai.baseUrl, '', 'không giữ lại địa chỉ cũ khi form bỏ trống');
@@ -155,6 +175,7 @@ test('#125 B: admin dự án lưu được gateway công khai, kiểm đúng c�
     const rename = await post('/api/admin/project', { name: 'Tên mới, AI giữ nguyên', ai: { provider: 'custom', baseUrl: `http://127.0.0.1:${gatewayPort}/v1`, model: 'm', apiKey: '' } }, { cookie: projCookie, project: projId });
     assert.equal(rename.status, 200, 'chỉ đổi tên không được 400 vì AI cũ');
     assert.equal(rename.body.name, 'Tên mới, AI giữ nguyên');
+    assert.equal(rename.body.ai.hasKey, true, 'đổi tên không xoá khoá đã lưu');
 
     // form hiển thị provider rỗng khi cấu hình để trống? ở đây provider đã lưu là custom, gửi rỗng vẫn cùng đích hiệu lực
     const cleared = await post('/api/admin/project', { name: 'Tên khác nữa', ai: { provider: '', baseUrl: `http://127.0.0.1:${gatewayPort}/v1`, model: 'm', apiKey: '' } }, { cookie: projCookie, project: projId });
@@ -166,6 +187,27 @@ test('#125 B: admin dự án lưu được gateway công khai, kiểm đúng c�
     const res = await post('/api/admin/project', { name: 'Tên mới, AI giữ nguyên', ai: { provider: 'custom', baseUrl: `http://127.0.0.1:${gatewayPort + 1}/v1`, model: 'm', apiKey: '' } }, { cookie: projCookie, project: projId });
     assert.equal(res.status, 400, 'địa chỉ khác đích đã lưu nên phải kiểm');
     assert.match(res.body.errors?.[0] || '', /nội bộ/);
+    assert.deepEqual(aiReqs, []);
+  });
+
+  await t.test('đổi path trên cùng host nội bộ đã lưu -> 400 (cùng origin không được bỏ kiểm)', async () => {
+    const loopbackBase = `http://127.0.0.1:${gatewayPort}/v1`;
+    await post('/api/admin/project', { name: 'Path guard', ai: { provider: 'custom', baseUrl: loopbackBase, model: 'm', apiKey: 'k' } }, { cookie: adminCookie, project: projId });
+    aiReqs = [];
+    const res = await post('/api/admin/project', { name: 'Path guard', ai: { provider: 'custom', baseUrl: `http://127.0.0.1:${gatewayPort}/v1/other`, model: 'm', apiKey: '' } }, { cookie: projCookie, project: projId });
+    assert.equal(res.status, 400, 'đổi path là đổi đích thực gọi, phải kiểm SSRF');
+    assert.match(res.body.errors?.[0] || '', /nội bộ/);
+    assert.deepEqual(aiReqs, []);
+  });
+
+  await t.test('scheme lạ không lách guard: http đã lưu, gửi thiếu scheme khác path -> 400', async () => {
+    const loopbackBase = `http://127.0.0.1:${gatewayPort}/v1`;
+    await post('/api/admin/project', { name: 'Scheme guard', ai: { provider: 'custom', baseUrl: loopbackBase, model: 'm', apiKey: 'k' } }, { cookie: adminCookie, project: projId });
+    aiReqs = [];
+    // withScheme gán https cho chuỗi không scheme; origin khác http → isSameAiTarget cũ có thể lệch, guard phải xét base thực gọi
+    const res = await post('/api/admin/project', { name: 'Scheme guard', ai: { provider: 'custom', baseUrl: `127.0.0.1:${gatewayPort}/v1/alt`, model: 'm', apiKey: '' } }, { cookie: projCookie, project: projId });
+    assert.equal(res.status, 400, 'không được bỏ kiểm vì cùng origin theo withScheme');
+    assert.match(res.body.errors?.[0] || '', /nội bộ|không hợp lệ/);
     assert.deepEqual(aiReqs, []);
   });
 });

@@ -91,10 +91,7 @@ async function checkAiTarget(ai) {
 /** Đích AI hiệu lực (provider + base thực gọi) của một cấu hình, đã tính mặc định hệ thống */
 const effectiveAi = (ai) => aiTarget(aiOf({ ai }));
 
-/**
- * Cấu hình AI mới có giữ nguyên đích sẽ chạy không: cấu hình thô giống nhau (isSameAiTarget, kể cả khi cả hai chưa hợp lệ)
- * hoặc đích hiệu lực trùng nhau (trường rỗng dùng mặc định hệ thống như nhau).
- */
+/** Bỏ qua kiểm SSRF chỉ khi đích thực gọi (aiTarget) trùng hệt; không dùng isSameAiTarget/origin (#107). */
 function sameAiTarget(prev, next) {
   if (isSameAiTarget(prev, next)) return true;
   const a = effectiveAi(prev), b = effectiveAi(next);
