@@ -30,7 +30,6 @@ async function cached(key, fn) {
   cache.set(key, { at: Date.now(), promise });
   return promise;
 }
-export const cachedTestable = cached;
 const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 const unescape = (s) => s.replace(/&(quot|amp|lt|gt|apos|#\d+);/g, (_, e) => ({ quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" })[e] ?? String.fromCharCode(e.slice(1)));
 

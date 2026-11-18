@@ -78,7 +78,7 @@ export function purgeJobs(projectId) {
     const j = live.get(id);
     if ((j?.meta ?? read(id))?.projectId !== projectId) continue;
     if (j) { j.stop = true; j.purged = true; j.abort.abort(); live.delete(id); }
-  dropCache(id);
+    dropCache(id);
     rmSync(file(id), { force: true });
   }
 }

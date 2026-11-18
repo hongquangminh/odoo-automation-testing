@@ -9,34 +9,20 @@ import { labelWarnings } from './odoo-labels.mjs';
 import { caseInfo } from './results.mjs';
 
 const execFileAsync = promisify(execFile);
-const MAX_CONVERT = 3;
-let convertRunning = 0;
-const convertWait = [];
-const withConvertSlot = async (fn) => {
-  await new Promise((ok) => {
-    const go = () => { convertRunning++; ok(); };
-    convertRunning < MAX_CONVERT ? go() : convertWait.push(go);
-  });
-  try { return await fn(); }
-  finally { convertRunning--; convertWait.shift()?.(); }
-};
-
 let spawnCount = 0;
 export const __getSpawnCount = () => spawnCount;
 export const __resetSpawnCount = () => { spawnCount = 0; };
 
 async function runExcelToFeature(filePath, pipe) {
-  return withConvertSlot(async () => {
-    spawnCount++;
-    try {
-      const opts = { cwd: ROOT, encoding: 'utf8', ...(pipe ? { stdio: 'pipe' } : {}) };
-      const { stdout } = await execFileAsync('node', ['scripts/excel-to-feature.mjs', filePath], opts);
-      return stdout;
-    } catch (e) {
-      e.stderr = e.stderr ?? e.stdout ?? '';
-      throw e;
-    }
-  });
+  spawnCount++;
+  const opts = { cwd: ROOT, encoding: 'utf8', ...(pipe ? { stdio: 'pipe' } : {}) };
+  try {
+    const { stdout } = await execFileAsync('node', ['scripts/excel-to-feature.mjs', filePath], opts);
+    return stdout;
+  } catch (e) {
+    e.stderr = e.stderr ?? e.stdout ?? '';
+    throw e;
+  }
 }
 
 const gherkinByFile = new Map(); // path → { mtimeMs, size, text }
