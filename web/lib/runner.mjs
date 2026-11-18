@@ -1,8 +1,5 @@
 // Chạy test (một lần một lượt), dừng, và chạy theo lịch.
-import { spawn as defaultSpawn } from 'node:child_process';
-let spawnImpl = defaultSpawn;
-/** shortcut: chỉ test đồng bộ lỗi spawn */
-export const __setSpawnForTest = (fn) => { spawnImpl = fn ?? defaultSpawn; };
+import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, RUNS } from './config.mjs';
@@ -20,6 +17,8 @@ const CHILD_ENV = /^(PATH|HOME|USER|SHELL|LANG|TZ|TMPDIR|CI|FORCE_COLOR|(NODE|PL
 export const childEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => CHILD_ENV.test(k)));
 /** Lần chạy hiện tại: id + tiến trình test của nó ({ child, stoppedBy }; nút Dừng ngắt nhóm tiến trình này). Chạy lần lượt vì dùng chung 1 tài khoản Odoo */
 export const current = { id: null, proc: null, starting: false };
+
+const spawnFailNote = (e) => `Không chạy được${e?.code ? ` (${e.code})` : ''}`;
 
 /** Không có result.json = lỗi trước khi chạy test (cấu hình, chuyển Excel...): lấy dòng lỗi cuối trong log để QC biết lý do */
 function logReason(log) {
@@ -54,7 +53,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
   const s = store.conn(target);
   let child;
   try {
-    child = spawnImpl('sh', ['-c', RUN_CMD, 'sh', ...filters], {
+    child = spawn('sh', ['-c', RUN_CMD, 'sh', ...filters], {
       cwd: ROOT, detached: true, // nhóm tiến trình riêng để Dừng ngắt được cả npm/playwright/trình duyệt
       env: {
         ...childEnv(),
@@ -66,7 +65,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
     });
   } catch (e) {
     log.destroy();
-    writeMeta(id, { ...meta, status: 'failed', finishedAt: new Date().toISOString(), note: `Không chạy được: ${e.message}` });
+    writeMeta(id, { ...meta, status: 'failed', finishedAt: new Date().toISOString(), note: spawnFailNote(e) });
     current.id = current.proc = null;
     throw e;
   }
@@ -82,7 +81,7 @@ export function startRun(files, tag, project, target, { by, retryOf, titles, int
       const stoppedBy = current.proc?.stoppedBy;
       const done = withResults({ ...meta, status: stoppedBy ? 'stopped' : code === 0 ? 'passed' : 'failed', finishedAt: new Date().toISOString() });
       final = stoppedBy ? { ...done, note: `Đã dừng bởi ${stoppedBy}${done.tests ? `, ${done.tests.filter((t) => t.status !== 'skipped').length} kịch bản đã chạy xong trước khi dừng` : ''}` }
-        : done.tests ? done : { ...done, note: spawnError ? `Không chạy được: ${spawnError.message}` : logReason(join(dir, 'log.txt')) };
+        : done.tests ? done : { ...done, note: spawnError ? spawnFailNote(spawnError) : logReason(join(dir, 'log.txt')) };
       writeMeta(id, final);
     } catch (e) {
       console.error(`Ghi kết quả lần chạy ${id} lỗi:`, e);
@@ -112,33 +111,35 @@ export function stopRun(by) {
 }
 
 /** Chạy theo lịch: kiểm tra mỗi 30 giây, đến giờ mà đang có lần chạy khác thì đợi (tối đa GRACE_MIN phút) vì dùng chung 1 tài khoản Odoo */
-export async function runSchedule(p, s, key, skipNote) {
-  const env = p.envs.find((e) => e.id === s.envId);
-  const cfg = store.notifyConf(p);
-  const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(p.tickets) }))
+async function runSchedule(p, s, key, skipNote) {
+  if (skipNote) {
+    const env = p.envs.find((e) => e.id === s.envId);
+    const cfg = store.notifyConf(p);
+    const notify = (m) => sendNotify(cfg, runMessage(m, { project: p, schedule: s, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(p.tickets) }))
+      .then((r) => r.filter((x) => !x.ok).forEach((x) => console.error(`Gửi ${x.channel} lỗi: ${x.message}`)));
+    const fail = (note) => {
+      store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
+      return notify({ status: 'failed', envName: env?.name ?? '(đã xoá)', note });
+    };
+    return fail(skipNote);
+  }
+  const listed = await listCases(p.id);
+  const freshP = store.project(p.id);
+  const freshS = freshP?.schedules?.find((x) => x.id === s.id);
+  if (!freshP || !freshS?.enabled) return;
+  const due = dueSlot(freshS);
+  if (!due || due.key !== key || due.expired) return;
+  const freshEnv = freshP.envs.find((e) => e.id === freshS.envId);
+  const cfg = store.notifyConf(freshP);
+  const notify = (m) => sendNotify(cfg, runMessage(m, { project: freshP, schedule: freshS, baseUrl: cfg.baseUrl, ticketOf: ticketIndex(freshP.tickets) }))
     .then((r) => r.filter((x) => !x.ok).forEach((x) => console.error(`Gửi ${x.channel} lỗi: ${x.message}`)));
   const fail = (note) => {
-    store.markSchedule(p.id, s.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
-    return notify({ status: 'failed', envName: env?.name ?? '(đã xoá)', note });
+    store.markSchedule(freshP.id, freshS.id, { lastKey: key, last: { at: new Date().toISOString(), status: 'failed', note } });
+    return notify({ status: 'failed', envName: freshEnv?.name ?? '(đã xoá)', note });
   };
-  const conn = env && store.conn(env);
-  if (skipNote) return fail(skipNote);
-  if (!conn?.odooUrl || !conn.odooUser || !conn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
-  const files = (await listCases(p.id)).filter((c) => !s.tag || c.tags.includes(s.tag)).map((c) => c.path);
-  if (!files.length) return fail(s.tag ? `Không có kịch bản nào gắn tag @${s.tag}` : 'Dự án chưa có kịch bản nào');
-  const freshP = store.project(p.id);
-  if (!freshP) return;
-  const freshS = freshP.schedules?.find((x) => x.id === s.id);
-  if (!freshS?.enabled) return;
-  const due = dueSlot(freshS);
-  if (!due || due.key !== key) return;
-  const freshEnv = freshP.envs.find((e) => e.id === freshS.envId);
-  if (!freshEnv) return fail('Môi trường chạy lịch đã bị xoá');
-  const freshConn = store.conn(freshEnv);
+  const freshConn = freshEnv && store.conn(freshEnv);
   if (!freshConn?.odooUrl || !freshConn.odooUser || !freshConn.odooPassword) return fail('Môi trường chưa đủ thông tin kết nối Odoo');
-  const use = freshS.tag === s.tag
-    ? files
-    : (await listCases(p.id)).filter((c) => !freshS.tag || c.tags.includes(freshS.tag)).map((c) => c.path);
+  const use = listed.filter((c) => !freshS.tag || c.tags.includes(freshS.tag)).map((c) => c.path);
   if (!use.length) return fail(freshS.tag ? `Không có kịch bản nào gắn tag @${freshS.tag}` : 'Dự án chưa có kịch bản nào');
   if (current.id) return;
   const id = startRun(use, freshS.tag || undefined, freshP, freshEnv, {

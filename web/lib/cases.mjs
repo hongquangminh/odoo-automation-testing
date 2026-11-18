@@ -8,7 +8,7 @@ import { ROOT, RUNS } from './config.mjs';
 import { labelWarnings } from './odoo-labels.mjs';
 import { caseInfo } from './results.mjs';
 import { current } from './runner.mjs';
-import { templatePayload } from './templates.mjs';
+import { pickTemplate } from './templates.mjs';
 
 const execFileAsync = promisify(execFile);
 let spawnCount = 0;
@@ -66,10 +66,7 @@ async function info(path, sig) {
     return { tags: [], app: 'Khác', suite: '', count: 0 };
   }
 }
-let listHook;
-export const __listHook = (fn) => { listHook = fn; };
 export const listCases = async (id) => {
-  if (listHook) await listHook(id);
   const paths = [...walk(`testcases/${id}`), ...walk(`features/${id}`)].filter((f) => qcPath(f, [id])).sort();
   const out = [];
   for (const path of paths) {
@@ -130,41 +127,37 @@ export async function convert(path, buf) {
 export const check = async (path, buf) => (await convert(path, buf)).errors;
 
 async function writeCase(path, buf) {
-  const errors = await check(path, buf);
-  if (errors.length) return { errors, warnings: [] };
+  const { errors, text } = await convert(path, buf);
+  if (errors.length) return { errors };
+  if (current.id) return { busy: true };
   mkdirSync(dirname(join(ROOT, path)), { recursive: true });
   writeFileSync(join(ROOT, path) + '.tmp', buf);
   renameSync(join(ROOT, path) + '.tmp', join(ROOT, path));
   gherkinByFile.delete(path);
   infoCache.delete(path);
-  const name = basename(path);
-  const text = path.endsWith('.xlsx') ? await asGherkin(path) : buf.toString('utf8');
-  return { errors: [], warnings: [], path, name, text };
+  return { errors: [], text, name: basename(path) };
 }
 
 /** Lưu nếu hợp lệ; cảnh báo nhãn không thấy trên Odoo không chặn lưu */
 export async function save(path, buf, conn) {
   const projectId = path.split('/')[1];
-  const locked = await withSave(projectId, async () => {
-    if (current.id) return { busy: true };
-    return writeCase(path, buf);
-  });
+  const locked = await withSave(projectId, () => writeCase(path, buf));
   if (locked.busy) return { errors: [SAVE_BUSY], warnings: [] };
-  if (locked.errors?.length) return locked;
+  if (locked.errors?.length) return { errors: locked.errors, warnings: [] };
   return { errors: [], warnings: await labelWarnings(conn, locked.text, locked.name) };
 }
 
 /** Chép bộ mẫu: chọn tên đích trong hàng đợi lưu để hai lần dùng cùng mẫu không đè nhau */
 export async function saveTemplate(root, templateId, projectId, conn, data = {}) {
   const locked = await withSave(projectId, async () => {
-    if (current.id) return { busy: true };
-    const t = templatePayload(root, templateId, projectId, (f) => existsSync(join(ROOT, f)), data);
-    if (!t) return { errors: ['Không có bộ mẫu này'], warnings: [] };
+    const t = pickTemplate(root, templateId, projectId, (f) => existsSync(join(ROOT, f)), data);
+    if (!t) return { errors: ['Không có bộ mẫu này'] };
     const w = await writeCase(t.path, Buffer.from(t.text));
+    if (w.busy) return w;
     if (w.errors?.length) return w;
     return { ...w, path: t.path, replaced: t.replaced };
   });
   if (locked.busy) return { errors: [SAVE_BUSY], warnings: [] };
-  if (locked.errors?.length) return locked;
+  if (locked.errors?.length) return { errors: locked.errors, warnings: [] };
   return { errors: [], warnings: await labelWarnings(conn, locked.text, locked.name), path: locked.path, replaced: locked.replaced };
 }

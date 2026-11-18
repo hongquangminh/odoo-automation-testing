@@ -30,7 +30,7 @@ export function loadTemplates(root) {
 }
 
 /** Nội dung và tên file đích của bộ mẫu `id` ("ban-hang/bao-gia"); null nếu id không có trong manifest (chặn ../). `taken(path)` cho biết file đích đã có chưa; `data` là dữ liệu riêng của môi trường (xem fillData). */
-export function templatePayload(root, id, projectId, taken, data = {}) {
+export function pickTemplate(root, id, projectId, taken, data = {}) {
   const s = loadTemplates(root).flatMap((m) => m.suites).find((x) => x.id === id);
   if (!s) return null;
   const base = id.replace('/', '-');
@@ -38,4 +38,3 @@ export function templatePayload(root, id, projectId, taken, data = {}) {
   for (let n = 2; taken(path); n++) path = `features/${projectId}/${base}-${n}.feature`;
   return { path, ...fillData(readFileSync(join(root, 'templates', `${id}.feature`), 'utf8'), data) };
 }
-export const pickTemplate = templatePayload;

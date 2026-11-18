@@ -1,100 +1,157 @@
 // review #198: race blocker (runner, save, mau, asGherkin, Odoo session)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as cp from 'node:child_process';
-import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import cp from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { promisify } from 'node:util';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { Readable } from 'node:stream';
+import { once } from 'node:events';
+import { setImmediate as turn } from 'node:timers/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.env.WEB_PASSWORD ??= 'x';
 process.env.QC_RUN_CMD ??= 'true';
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const SRC = resolve(import.meta.dirname, '..', '..');
 
-const { startRun, current, stopRun, __setSpawnForTest } = await import('../lib/runner.mjs');
-const project = { id: 'default', name: 'Default' };
-const target = { id: 'dev', name: 'Dev', url: 'https://odoo.test', db: 'd', user: 'u', password: 'p' };
+const pending = [];
+cp.execFile = () => { throw new Error('unexpected raw execFile'); };
+cp.execFile[promisify.custom] = (bin, args) => new Promise((ok, bad) => pending.push({ args, ok, bad }));
+syncBuiltinESMExports();
+globalThis.fetch = async () => { throw new Error('unexpected network'); };
+
+const { RUNS } = await import('../lib/config.mjs');
+const { startRun, stopRun, current, tickSchedules } = await import('../lib/runner.mjs');
+const { store } = await import('../lib/store.mjs');
+const { handle: casesRoute } = await import('../routes/cases.mjs');
+const { handle: staticRoute } = await import('../routes/static.mjs');
+const { runDraft } = await import('../lib/ai-fix.mjs');
+
+const target = { id: 'e', name: 'E' };
+const conn = { odooUrl: 'https://odoo.invalid', odooDb: 'x', odooUser: 'x', odooPassword: 'x' };
+const originalConn = store.conn;
+store.conn = () => conn;
+store.notifyConf = () => ({});
+
+const base = 'Tính năng: Thử\n  Kịch bản: Thử\n    Biết lưu\n';
+const withID = base.replace('  Kịch bản', '  @id:REVIEW198\n  Kịch bản');
+const project = (id) => ({ id: `${id}${process.pid}`, name: id, envs: [target], tickets: [] });
+
+const until = async (condition) => {
+  for (let i = 0; i < 120 && !condition(); i++) await turn();
+  assert.ok(condition(), 'không tới điểm chờ');
+};
+const release = async (text = base) => {
+  await until(() => pending.length);
+  pending.shift().ok({ stdout: text });
+};
+const settle = async (promise) => {
+  let finished = false;
+  promise.finally(() => { finished = true; }).catch(() => {});
+  for (let i = 0; i < 120 && !finished; i++) {
+    while (pending.length) pending.shift().ok({ stdout: base });
+    await turn();
+  }
+  assert.ok(finished);
+  return promise;
+};
+const finishRun = async () => {
+  if (!current.id) return;
+  const p = once(current.proc.child, 'close');
+  stopRun('test');
+  await p;
+};
+const post = async (proj, p, params, data, envData) => {
+  const req = Object.assign(Readable.from(data ? [Buffer.from(data)] : []), { method: 'POST' });
+  const res = { writeHead(code) { this.code = code; return this; }, end(body) { this.body = JSON.parse(body); } };
+  await casesRoute({ req, res, p, q: (k) => params[k], project: proj, conn, env: { data: envData }, qc: (x) => x });
+  return res;
+};
+const workbook = (pid) => {
+  mkdirSync(join(root, 'testcases', pid), { recursive: true });
+  writeFileSync(join(root, 'testcases', pid, 'a.xlsx'), 'fixture');
+};
+const dueSchedule = (p, overrides = {}) => {
+  const v = new Date(Date.now() + 7 * 3600e3);
+  const s = { id: 's', name: 'Lịch thử', enabled: true, envId: 'e', days: [v.getUTCDay()], time: v.toISOString().slice(11, 16), ...overrides };
+  p.schedules = [s];
+  store.db.projects = [p];
+  return s;
+};
+
+const devProject = { id: 'default', name: 'Default' };
+const devTarget = { id: 'dev', name: 'Dev', url: 'https://odoo.test', db: 'd', user: 'u', password: 'p' };
 
 test('startRun song song chỉ một lượt', async () => {
   const ids = await Promise.all([0, 1].map(async (i) => {
     await new Promise((r) => setTimeout(r, i * 5));
-    return startRun([], undefined, project, target);
+    return startRun([], undefined, devProject, devTarget);
   }));
   assert.equal(ids.filter(Boolean).length, 1);
-  if (current.id) await new Promise((ok) => { stopRun('test'); const wait = () => (current.id ? setTimeout(wait, 20) : ok()); wait(); });
+  await finishRun();
 });
 
-test('startRun spawn đồng bộ: meta.json failed, không để running', async () => {
-  const before = new Set(readdirSync(join(root, 'runs')));
-  __setSpawnForTest(() => { throw new TypeError('Invalid env'); });
-  let created;
+test('spawn env NUL: meta an toàn và nhả runner', () => {
+  const p = project('r198spawn');
+  const before = new Set(readdirSync(RUNS));
+  const secret = 'DUMMY-SENSITIVE-PROBE';
+  store.conn = () => ({ ...conn, odooPassword: `${secret}\u0000x` });
   try {
-    assert.throws(() => startRun([], undefined, project, target), /Invalid env/);
-    assert.equal(current.id, null);
-    created = readdirSync(join(root, 'runs')).find((d) => !before.has(d));
-    assert.ok(created);
-    const meta = JSON.parse(readFileSync(join(root, 'runs', created, 'meta.json'), 'utf8'));
+    assert.throws(() => startRun([], undefined, p, target), { code: 'ERR_INVALID_ARG_VALUE' });
+    assert.deepEqual(current, { id: null, proc: null, starting: false });
+    const id = readdirSync(RUNS).find((x) => !before.has(x));
+    const meta = JSON.parse(readFileSync(join(RUNS, id, 'meta.json'), 'utf8'));
     assert.equal(meta.status, 'failed');
-    assert.match(meta.note, /Invalid env/);
+    assert.match(meta.note, /ERR_INVALID_ARG_VALUE/);
+    assert.doesNotMatch(JSON.stringify(meta), new RegExp(secret));
+    rmSync(join(RUNS, id), { recursive: true, force: true });
   } finally {
-    __setSpawnForTest(null);
-    await new Promise((r) => setTimeout(r, 30));
-    if (created) rmSync(join(root, 'runs', created), { recursive: true, force: true });
+    store.conn = () => conn;
   }
 });
 
-test('tickSchedules: subprocess độc lập, mock ghi lịch được gọi, chờ child tắt', () => {
-  const fxRoot = mkdtempSync(join(tmpdir(), 'qc-198-sched-'));
+test('runDraft spawn đồng bộ: ném mã lỗi, không unhandledRejection', async () => {
+  const unhandled = [];
+  const onUR = (e) => unhandled.push(e.code);
+  process.on('unhandledRejection', onUR);
+  store.conn = () => ({ ...conn, odooPassword: 'dummy\u0000invalid' });
+  let observed;
   try {
-    for (const d of ['web', 'scripts', 'src/bdd']) cpSync(join(SRC, d), join(fxRoot, d), { recursive: true });
-    cpSync(join(SRC, 'package.json'), join(fxRoot, 'package.json'));
-    symlinkSync(join(SRC, 'node_modules'), join(fxRoot, 'node_modules'));
-    mkdirSync(join(fxRoot, 'runs'), { recursive: true });
-    mkdirSync(join(fxRoot, 'features', 'race'), { recursive: true });
-    writeFileSync(join(fxRoot, 'features/race/a.feature'), 'Tính năng: T\n  Kịch bản: A\n    Biết lưu\n');
-    writeFileSync(join(fxRoot, 'fixture.mjs'), `import assert from 'node:assert/strict';
-const { store } = await import('./web/lib/store.mjs');
-const { dueSlot } = await import('./web/lib/schedule.mjs');
-const { tickSchedules, current, stopRun } = await import('./web/lib/runner.mjs');
-const VN_MS = 7 * 3600_000;
-const now = Date.now();
-const vt = new Date(now + VN_MS);
-const time = \`\${vt.getUTCHours()}:\${String(vt.getUTCMinutes()).padStart(2, '0')}\`;
-const sch = { id: 's', name: 'L', enabled: true, time, days: [vt.getUTCDay()], envId: 'e1' };
-assert.ok(dueSlot(sch, now));
-store.db.projects = [{ id: 'race', name: 'Race', envs: [{ id: 'e1', name: 'E', url: 'u', db: 'd', user: 'u', password: 'p' }], schedules: [sch], ai: {}, tickets: [] }];
-let marks = 0;
-const orig = store.markSchedule;
-store.markSchedule = (...a) => { marks++; return orig(...a); };
-let childGone = false;
-try {
-  tickSchedules();
-  const wait = () => new Promise((r) => setTimeout(r, 30));
-  (async () => {
-    for (let i = 0; i < 80 && current.id; i++) await wait();
-    if (current.id) stopRun('test');
-    for (let i = 0; i < 80 && current.id; i++) await wait();
-    childGone = !current.id;
-  })();
-  await new Promise((r) => setTimeout(r, 2500));
-  assert.ok(marks > 0, 'markSchedule phải được gọi');
-  assert.ok(childGone || !current.id);
-} finally {
-  store.markSchedule = orig;
-}
-console.log(JSON.stringify({ marks, childGone }));`);
-    const out = JSON.parse(execFileSync(process.execPath, ['fixture.mjs'], {
-      cwd: fxRoot,
-      env: { ...process.env, WEB_PASSWORD: randomBytes(24).toString('hex'), SECRET_KEY: randomBytes(32).toString('hex'), QC_RUN_CMD: 'true' },
-      encoding: 'utf8',
-      timeout: 20_000,
-    }).trim().split('\n').pop());
-    assert.ok(out.marks > 0);
+    try {
+      await runDraft({ project: project('r198ai'), env: target, jobId: 'r198ai-throw', text: base, names: ['Thử'], stopped: () => false, deadline: Date.now() + 500, onProgress: () => {} });
+      observed = 'resolved';
+    } catch (e) {
+      observed = e.code;
+    }
+    await turn();
+    assert.deepEqual([observed, unhandled], ['ERR_INVALID_ARG_VALUE', []]);
+    assert.ok(!existsSync(join(root, 'features/_aifix/r198ai-throw.feature')));
   } finally {
-    rmSync(fxRoot, { recursive: true, force: true });
+    process.off('unhandledRejection', onUR);
+    store.conn = () => conn;
+  }
+});
+
+test('tickSchedules: markSchedule running rồi close child', async () => {
+  const p = project('r198tick');
+  dueSchedule(p);
+  mkdirSync(join(root, 'features', p.id), { recursive: true });
+  writeFileSync(join(root, 'features', p.id, 'a.feature'), base);
+  const orig = store.markSchedule;
+  const marks = [];
+  store.markSchedule = (pid, id, patch) => { marks.push(patch); return orig(pid, id, patch); };
+  try {
+    tickSchedules();
+    await until(() => current.id);
+    assert.equal(marks[0]?.last?.status, 'running');
+    await once(current.proc.child, 'close');
+    await until(() => !current.id);
+    assert.ok(marks.length >= 1);
+  } finally {
+    store.markSchedule = orig;
+    await finishRun();
+    rmSync(join(root, 'features', p.id), { recursive: true, force: true });
   }
 });
 
@@ -102,18 +159,12 @@ test('tickSchedules: lỗi async không unhandledRejection', async () => {
   const bad = [];
   const onUR = (e) => bad.push(e);
   process.on('unhandledRejection', onUR);
-  const { store } = await import('../lib/store.mjs');
-  const { dueSlot } = await import('../lib/schedule.mjs');
-  const { tickSchedules } = await import('../lib/runner.mjs');
-  const orig = store.markSchedule;
   const snap = store.db.projects;
-  const VN_MS = 7 * 3600_000;
-  const now = Date.now();
-  const vt = new Date(now + VN_MS);
-  const time = `${vt.getUTCHours()}:${String(vt.getUTCMinutes()).padStart(2, '0')}`;
-  const sch = { id: 's', name: 'L', enabled: true, time, days: [vt.getUTCDay()], envId: 'e1' };
-  assert.ok(dueSlot(sch, now));
-  store.db.projects = [{ id: 'race', name: 'Race', envs: [{ id: 'e1', name: 'E' }], schedules: [sch], ai: {}, tickets: [] }];
+  const p = project('r198ur');
+  dueSchedule(p);
+  mkdirSync(join(root, 'features', p.id), { recursive: true });
+  writeFileSync(join(root, 'features', p.id, 'a.feature'), base);
+  const orig = store.markSchedule;
   store.markSchedule = () => { throw new Error('disk full'); };
   tickSchedules();
   await new Promise((r) => setTimeout(r, 50));
@@ -121,6 +172,107 @@ test('tickSchedules: lỗi async không unhandledRejection', async () => {
   store.db.projects = snap;
   process.off('unhandledRejection', onUR);
   assert.equal(bad.length, 0);
+  rmSync(join(root, 'features', p.id), { recursive: true, force: true });
+});
+
+for (const kind of ['upload', 'editor', 'template']) {
+  test(`${kind}: runner sau validate → 409, không ghi`, async () => {
+    await finishRun();
+    while (pending.length) pending.shift().ok({ stdout: base });
+    store.db.projects = [];
+    const p = project(`r198-${kind}`);
+    let response, path;
+    try {
+      if (kind === 'upload') {
+        path = join(root, 'testcases', p.id, 'probe.xlsx');
+        response = post(p, '/api/upload', { name: 'probe.xlsx' }, 'fake xlsx');
+        await turn();
+        await until(() => pending.length);
+        assert.ok(startRun([], undefined, p, target));
+        await release();
+      } else if (kind === 'editor') {
+        workbook(p.id);
+        path = join(root, 'features', p.id, 'probe.feature');
+        response = post(p, '/api/save', { path: `features/${p.id}/probe.feature` }, withID);
+        await turn();
+        await until(() => pending.length);
+        assert.ok(startRun([], undefined, p, target));
+        await release();
+      } else {
+        path = join(root, 'features', p.id, 'ban-hang-bao-gia.feature');
+        response = post(p, '/api/template/use', { id: 'ban-hang/bao-gia' });
+        assert.ok(await new Promise((ok) => queueMicrotask(() => ok(startRun([], undefined, p, target)))));
+      }
+      const r = await settle(response);
+      assert.ok(current.id);
+      assert.deepEqual([r.code, existsSync(path)], [409, false]);
+    } finally {
+      await finishRun();
+      rmSync(join(root, 'features', p.id), { recursive: true, force: true });
+      rmSync(join(root, 'testcases', p.id), { recursive: true, force: true });
+    }
+  });
+}
+
+test('xoá lịch lúc đọc Excel → không sinh run', async () => {
+  const p = project('r198-sch-del');
+  dueSchedule(p);
+  workbook(p.id);
+  const before = readdirSync(RUNS);
+  try {
+    tickSchedules();
+    await until(() => pending.length);
+    store.deleteSchedule(p.id, 's');
+    await release();
+    await turn();
+    assert.deepEqual(readdirSync(RUNS), before);
+  } finally {
+    await finishRun();
+    rmSync(join(root, 'testcases', p.id), { recursive: true, force: true });
+  }
+});
+
+test('lịch vượt grace lúc đọc Excel → không sinh run', async () => {
+  const p = project('r198-sch-grace');
+  const realNow = Date.now;
+  const clock = Date.parse('2026-11-18T01:00:00Z');
+  Date.now = () => clock;
+  dueSchedule(p, { time: '05:00' });
+  workbook(p.id);
+  const before = readdirSync(RUNS);
+  try {
+    tickSchedules();
+    await until(() => pending.length);
+    Date.now = () => clock + 60_000;
+    await release();
+    await turn();
+    assert.deepEqual(readdirSync(RUNS), before);
+  } finally {
+    Date.now = realNow;
+    await finishRun();
+    rmSync(join(root, 'testcases', p.id), { recursive: true, force: true });
+  }
+});
+
+test('lịch xoá khi danh sách rỗng → không markSchedule', async () => {
+  const p = project('r198-sch-empty');
+  dueSchedule(p, { tag: 'absent' });
+  workbook(p.id);
+  const mark = store.markSchedule;
+  let marks = 0;
+  store.markSchedule = (...args) => { marks++; return mark(...args); };
+  try {
+    tickSchedules();
+    await until(() => pending.length);
+    store.deleteSchedule(p.id, 's');
+    await release();
+    await turn();
+    assert.equal(marks, 0);
+  } finally {
+    store.markSchedule = mark;
+    await finishRun();
+    rmSync(join(root, 'testcases', p.id), { recursive: true, force: true });
+  }
 });
 
 test('save đồng thời: @id trùng chỉ một file được lưu', async () => {
@@ -129,15 +281,12 @@ test('save đồng thời: @id trùng chỉ một file được lưu', async () 
   mkdirSync(dir, { recursive: true });
   const text = (n) => `Tính năng: ${n}\n  @id:SAVE198\n  Kịch bản: ${n}\n    Biết lưu\n`;
   const { save } = await import('../lib/cases.mjs');
-  const conn = { odooUrl: 'https://o', odooDb: 'd', odooUser: 'u', odooPassword: 'p' };
   const [a, b] = await Promise.all([
     save(`features/${pid}/a.feature`, Buffer.from(text('A')), conn),
     save(`features/${pid}/b.feature`, Buffer.from(text('B')), conn),
   ]);
-  const ok = [a, b].filter((r) => !r.errors.length);
-  const bad = [a, b].filter((r) => r.errors.length);
-  assert.equal(ok.length, 1);
-  assert.ok(bad.some((r) => r.errors.some((e) => e.includes('@id:SAVE198'))));
+  assert.equal([a, b].filter((r) => !r.errors.length).length, 1);
+  assert.ok([a, b].some((r) => r.errors.some((e) => e.includes('@id:SAVE198'))));
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -146,7 +295,6 @@ test('bộ mẫu đồng thời: hai file đích khác nhau', async () => {
   const dir = join(root, 'features', pid);
   mkdirSync(dir, { recursive: true });
   const { saveTemplate } = await import('../lib/cases.mjs');
-  const conn = { odooUrl: '', odooDb: '', odooUser: '', odooPassword: '' };
   const [a, b] = await Promise.all([
     saveTemplate(root, 'kho/nhap-kho', pid, conn),
     saveTemplate(root, 'kho/nhap-kho', pid, conn),
@@ -159,58 +307,12 @@ test('bộ mẫu đồng thời: hai file đích khác nhau', async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('save khi runner bận: 409 trong withSave', async () => {
-  if (current.id) await new Promise((ok) => { stopRun('test'); const wait = () => (current.id ? setTimeout(wait, 20) : ok()); wait(); });
-  const pid = 'r198busy';
-  const dir = join(root, 'features', pid);
-  mkdirSync(dir, { recursive: true });
-  const { save, SAVE_BUSY } = await import('../lib/cases.mjs');
-  const text = 'Tính năng: T\n  Kịch bản: A\n    Biết lưu\n';
-  const id = startRun([], undefined, project, target);
-  assert.ok(id);
-  const r = await save(`features/${pid}/busy.feature`, Buffer.from(text), { odooUrl: '', odooDb: '', odooUser: '', odooPassword: '' });
-  assert.deepEqual(r.errors, [SAVE_BUSY]);
-  assert.ok(!existsSync(join(root, `features/${pid}/busy.feature`)));
-  stopRun('test');
-  await new Promise((r) => setTimeout(r, 50));
-  rmSync(dir, { recursive: true, force: true });
-});
-
-test('lịch xoá sau listCases: không startRun', async () => {
-  const { store } = await import('../lib/store.mjs');
-  const { dueSlot } = await import('../lib/schedule.mjs');
-  const { runSchedule } = await import('../lib/runner.mjs');
-  const { __listHook } = await import('../lib/cases.mjs');
-  const pid = 'r198sch';
-  const dir = join(root, 'features', pid);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'a.feature'), 'Tính năng: T\n  Kịch bản: A\n    Biết lưu\n');
-  const snap = store.db.projects;
-  const VN_MS = 7 * 3600_000;
-  const now = Date.now();
-  const vt = new Date(now + VN_MS);
-  const time = `${vt.getUTCHours()}:${String(vt.getUTCMinutes()).padStart(2, '0')}`;
-  const sch = { id: 's1', name: 'L', enabled: true, time, days: [vt.getUTCDay()], envId: 'e1' };
-  const p = { id: pid, name: 'P', envs: [{ id: 'e1', name: 'E', url: 'u', db: 'd', user: 'u', password: 'p' }], schedules: [sch], ai: {}, tickets: [] };
-  store.db.projects = [p];
-  const due = dueSlot(sch, now);
-  assert.ok(due);
-  const busyBefore = current.id;
-  __listHook(async () => {
-    store.db.projects = [{ ...p, schedules: [] }];
-    await new Promise((r) => setTimeout(r, 20));
-  });
-  await runSchedule(p, sch, due.key);
-  __listHook(null);
-  store.db.projects = snap;
-  assert.equal(current.id, busyBefore);
-  rmSync(dir, { recursive: true, force: true });
-});
-
-test('mau.xlsx lỗi sinh → handler thật ném', async () => {
-  const prev = process.env.QC_TEST_MAU_FAIL;
-  process.env.QC_TEST_MAU_FAIL = '1';
-  const { handle } = await import(`../routes/static.mjs?mauerr-${Date.now()}`);
+test('mau.xlsx: execFile lỗi → handler ném', async () => {
+  const fail = new Error('sinh lỗi mẫu');
+  const prev = cp.execFile[promisify.custom];
+  cp.execFile[promisify.custom] = () => Promise.reject(fail);
+  syncBuiltinESMExports();
+  const { handle } = await import(`../routes/static.mjs?v5-${Date.now()}`);
   const res = { destroyed: false, on() { return res; }, writeHead() { return res; }, end() {} };
   let err;
   try {
@@ -218,10 +320,11 @@ test('mau.xlsx lỗi sinh → handler thật ném', async () => {
   } catch (e) {
     err = e;
   } finally {
-    if (prev == null) delete process.env.QC_TEST_MAU_FAIL;
-    else process.env.QC_TEST_MAU_FAIL = prev;
+    cp.execFile[promisify.custom] = prev;
+    syncBuiltinESMExports();
   }
-  assert.equal(err?.message, 'sinh lỗi');
+  assert.equal(err?.message, 'sinh lỗi mẫu');
+  void staticRoute;
 });
 
 test('asGherkin đồng thời: một tiến trình', async () => {
@@ -236,8 +339,13 @@ test('asGherkin đồng thời: một tiến trình', async () => {
   writeFileSync(full, Buffer.from(await wb.xlsx.writeBuffer()));
   const { asGherkin, __getSpawnCount, __resetSpawnCount } = await import('../lib/cases.mjs');
   __resetSpawnCount();
-  await Promise.all([asGherkin(rel), asGherkin(rel)]);
+  const gh = 'Tính năng: T\n  Kịch bản: A\n    Biết lưu\n';
+  const jobs = [asGherkin(rel), asGherkin(rel)];
+  await until(() => pending.length);
+  pending.shift().ok({ stdout: gh });
+  await Promise.all(jobs);
   assert.equal(__getSpawnCount(), 1);
+  while (pending.length) pending.shift().ok({ stdout: gh });
   rmSync(join(root, 'testcases/r198dup'), { recursive: true, force: true });
 });
 
@@ -262,4 +370,5 @@ test('Odoo hết phiên đồng thời: một lần đăng nhập lại', async 
   const odoo = client(s);
   await Promise.all([odoo.kw('product.product', 'name_search', { name: '', limit: 1 }), odoo.kw('product.product', 'name_search', { name: '', limit: 1 })]);
   assert.equal(auth, 2);
+  globalThis.fetch = async () => { throw new Error('unexpected network'); };
 });

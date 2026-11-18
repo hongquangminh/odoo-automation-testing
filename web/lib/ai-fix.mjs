@@ -235,9 +235,9 @@ export async function runDraft({ project, env, jobId, stopped, text, names, dead
   writeFileSync(join(ROOT, rel), text);
   let id, timer, why;
   try {
-    const done = new Promise((ok) => {
-      id = startRun([rel], undefined, project, env, { by: 'AI sửa và chạy thử', internal: true, titles: { [rel]: names }, onDone: ok });
-    });
+    let onDone;
+    const done = new Promise((ok) => { onDone = ok; });
+    id = startRun([rel], undefined, project, env, { by: 'AI sửa và chạy thử', internal: true, titles: { [rel]: names }, onDone });
     if (!id) return { tests: [], note: 'Đang có lần chạy khác' };
     timer = setInterval(() => {
       onProgress(withTests(readMeta(id) ?? {})?.progress ?? {});
