@@ -1,16 +1,16 @@
 // Cấu hình dự án, môi trường, lịch, thông báo, AI và tài khoản (trang Cấu hình, Tài khoản).
 import { purgeUserChats } from '../lib/ai-chat.mjs';
 import { purgeJobs } from '../lib/ai-jobs.mjs';
-import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
+import { aiTarget, listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
 import { revokeSessions } from '../lib/auth.mjs';
 import { listCases } from '../lib/cases.mjs';
 import { busy, json, readJson } from '../lib/http.mjs';
 import { assertPublicUrl } from '../lib/net-guard.mjs';
 import { isRedirect, notJson, redirectError, withScheme } from '../lib/odoo-labels.mjs';
-import { Invalid, isSameAiTarget, sameOrigin, slug } from '../lib/projects.mjs';
+import { Invalid, isSameAiTarget, normalizeAiInput, sameOrigin, slug } from '../lib/projects.mjs';
 import { current } from '../lib/runner.mjs';
 import { purge as purgeRuns } from '../lib/runs.mjs';
-import { CHANNEL_INFO, dueSlot, nextRun, sendNotify } from '../lib/schedule.mjs';
+import { CHANNEL_INFO, CHANNELS, dueSlot, nextRun, sendNotify } from '../lib/schedule.mjs';
 import { aiOf, store } from '../lib/store.mjs';
 
 /** Xoá dữ liệu trên đĩa của dự án đã xoá, cả việc AI: id dự án (slug của tên) có thể được dùng lại cho dự án mới */
@@ -52,6 +52,51 @@ async function testOdoo(s) {
   }
 }
 
+/** Các ô webhook admin dự án nhập (https: true trong CHANNELS), kèm tên kênh để báo lỗi đúng chỗ */
+const WEBHOOK_FIELDS = Object.values(CHANNELS).flatMap((c) => c.fields.filter((f) => f.https).map((f) => ({ ...f, channel: c.name })));
+
+/**
+ * Admin dự án không được khiến server gọi tới mạng nội bộ; trả câu lỗi đầu tiên hoặc '' nếu ổn. Admin hệ thống không bị kiểm tra.
+ * AI và webhook truyền allowHostExceptions: false: QC_ALLOW_PRIVATE_HOSTS chỉ dành cho Odoo.
+ */
+async function checkPublic(urls, opts = {}) {
+  for (const { value, label } of urls) {
+    if (value === undefined || value === null || value === '') continue;
+    try {
+      if (typeof value !== 'string') throw new Error('Địa chỉ không hợp lệ');
+      const url = value.trim();
+      if (url) await assertPublicUrl(url, opts);
+    } catch (e) { return label ? `${label}: ${e.message}` : e.message; }
+  }
+  return '';
+}
+const checkAi = (base) => checkPublic([{ value: base }], { allowHostExceptions: false });
+
+/** Ô AI gửi lên phải đúng kiểu chữ: số/mảng/object/null trả 400 thay vì lỗi máy chủ khi chuẩn hoá */
+const AI_FIELDS = ['provider', 'baseUrl', 'model', 'apiKey'];
+const aiBadType = (ai) => ai === null || (ai !== undefined && (typeof ai !== 'object' || Array.isArray(ai) || AI_FIELDS.some((k) => ai[k] !== undefined && ai[k] !== null && typeof ai[k] !== 'string')));
+const AI_TYPE_ERROR = 'Nhà cung cấp hoặc địa chỉ API AI không hợp lệ';
+
+/**
+ * Đích AI hiệu lực đúng như lúc chạy (aiOf: trường rỗng dùng mặc định hệ thống) rồi mới quyết định có kiểm không.
+ * Trả câu lỗi hoặc ''. Chỉ kiểm khi địa chỉ sẽ gọi do chính dự án nhập: provider mặc định hệ thống và endpoint cố định
+ * của OpenAI/Gemini do người vận hành/thiết kế đặt, không phải admin dự án.
+ */
+async function checkAiTarget(ai) {
+  const target = aiTarget(aiOf({ ai }));
+  if (target.error) return target.error;
+  if (target.provider !== 'custom' || !String(ai?.baseUrl ?? '').trim()) return '';
+  return checkAi(target.base);
+}
+/** Đích AI hiệu lực (provider + base thực gọi) của một cấu hình, đã tính mặc định hệ thống */
+const effectiveAi = (ai) => aiTarget(aiOf({ ai }));
+
+/** Bỏ qua kiểm SSRF chỉ khi đích thực gọi (aiTarget) trùng hệt; không dùng isSameAiTarget/origin (#107). */
+function sameAiTarget(prev, next) {
+  const a = effectiveAi(prev), b = effectiveAi(next);
+  return !a.error && !b.error && a.provider === b.provider && a.base === b.base;
+}
+
 export async function handle({ req, res, p, session, role, project }) {
   if (p.startsWith('/api/admin/')) {
     const self = store.selfManaged(session.user); // tài khoản tự quản lý: chỉ cấu hình dự án riêng của mình (visible đã lọc), không quản lý tài khoản
@@ -81,7 +126,22 @@ export async function handle({ req, res, p, session, role, project }) {
     if (!project) return json(res, { errors: ['Chưa có dự án nào'] }, 400);
     const view = () => json(res, adminView(project, !self));
     if (req.method === 'GET' && p === '/api/admin/project') return view();
-    if (req.method === 'POST' && p === '/api/admin/project') return store.saveProject(project.id, body), view();
+    if (req.method === 'POST' && p === '/api/admin/project') {
+      // body.ai = null hoặc sai kiểu: store truy cập thuộc tính trực tiếp nên phải chặn ở đây, không để lỗi máy chủ
+      if (body.ai === null || aiBadType(body.ai)) return json(res, { errors: [AI_TYPE_ERROR] }, 400);
+      // Admin dự án không được trỏ baseUrl AI tuỳ ý vào mạng nội bộ; admin hệ thống vẫn được
+      if (self) {
+        // Kiểm đúng cấu hình store sẽ ghi (cùng bước chuẩn hoá, ô bỏ qua thành rỗng), không phải bản trộn tự chế
+        const next = normalizeAiInput(body.ai);
+        // Chỉ đổi tên (form gửi lại AI cũ): đích hiệu lực không đổi thì bỏ qua kiểm, để cấu hình nội bộ đã lưu từ trước
+        // (do admin hệ thống đặt) không chặn thao tác chỉ sửa tên. Đổi sang đích nội bộ thì vẫn bị chặn.
+        if (!sameAiTarget(project.ai, next)) {
+          const bad = await checkAiTarget(next);
+          if (bad) return json(res, { errors: [bad] }, 400);
+        }
+      }
+      return store.saveProject(project.id, body), view();
+    }
     if (req.method === 'POST' && p === '/api/admin/project/delete') {
       if (self && project.owner !== session.user) return json(res, { errors: ['Chỉ admin hệ thống xoá được dự án chung'] }, 403);
       // body.id phải khớp dự án đang chọn để không xoá nhầm khi trang cũ còn mở dự án khác
@@ -101,9 +161,22 @@ export async function handle({ req, res, p, session, role, project }) {
     }
     if (req.method === 'POST' && p === '/api/admin/schedule') return store.saveSchedule(project.id, body), view();
     if (req.method === 'POST' && p === '/api/admin/schedule/delete') return store.deleteSchedule(project.id, body.id), view();
-    if (req.method === 'POST' && p === '/api/admin/notify') return store.saveNotify(project.id, body), view();
+    if (req.method === 'POST' && p === '/api/admin/notify') {
+      // Admin dự án: mọi địa chỉ webhook nhập vào phải trỏ ra ngoài, kể cả khi trùng địa chỉ đã lưu
+      if (self) {
+        const bad = await checkPublic(WEBHOOK_FIELDS.map((f) => ({ value: body[f.key], label: `${f.channel}: ${f.label}` })), { allowHostExceptions: false });
+        if (bad) return json(res, { errors: [bad] }, 400);
+      }
+      return store.saveNotify(project.id, body), view();
+    }
     if (req.method === 'POST' && p === '/api/admin/notify/test') {
-      const sent = await sendNotify(store.notifyConf(project), `🔔 Tin thử từ QC web, dự án ${project.name}. Nhận được tin này là cấu hình đúng.`);
+      const cfg = store.notifyConf(project);
+      // kiểm lại địa chỉ đã lưu trước khi gửi: admin hệ thống có thể đã lưu địa chỉ nội bộ mà dự án vừa đổi chủ
+      if (self) {
+        const bad = await checkPublic(WEBHOOK_FIELDS.map((f) => ({ value: cfg[f.key], label: `${f.channel}: ${f.label}` })), { allowHostExceptions: false });
+        if (bad) return json(res, { ok: false, channels: [], message: bad });
+      }
+      const sent = await sendNotify(cfg, `🔔 Tin thử từ QC web, dự án ${project.name}. Nhận được tin này là cấu hình đúng.`);
       return json(res, { ok: !!sent.length && sent.every((x) => x.ok), channels: sent, message: sent.length ? sent.map((x) => `${x.channel}: ${x.ok ? 'gửi được' : 'lỗi ' + x.message}`).join('; ') : 'Chưa cấu hình nơi nhận nào, nhập rồi bấm Lưu trước' });
     }
     if (req.method === 'POST' && p === '/api/admin/env/delete') return store.deleteEnv(project.id, body.id), view();
@@ -129,10 +202,17 @@ export async function handle({ req, res, p, session, role, project }) {
     }
     if (req.method === 'POST' && p === '/api/admin/ai-models') {
       try {
+        if (self && aiBadType(body.ai)) return json(res, { ok: false, message: AI_TYPE_ERROR });
         const next = { ...project.ai, ...body.ai };
         const same = isSameAiTarget(project.ai, next);
         const apiKey = body.ai?.apiKey?.trim() ? store.seal(body.ai.apiKey.trim()) : (same ? project.ai.apiKey : '');
-        const models = await listModels(aiOf({ ai: { ...next, apiKey } }));
+        const ai = aiOf({ ai: { ...next, apiKey } });
+        // Admin dự án: địa chỉ AI hiệu lực phải trỏ ra ngoài; kiểm trước để không có request nào tới địa chỉ nội bộ
+        if (self) {
+          const bad = await checkAiTarget(next);
+          if (bad) return json(res, { ok: false, message: bad });
+        }
+        const models = await listModels(ai);
         return json(res, { ok: true, models, message: `Kết nối được, có ${models.length} model` });
       } catch (e) {
         return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || e.message}` });

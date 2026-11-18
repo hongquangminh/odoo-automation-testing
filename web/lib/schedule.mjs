@@ -1,4 +1,6 @@
 // Lịch chạy test tự động: tính lúc nào đến hạn và soạn/gửi tin kết quả (Telegram, webhook). Không đụng tới server nên test được riêng.
+import { isRedirect, redirectError } from './net-guard.mjs';
+
 const VN_MS = 7 * 3600_000; // shortcut: giờ Việt Nam cố định UTC+7 (không có giờ mùa hè); đổi múi giờ thì dùng Intl
 export const GRACE_MIN = 180; // quá giờ hẹn bao lâu (server tắt, đang bận chạy lần khác) thì bỏ lần chạy hôm đó
 
@@ -45,11 +47,13 @@ export function runMessage(m, { project, schedule, baseUrl, ticketOf = () => und
   return cut([head, ...body].join('\n'), 1900);
 }
 
-/** POST JSON; lỗi HTTP ném Error kèm đoạn đầu phản hồi. Trả JSON phản hồi (null nếu không phải JSON) để kênh tự kiểm tra tiếp */
+/** POST JSON; lỗi HTTP ném Error chỉ kèm mã, không phản chiếu nội dung phản hồi (admin dự án thấy câu lỗi này). Trả JSON phản hồi (null nếu không phải JSON) để kênh tự kiểm tra tiếp */
 async function post(url, body, headers = {}) {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000), redirect: 'manual' });
+  if (isRedirect(r)) throw redirectError(r, url, 'webhook');
+  // báo lỗi ngay theo status, không chờ đọc body (máy đích có thể gửi body dài hoặc chậm)
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); throw new Error(`HTTP ${r.status}`); }
   const text = await r.text().catch(() => '');
-  if (!r.ok) throw new Error(`HTTP ${r.status} ${text.slice(0, 120)}`.trim());
   try { return JSON.parse(text); } catch { return null; }
 }
 

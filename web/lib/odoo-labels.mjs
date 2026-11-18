@@ -2,6 +2,7 @@
 // Đăng nhập bằng tài khoản Odoo trong trang Cấu hình, nên nhãn theo đúng ngôn ngữ giao diện của tài khoản đó.
 import { readFileSync } from 'node:fs';
 import { lev } from '../../scripts/check-feature.mjs';
+import { isRedirect as isRedirectOf, redirectError as redirectErrorOf } from './net-guard.mjs';
 
 export const withScheme = (url) => (/^https?:\/\//.test(url) ? url : `https://${url}`).replace(/\/$/, '');
 const keywords = JSON.parse(readFileSync(new URL('../../src/bdd/keywords.json', import.meta.url), 'utf8'));
@@ -27,18 +28,10 @@ export const notJson = (status) => new Error(status >= 500
   ? `Odoo đang không phản hồi (HTTP ${status}), máy chủ có thể đang tắt hoặc đang khởi động lại. Thử lại sau vài phút, nếu vẫn lỗi báo admin`
   : `Địa chỉ Odoo trả về trang web thay vì dữ liệu (HTTP ${status}). Admin kiểm tra địa chỉ trong Cấu hình dự án`);
 
-export const isRedirect = (r) => (r.status >= 300 && r.status < 400) || r.type === 'opaqueredirect';
+export const isRedirect = isRedirectOf;
 
-export function redirectError(r, base) {
-  let dest = '';
-  const loc = r.headers?.get?.('location');
-  if (loc) {
-    try { dest = new URL(loc, base).origin; } catch {}
-  }
-  const code = (r.status >= 300 && r.status < 400) ? `HTTP ${r.status}` : 'HTTP 30x';
-  const hint = dest ? ` (ví dụ ${dest})` : ' (ví dụ https://…)';
-  return new Error(`Địa chỉ Odoo chuyển hướng sang nơi khác (${code}). Admin kiểm tra và nhập đúng địa chỉ cuối cùng${hint} trong Cấu hình dự án`);
-}
+/** Lỗi chuyển hướng của request Odoo (dùng chung cách báo với API AI và webhook) */
+export const redirectError = (r, base) => redirectErrorOf(r, base, 'Odoo');
 
 /** Odoo client theo cấu hình hiện tại; đăng nhập lại khi phiên hết hạn */
 export function client(s) {

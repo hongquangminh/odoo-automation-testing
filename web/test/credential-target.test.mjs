@@ -121,9 +121,11 @@ test('issue #107: bảo vệ credential AI và Odoo khi đổi cấu hình/origi
   const projId = (await viewRes.json()).id;
   assert.ok(projId, 'Phải có project riêng');
 
-  await t.test('(a) admin dự án own:true -> ai-models provider custom, key trống -> mock KHÔNG nhận khoá hệ thống', async () => {
+  // Mock AI chạy trên loopback: từ #125 phần B, admin dự án không được trỏ AI vào mạng nội bộ (QC_ALLOW_PRIVATE_HOSTS chỉ dành cho Odoo),
+  // nên phần cấu hình AI do admin hệ thống thực hiện; các bài kiểm tra dưới vẫn là về khoá AI không rò sang endpoint/origin mới.
+  await t.test('(a) ai-models provider custom, key trống -> mock KHÔNG nhận khoá hệ thống', async () => {
     ai1Reqs.length = 0;
-    const res = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: mockAi1Url, apiKey: '' } }, { cookie: projCookie, project: projId });
+    const res = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: mockAi1Url, apiKey: '' } }, { cookie: adminCookie, project: projId });
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
     assert.equal(ai1Reqs.length, 1);
@@ -131,7 +133,7 @@ test('issue #107: bảo vệ credential AI và Odoo khi đổi cấu hình/origi
   });
 
   await t.test('(b) lưu custom + baseUrl + key trống rồi gọi AI -> mock không nhận khoá hệ thống', async () => {
-    const saveRes = await post('/api/admin/project', { name: 'Dự án của proj-admin-1', ai: { provider: 'custom', baseUrl: mockAi1Url, model: 'm1', apiKey: '' } }, { cookie: projCookie, project: projId });
+    const saveRes = await post('/api/admin/project', { name: 'Dự án của proj-admin-1', ai: { provider: 'custom', baseUrl: mockAi1Url, model: 'm1', apiKey: '' } }, { cookie: adminCookie, project: projId });
     assert.equal(saveRes.status, 200);
 
     ai1Reqs.length = 0;
@@ -144,15 +146,15 @@ test('issue #107: bảo vệ credential AI và Odoo khi đổi cấu hình/origi
 
   await t.test('(c) đổi baseUrl, key trống -> khoá đã lưu không tới mock mới (thử và lưu)', async () => {
     const SAVED_KEY = 'project-saved-secret-key-107';
-    await post('/api/admin/project', { name: 'Dự án của proj-admin-1', ai: { provider: 'custom', baseUrl: mockAi1Url, model: 'm1', apiKey: SAVED_KEY } }, { cookie: projCookie, project: projId });
+    await post('/api/admin/project', { name: 'Dự án của proj-admin-1', ai: { provider: 'custom', baseUrl: mockAi1Url, model: 'm1', apiKey: SAVED_KEY } }, { cookie: adminCookie, project: projId });
 
     ai2Reqs.length = 0;
-    const testAi2 = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: mockAi2Url, apiKey: '' } }, { cookie: projCookie, project: projId });
+    const testAi2 = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: mockAi2Url, apiKey: '' } }, { cookie: adminCookie, project: projId });
     assert.equal(testAi2.status, 200);
     assert.equal(ai2Reqs.length, 1);
     assert.ok(!ai2Reqs[0].authorization || !ai2Reqs[0].authorization.includes(SAVED_KEY));
 
-    const saveAi2 = await post('/api/admin/project', { name: 'Dự án của proj-admin-1', ai: { provider: 'custom', baseUrl: mockAi2Url, model: 'm1', apiKey: '' } }, { cookie: projCookie, project: projId });
+    const saveAi2 = await post('/api/admin/project', { name: 'Dự án của proj-admin-1', ai: { provider: 'custom', baseUrl: mockAi2Url, model: 'm1', apiKey: '' } }, { cookie: adminCookie, project: projId });
     assert.equal(saveAi2.status, 200);
 
     ai2Reqs.length = 0;
@@ -164,7 +166,7 @@ test('issue #107: bảo vệ credential AI và Odoo khi đổi cấu hình/origi
   await t.test('(d) endpoint riêng + khoá riêng vẫn nhận đúng khoá riêng', async () => {
     const MY_KEY = 'my-custom-key-999';
     ai2Reqs.length = 0;
-    const res = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: mockAi2Url, apiKey: MY_KEY } }, { cookie: projCookie, project: projId });
+    const res = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: mockAi2Url, apiKey: MY_KEY } }, { cookie: adminCookie, project: projId });
     assert.equal(res.status, 200);
     assert.equal(ai2Reqs.length, 1);
     assert.equal(ai2Reqs[0].authorization, `Bearer ${MY_KEY}`);
@@ -219,27 +221,27 @@ test('issue #107: bảo vệ credential AI và Odoo khi đổi cấu hình/origi
 
   await t.test('(g) regression (i): dự án openai + baseUrl + key, lưu bỏ provider -> key bị xoá', async () => {
     const KEY_REG1 = 'secret-key-reg1';
-    const s1 = await post('/api/admin/project', { name: 'P1', ai: { provider: 'openai', baseUrl: mockAi2Url, model: 'm1', apiKey: KEY_REG1 } }, { cookie: projCookie, project: projId });
+    const s1 = await post('/api/admin/project', { name: 'P1', ai: { provider: 'openai', baseUrl: mockAi2Url, model: 'm1', apiKey: KEY_REG1 } }, { cookie: adminCookie, project: projId });
     assert.equal(s1.status, 200);
     assert.equal(s1.body.ai?.hasKey, true);
 
-    const s2 = await post('/api/admin/project', { name: 'P1', ai: { baseUrl: mockAi2Url, apiKey: '' } }, { cookie: projCookie, project: projId });
+    const s2 = await post('/api/admin/project', { name: 'P1', ai: { baseUrl: mockAi2Url, apiKey: '' } }, { cookie: adminCookie, project: projId });
     assert.equal(s2.status, 200);
     assert.equal(s2.body.ai?.hasKey, false, 'Key phải bị xoá khi lưu bỏ provider');
 
     ai2Reqs.length = 0;
-    await post('/api/admin/ai-models', { ai: { baseUrl: mockAi2Url, apiKey: '' } }, { cookie: projCookie, project: projId });
+    await post('/api/admin/ai-models', { ai: { baseUrl: mockAi2Url, apiKey: '' } }, { cookie: adminCookie, project: projId });
     assert.ok(!ai2Reqs[0]?.authorization?.includes(KEY_REG1));
   });
 
   await t.test('(h) regression (ii): custom + baseUrl + key, lưu bỏ baseUrl -> key bị xoá, không gửi tới URL mặc định', async () => {
     const KEY_REG2 = 'secret-key-reg2';
-    const s1 = await post('/api/admin/project', { name: 'P2', ai: { provider: 'custom', baseUrl: mockAi1Url, model: 'm1', apiKey: KEY_REG2 } }, { cookie: projCookie, project: projId });
+    const s1 = await post('/api/admin/project', { name: 'P2', ai: { provider: 'custom', baseUrl: mockAi1Url, model: 'm1', apiKey: KEY_REG2 } }, { cookie: adminCookie, project: projId });
     assert.equal(s1.status, 200);
     assert.equal(s1.body.ai?.hasKey, true);
 
     // Lưu bỏ trường baseUrl (không gửi baseUrl trong ai)
-    const s2 = await post('/api/admin/project', { name: 'P2', ai: { provider: 'custom', apiKey: '' } }, { cookie: projCookie, project: projId });
+    const s2 = await post('/api/admin/project', { name: 'P2', ai: { provider: 'custom', apiKey: '' } }, { cookie: adminCookie, project: projId });
     assert.equal(s2.status, 200);
     assert.equal(s2.body.ai?.hasKey, false, 'Key phải bị xoá khi lưu bỏ baseUrl');
 

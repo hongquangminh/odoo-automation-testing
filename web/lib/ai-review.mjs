@@ -3,6 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
+import { isRedirect, redirectError } from './net-guard.mjs';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 /** Model Claude đời mới: có fallbacks/effort và trả lời cắt được ở trần cao */
@@ -78,13 +79,28 @@ export const PROVIDERS = {
 export const aiReady = (ai) => !!(ai.apiKey || (ai.provider === 'custom' && ai.baseUrl));
 const baseOf = ({ provider, baseUrl }) => (PROVIDERS[provider]?.baseUrl || baseUrl || '').replace(/\/$/, '');
 
+/**
+ * Đích AI thực sự được gọi với cấu hình đã chuẩn hoá: provider lạ là lỗi (không có endpoint cố định nên baseUrl sẽ được dùng tuỳ ý),
+ * `base` là địa chỉ sẽ fetch (endpoint cố định của provider, hoặc baseUrl của custom). Dùng chung cho route lưu/thử và lúc chạy để hai bên không lệch nhau.
+ * @returns {{ provider: string, base: string } | { error: string }}
+ */
+export function aiTarget(ai) {
+  const provider = String(ai?.provider ?? '').trim();
+  const baseUrl = String(ai?.baseUrl ?? '').trim();
+  if (!Object.hasOwn(PROVIDERS, provider)) return { error: `Nhà cung cấp AI "${provider || '(trống)'}" không hợp lệ, chọn lại trong Cấu hình dự án` };
+  return { provider, base: baseOf({ provider, baseUrl }) };
+}
+
 async function openaiFetch(ai, path, body, signal) {
-  const r = await fetch(baseOf(ai) + path, {
+  const base = baseOf(ai);
+  const r = await fetch(base + path, {
     method: body ? 'POST' : 'GET', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(300_000)]) : AbortSignal.timeout(300_000),
     headers: { 'content-type': 'application/json', ...(ai.apiKey && { authorization: `Bearer ${ai.apiKey}` }) },
     // stream:true để dữ liệu chảy liên tục: gateway sau Cloudflare mà im lặng quá 100 giây sẽ bị 524; sseToJson ghép lại thành 1 trả lời
     body: body && JSON.stringify({ ...body, stream: true }),
+    redirect: 'manual', // không đi theo redirect: địa chỉ công khai có thể bị bẻ sang máy nội bộ, kèm cả prompt
   });
+  if (isRedirect(r)) throw redirectError(r, base, 'API AI');
   const text = await r.text();
   let d;
   try { d = JSON.parse(text); } catch { d = sseToJson(text); }

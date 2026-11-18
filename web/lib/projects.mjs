@@ -45,6 +45,12 @@ export function isSameAiTarget(savedAi, newAi) {
   if (!oldBase || !newBase) return false;
   return sameOrigin(oldBase, newBase);
 }
+
+/** Cấu hình AI đúng như sẽ được ghi: mọi ô đều là chuỗi đã trim, ô bỏ qua thành rỗng; `seal` để mã hoá key (test dùng bản rõ) */
+export function normalizeAiInput(ai = {}, seal = (v) => v) {
+  const trim = (v) => String(v ?? '').trim();
+  return { provider: trim(ai?.provider), baseUrl: trim(ai?.baseUrl), model: trim(ai?.model), apiKey: trim(ai?.apiKey) ? seal(trim(ai.apiKey)) : '' };
+}
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
 const writeSecret = (file, data) => { writeFileSync(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data), { mode: 0o600 }); renameSync(file + '.tmp', file); };
 
@@ -177,14 +183,14 @@ export function openStore({ root, secret, qcUser, reserved = [], legacy = {} }) 
       return id;
     },
     /** Đổi tên và cấu hình AI của dự án; ô API key để trống: cùng provider + origin baseUrl thì giữ nguyên, khác thì xoá */
-    saveProject(id, { name, ai = {} }) {
+    saveProject(id, { name, ai }) {
       const p = must(id);
       need(trim(name), 'Nhập tên dự án');
       p.name = trim(name);
-      const next = { provider: trim(ai.provider), baseUrl: trim(ai.baseUrl), model: trim(ai.model) };
+      const next = normalizeAiInput(ai, seal); // trường bỏ qua thành rỗng, đúng cấu hình sẽ ghi
       const same = isSameAiTarget(p.ai, next);
-      const apiKey = trim(ai.apiKey) ? seal(trim(ai.apiKey)) : (same ? p.ai.apiKey : '');
-      p.ai = { ...next, apiKey };
+      next.apiKey = next.apiKey || (same ? p.ai.apiKey : '');
+      p.ai = next;
       save();
     },
     /** Xoá dự án khỏi danh sách và khỏi quyền của mọi tài khoản; dữ liệu trên đĩa do nơi gọi xoá. Không xoá dự án cuối cùng */

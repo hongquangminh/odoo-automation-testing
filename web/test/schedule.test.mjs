@@ -142,10 +142,11 @@ test('mỗi kênh gửi đúng địa chỉ, header, nội dung; lỗi được 
     // kênh thiếu ô bắt buộc thì bỏ qua
     assert.deepEqual(await sendNotify({ zaloToken: 'ZL' }, 'x'), []);
 
-    // lỗi: Zalo ok:false; HTTP lỗi chứa token thì bị che
+    // lỗi: Zalo ok:false; lỗi HTTP chỉ báo mã, không phản chiếu nội dung phản hồi (nên cũng không lộ token)
     reply = (url) => (url.includes('zalo') ? new Response('{"ok":false,"description":"bad chat"}') : new Response(`bad ${url}`, { status: 401 }));
     const bad = await sendNotify({ zaloToken: 'ZL', zaloChat: 'z', telegramToken: 'SECRETTOKEN', telegramChat: '1' }, 'x');
-    assert.deepEqual(bad.map((r) => [r.channel, r.ok, r.message]), [['Telegram', false, 'HTTP 401 bad https://api.telegram.org/bot***/sendMessage'], ['Zalo', false, 'bad chat']]);
+    assert.deepEqual(bad.map((r) => [r.channel, r.ok, r.message]), [['Telegram', false, 'HTTP 401'], ['Zalo', false, 'bad chat']]);
+    assert.ok(!bad.some((r) => r.message.includes('SECRETTOKEN')), 'không lộ token trong câu lỗi');
   } finally {
     globalThis.fetch = real;
   }
@@ -160,7 +161,7 @@ test('gửi webhook; lỗi HTTP báo lại, không ném', async () => {
   const [okR] = await sendNotify({ webhookUrl: base + '/ok' }, 'xin chào');
   assert.deepEqual([okR.ok, got], [true, { text: 'xin chào', content: 'xin chào' }]);
   const [badR] = await sendNotify({ webhookUrl: base + '/bad' }, 'x');
-  assert.deepEqual([badR.ok, badR.message], [false, 'HTTP 500 no']);
+  assert.deepEqual([badR.ok, badR.message], [false, 'HTTP 500'], 'lỗi không phản chiếu nội dung phản hồi của webhook');
   assert.deepEqual(await sendNotify({}, 'x'), []);
   assert.ok(CHANNELS.webhook);
   srv.close();
