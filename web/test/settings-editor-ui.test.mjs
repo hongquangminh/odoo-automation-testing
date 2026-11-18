@@ -36,7 +36,7 @@ function projectView(overrides = {}) {
   };
 }
 
-async function serveSettings(page, { view: initial, onPost } = {}) {
+async function serveSettings(page, { view: initial } = {}) {
   let view = structuredClone(initial);
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -49,7 +49,6 @@ async function serveSettings(page, { view: initial, onPost } = {}) {
     if (path === '/api/admin/env/delete' && route.request().method() === 'POST') {
       const { id } = route.request().postDataJSON();
       view = { ...view, envs: view.envs.filter((e) => e.id !== id) };
-      if (onPost?.delete) onPost.delete(id);
       return route.fulfill({ json: view });
     }
     return route.abort();
@@ -60,7 +59,7 @@ async function serveSettings(page, { view: initial, onPost } = {}) {
   };
 }
 
-async function serveEditor(page, { fileBody, delayFile } = {}) {
+async function serveEditor(page, { fileBody, delayFile, aiApply, onSave } = {}) {
   let pendingFile;
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -78,8 +77,17 @@ async function serveEditor(page, { fileBody, delayFile } = {}) {
       }
       return route.fulfill({ contentType: 'text/plain', body: fileBody ?? '# server\n' });
     }
+    if (path === '/api/save' && route.request().method() === 'POST') {
+      onSave?.(route.request().postData());
+      return route.fulfill({ json: { path: url.searchParams.get('path'), errors: [], warnings: [] } });
+    }
     return route.abort();
   });
+  if (aiApply) {
+    await page.addInitScript((payload) => {
+      sessionStorage.setItem('qc-ai-apply', JSON.stringify(payload));
+    }, aiApply);
+  }
   return {
     fulfillFile: async (body) => {
       assert.ok(pendingFile, 'file route should be held');
@@ -146,6 +154,45 @@ test('Settings: bỏ thay đổi rồi xác nhận mới được xoá môi trư
   }
 });
 
+test('Settings: lưu A rồi xoá B — hộp xác nhận phải nêu lịch mới gắn B sau phản hồi lưu', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const ctx = await serveSettings(page, { view: projectView() });
+    await page.route('**/api/admin/env', async (route) => {
+      if (route.request().method() !== 'POST') return route.abort();
+      const body = route.request().postDataJSON();
+      const saved = {
+        ...ctx.getView().envs.find((e) => e.id === 'env-a'),
+        ...body,
+        id: 'env-a',
+        hasPassword: true,
+        roles: body.roles || [],
+      };
+      const schedules = [{
+        id: 'sch-new', name: 'Lịch mới gắn B', envId: 'env-b', tag: '', time: '03:00', days: [1], enabled: true, onlyFail: false,
+      }];
+      ctx.setView({ ...ctx.getView(), envs: ctx.getView().envs.map((e) => (e.id === 'env-a' ? saved : e)), schedules });
+      await route.fulfill({ json: ctx.getView() });
+    });
+    await page.goto('http://settings.test/settings#env');
+    await page.waitForSelector('#page:not([hidden])');
+    await page.locator('.card[data-id="env-a"] [data-act=edit]').click();
+    await page.fill('#eUrl', 'https://a-saved.example');
+    await page.locator('.card[data-id="env-b"] [data-act=del]').click();
+    await page.waitForSelector('dialog.qc-dlg');
+    await page.locator('dialog.qc-dlg button[value=save]').click();
+    await page.waitForFunction(() => document.querySelector('#toast')?.textContent?.includes('Đã lưu'));
+    await page.waitForSelector('#dlg[open]');
+    const dlgText = await page.locator('#dlgText').textContent();
+    assert.match(dlgText, /Lịch mới gắn B/);
+    assert.match(dlgText, /1 lịch chạy/);
+    await page.locator('#dlgNo').click();
+  } finally {
+    await browser.close();
+  }
+});
+
 test('Settings: xoá môi trường cuối cùng và trang không môi trường vẫn dựng được', async () => {
   const browser = await chromium.launch();
   try {
@@ -173,30 +220,66 @@ test('Settings: xoá môi trường cuối cùng và trang không môi trường
   }
 });
 
-test('Editor: nội dung đã gõ trước khi file tải xong không bị ghi đè', async () => {
+test('Editor: khoá textarea đến khi nạp xong; sau đó hiện bản gốc từ máy chủ', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
     const filePath = 'features/default/slow.feature';
     const serverBody = '# language: vi\nTính năng: Từ máy chủ\n';
-    const typed = '# language: vi\nTính năng: Đang gõ sớm\n';
+    const aiLast = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/ai/last');
     const { fulfillFile } = await serveEditor(page, { delayFile: true });
     await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
-    await page.fill('#text', typed);
+    assert.equal(await page.locator('#text').isDisabled(), true, 'phải khoá trước khi nạp xong');
+    await page.locator('#text').click({ force: true });
+    assert.equal(await page.inputValue('#text'), '');
+    let fillRejected = false;
+    try {
+      await page.fill('#text', 'không gõ được', { timeout: 2000 });
+    } catch {
+      fillRejected = true;
+    }
+    assert.ok(fillRejected || (await page.inputValue('#text')) === '', 'không nhận input sớm');
     await fulfillFile(serverBody);
-    await page.waitForFunction((t) => document.querySelector('#text').value === t, typed);
-    assert.equal(await page.inputValue('#text'), typed);
-    assert.equal(await page.locator('#text').isEnabled(), true);
+    await aiLast;
+    await page.waitForFunction(() => !document.querySelector('#text').disabled);
+    assert.equal(await page.inputValue('#text'), serverBody);
   } finally {
     await browser.close();
   }
 });
 
-test('Editor: lỗi tải file vẫn mở được textarea', async () => {
+test('Editor: đổi tên trước khi nạp xong vẫn áp dụng nội dung và qc-ai-apply đúng path', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const filePath = 'features/default/handoff.feature';
+    const serverBody = '# language: vi\nTính năng: Gốc\n';
+    const aiText = '# language: vi\nTính năng: Từ AI\n';
+    const aiLast = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/ai/last');
+    const { fulfillFile } = await serveEditor(page, {
+      delayFile: true,
+      aiApply: { path: filePath, text: aiText },
+    });
+    await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
+    assert.equal(await page.locator('#text').isDisabled(), true);
+    await page.fill('#name', 'doi-ten.feature');
+    await fulfillFile(serverBody);
+    await aiLast;
+    await page.waitForFunction(() => !document.querySelector('#text').disabled);
+    assert.equal(await page.inputValue('#text'), aiText);
+    assert.match(await page.locator('#applied').textContent(), /AI đã sửa/);
+    assert.equal(await page.inputValue('#name'), 'doi-ten.feature');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Editor: GET 500 — textarea vẫn khoá, không ghi đè file gốc khi bấm Lưu', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
     const filePath = 'features/default/missing.feature';
+    let savePosted = false;
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       const path = url.pathname;
@@ -207,12 +290,18 @@ test('Editor: lỗi tải file vẫn mở được textarea', async () => {
       if (path === '/api/keywords') return route.fulfill({ json: {} });
       if (path === '/api/ai/last') return route.fulfill({ json: {} });
       if (path === '/api/file') return route.fulfill({ status: 500, body: 'err' });
+      if (path === '/api/save') {
+        savePosted = true;
+        return route.fulfill({ json: { path: filePath, errors: [], warnings: [] } });
+      }
       return route.abort();
     });
     await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
-    await page.waitForFunction(() => !document.querySelector('#text').disabled);
-    await page.fill('#text', 'vẫn soạn được');
-    assert.equal(await page.inputValue('#text'), 'vẫn soạn được');
+    await page.waitForFunction(() => document.querySelector('#msg')?.textContent?.includes('Không mở được file'));
+    assert.equal(await page.locator('#text').isDisabled(), true);
+    await page.click('#save');
+    await page.waitForFunction(() => document.querySelector('#msg')?.classList.contains('err'));
+    assert.equal(savePosted, false, 'chưa nạp thành công thì không POST lưu đè đường dẫn gốc');
   } finally {
     await browser.close();
   }
