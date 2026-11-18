@@ -285,7 +285,7 @@ test('issue #131: Odoo redirect không chuyển tiếp mật khẩu/cookie sang 
     if (redirA200Login && req.url?.startsWith('/web/session/authenticate')) {
       res.writeHead(200, {
         'content-type': 'application/json',
-        'set-cookie': 'session_id=FAKE_SESSION_131; Path=/',
+        'set-cookie': 'session_id=FAKE_SESSION_131; Path=/; HttpOnly; Secure; SameSite=Lax',
       });
       return res.end(JSON.stringify({ jsonrpc: '2.0', result: { uid: 1, name: 'Admin', server_version_info: [19], user_context: { lang: 'en_US' } } }));
     }
