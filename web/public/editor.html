@@ -342,13 +342,16 @@ $('#run').onclick = async () => {
 if (path) {
   $('#name').value = path.replace(/^features\/[^/]+\//, '');
   fetch('api/file?path=' + encodeURIComponent(path)).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => {
-    $('#text').value = t;
-    // bản đề xuất của AI chuyển từ trang Kịch bản: hiện như bản đang soạn, chưa lưu, QC xem lại rồi mới Lưu
-    try {
-      const a = JSON.parse(sessionStorage.getItem('qc-ai-apply') || 'null');
-      sessionStorage.removeItem('qc-ai-apply');
-      if (a?.path === path && typeof a.text === 'string') applyAi(a.text, t, false);
-    } catch { /* không có thì mở file như bình thường */ }
+    // File về muộn: không ghi đè nếu QC đã gõ trước đó (dirty).
+    if (!dirty) {
+      $('#text').value = t;
+      // bản đề xuất của AI chuyển từ trang Kịch bản: hiện như bản đang soạn, chưa lưu, QC xem lại rồi mới Lưu
+      try {
+        const a = JSON.parse(sessionStorage.getItem('qc-ai-apply') || 'null');
+        sessionStorage.removeItem('qc-ai-apply');
+        if (a?.path === path && typeof a.text === 'string') applyAi(a.text, t, false);
+      } catch { /* không có thì mở file như bình thường */ }
+    }
     aiRestore($('#ai'), path, () => applyFromAi); // quay lại từ trang khác: vẫn thấy kết quả AI kiểm tra gần nhất cùng nút áp dụng
   }, () => msg('Không mở được file ' + path));
 } else {

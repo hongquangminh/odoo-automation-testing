@@ -440,6 +440,12 @@ $('#envs').onclick = async (e) => {
     if (form.isConnected) status.innerHTML = JSON.stringify(envBody()) === JSON.stringify(body) ? badge(r.cls, r.text, r.icon) : badge('', 'Thông tin đã đổi, kiểm tra lại để cập nhật kết quả');
   }
   const used = view.schedules.filter((x) => x.envId === id);
+  // Đang sửa form môi trường khác: hỏi lưu/bỏ/ở lại trước hộp thoại xoá (tránh apply→show ghi đè dirty).
+  if (act === 'del') {
+    const left = await leaveForm('xoá môi trường khác');
+    if (!left) return;
+    if (left === 'discarded') { editing = undefined; renderEnvs(); }
+  }
   if (act === 'del' && await ask({ title: `Xoá môi trường ${env.name}?`, text: `${used.length ? `${used.length} lịch chạy dùng môi trường này cũng bị xoá (${used.map((x) => x.name).join(', ')}). ` : ''}Link ticket đã gắn cho môi trường này cũng bị gỡ. Lịch sử chạy cũ vẫn giữ tên môi trường.`, ok: used.length ? 'Xoá môi trường và lịch' : 'Xoá môi trường', danger: true })) {
     conn.delete(id);
     apply(`Đã xoá ${env.name}.`)(await post('api/admin/env/delete', { id }));
