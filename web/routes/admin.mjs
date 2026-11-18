@@ -7,7 +7,7 @@ import { listCases } from '../lib/cases.mjs';
 import { busy, json, readJson } from '../lib/http.mjs';
 import { assertPublicUrl } from '../lib/net-guard.mjs';
 import { isRedirect, notJson, redirectError, withScheme } from '../lib/odoo-labels.mjs';
-import { Invalid, isSameAiTarget, sameOrigin, slug } from '../lib/projects.mjs';
+import { Invalid, isSameAiTarget, normalizeAiInput, sameOrigin, slug } from '../lib/projects.mjs';
 import { current } from '../lib/runner.mjs';
 import { purge as purgeRuns } from '../lib/runs.mjs';
 import { CHANNEL_INFO, CHANNELS, dueSlot, nextRun, sendNotify } from '../lib/schedule.mjs';
@@ -72,20 +72,33 @@ async function checkPublic(urls, opts = {}) {
 }
 const checkAi = (base) => checkPublic([{ value: base }], { allowHostExceptions: false });
 
-/** Ô AI gửi lên phải đúng kiểu chữ: số/mảng/object trả 400 thay vì lỗi máy chủ khi chuẩn hoá */
+/** Ô AI gửi lên phải đúng kiểu chữ: số/mảng/object/null trả 400 thay vì lỗi máy chủ khi chuẩn hoá */
 const AI_FIELDS = ['provider', 'baseUrl', 'model', 'apiKey'];
-const aiBadType = (ai) => ai !== undefined && ai !== null && (typeof ai !== 'object' || Array.isArray(ai) || AI_FIELDS.some((k) => ai[k] !== undefined && ai[k] !== null && typeof ai[k] !== 'string'));
+const aiBadType = (ai) => ai === null || (ai !== undefined && (typeof ai !== 'object' || Array.isArray(ai) || AI_FIELDS.some((k) => ai[k] !== undefined && ai[k] !== null && typeof ai[k] !== 'string')));
 const AI_TYPE_ERROR = 'Nhà cung cấp hoặc địa chỉ API AI không hợp lệ';
 
 /**
- * Đích AI hiệu lực đúng như lúc chạy (aiOf: trim, provider mặc định hệ thống) rồi mới quyết định có kiểm không.
- * Trả câu lỗi hoặc ''. Chỉ kiểm baseUrl của chính dự án: địa chỉ mặc định hệ thống do người vận hành đặt, không phải admin dự án.
+ * Đích AI hiệu lực đúng như lúc chạy (aiOf: trường rỗng dùng mặc định hệ thống) rồi mới quyết định có kiểm không.
+ * Trả câu lỗi hoặc ''. Chỉ kiểm khi địa chỉ sẽ gọi do chính dự án nhập: provider mặc định hệ thống và endpoint cố định
+ * của OpenAI/Gemini do người vận hành/thiết kế đặt, không phải admin dự án.
  */
 async function checkAiTarget(ai) {
   const target = aiTarget(aiOf({ ai }));
   if (target.error) return target.error;
   if (target.provider !== 'custom' || !String(ai?.baseUrl ?? '').trim()) return '';
   return checkAi(target.base);
+}
+/** Đích AI hiệu lực (provider + base thực gọi) của một cấu hình, đã tính mặc định hệ thống */
+const effectiveAi = (ai) => aiTarget(aiOf({ ai }));
+
+/**
+ * Cấu hình AI mới có giữ nguyên đích sẽ chạy không: cấu hình thô giống nhau (isSameAiTarget, kể cả khi cả hai chưa hợp lệ)
+ * hoặc đích hiệu lực trùng nhau (trường rỗng dùng mặc định hệ thống như nhau).
+ */
+function sameAiTarget(prev, next) {
+  if (isSameAiTarget(prev, next)) return true;
+  const a = effectiveAi(prev), b = effectiveAi(next);
+  return !a.error && !b.error && a.provider === b.provider && a.base === b.base;
 }
 
 export async function handle({ req, res, p, session, role, project }) {
@@ -118,11 +131,18 @@ export async function handle({ req, res, p, session, role, project }) {
     const view = () => json(res, adminView(project, !self));
     if (req.method === 'GET' && p === '/api/admin/project') return view();
     if (req.method === 'POST' && p === '/api/admin/project') {
+      // body.ai = null hoặc sai kiểu: store truy cập thuộc tính trực tiếp nên phải chặn ở đây, không để lỗi máy chủ
+      if (body.ai === null || aiBadType(body.ai)) return json(res, { errors: [AI_TYPE_ERROR] }, 400);
       // Admin dự án không được trỏ baseUrl AI tuỳ ý vào mạng nội bộ; admin hệ thống vẫn được
       if (self) {
-        if (aiBadType(body.ai)) return json(res, { errors: [AI_TYPE_ERROR] }, 400);
-        const bad = await checkAiTarget({ ...project.ai, ...body.ai });
-        if (bad) return json(res, { errors: [bad] }, 400);
+        // Kiểm đúng cấu hình store sẽ ghi (cùng bước chuẩn hoá, ô bỏ qua thành rỗng), không phải bản trộn tự chế
+        const next = normalizeAiInput(body.ai);
+        // Chỉ đổi tên (form gửi lại AI cũ): đích hiệu lực không đổi thì bỏ qua kiểm, để cấu hình nội bộ đã lưu từ trước
+        // (do admin hệ thống đặt) không chặn thao tác chỉ sửa tên. Đổi sang đích nội bộ thì vẫn bị chặn.
+        if (!sameAiTarget(project.ai, next)) {
+          const bad = await checkAiTarget(next);
+          if (bad) return json(res, { errors: [bad] }, 400);
+        }
       }
       return store.saveProject(project.id, body), view();
     }

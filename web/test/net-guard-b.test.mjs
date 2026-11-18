@@ -46,8 +46,9 @@ const view = async (cookie, project) =>
 const redirectTo = (req) => `${redirectTargetUrl}/bi-mat/duong-dan?bi-mat=${QUERY_SECRET}#frag`;
 const redirector = (requests) => http.createServer((req, res) => {
   requests.push({ url: req.url });
+  // body phản hồi cũng chứa dữ liệu mồi: lỗi không được phản chiếu nó
   res.writeHead(302, { location: redirectTo(req) });
-  res.end();
+  res.end(BODY_SECRET);
 });
 let redirectTargetUrl, redirectTarget, redirectTargetReqs = [];
 let hookSource, hookSourceUrl, hookSourceReqs = [];
@@ -141,7 +142,7 @@ test('#140 mục 6: fetch AI gặp 302 không đi theo redirect, lỗi chỉ nê
     assert.match(e.message, /chuyển hướng sang nơi khác/);
     assert.match(e.message, /HTTP 302/);
     assert.ok(e.message.includes(redirectTargetUrl), `Lỗi phải nêu origin đích: ${e.message}`);
-    for (const leak of ['/bi-mat', QUERY_SECRET, '/v1', '/models', '#frag']) assert.ok(!e.message.includes(leak), `Lỗi không được lộ "${leak}": ${e.message}`);
+    for (const leak of ['/bi-mat', QUERY_SECRET, '/v1', '/models', '#frag', BODY_SECRET]) assert.ok(!e.message.includes(leak), `Lỗi không được lộ "${leak}": ${e.message}`);
     return true;
   });
   assert.deepEqual(redirectTargetReqs, [], 'mock đích không được nhận request nào (AI kiểm tra)');
@@ -150,7 +151,7 @@ test('#140 mục 6: fetch AI gặp 302 không đi theo redirect, lỗi chỉ nê
   await assert.rejects(() => streamChat(ai, 'SYS', [{ role: 'user', content: PROMPT_SECRET }], () => {}), (e) => {
     assert.match(e.message, /chuyển hướng sang nơi khác/);
     assert.ok(e.message.includes(redirectTargetUrl));
-    for (const leak of ['/bi-mat', QUERY_SECRET, PROMPT_SECRET, '/v1', '/chat/completions']) assert.ok(!e.message.includes(leak), `Lỗi không được lộ "${leak}": ${e.message}`);
+    for (const leak of ['/bi-mat', QUERY_SECRET, PROMPT_SECRET, '/v1', '/chat/completions', BODY_SECRET]) assert.ok(!e.message.includes(leak), `Lỗi không được lộ "${leak}": ${e.message}`);
     return true;
   });
   assert.deepEqual(redirectTargetReqs, [], 'mock đích không được nhận request nào (chat AI)');
@@ -162,7 +163,7 @@ test('#140 mục 6: webhook gặp 302 không đi theo redirect; lỗi HTTP khôn
   assert.equal(r.ok, false);
   assert.match(r.message, /chuyển hướng sang nơi khác/);
   assert.ok(r.message.includes(redirectTargetUrl), `Lỗi phải nêu origin đích: ${r.message}`);
-  for (const leak of ['/bi-mat', QUERY_SECRET, '/hook']) assert.ok(!r.message.includes(leak), `Lỗi không được lộ "${leak}": ${r.message}`);
+  for (const leak of ['/bi-mat', QUERY_SECRET, '/hook', BODY_SECRET]) assert.ok(!r.message.includes(leak), `Lỗi không được lộ "${leak}": ${r.message}`);
   assert.deepEqual(redirectTargetReqs, [], 'mock đích không được nhận request nào từ webhook');
 
   const bad = http.createServer((req, res) => { req.resume(); res.writeHead(500).end(BODY_SECRET); });
@@ -240,6 +241,10 @@ test('#125 phần B: admin dự án bị chặn baseUrl AI và webhook nội b�
       assert.equal(res.status, 400, JSON.stringify(baseUrl));
       assert.match(res.body.errors?.[0] || '', /không hợp lệ/i);
     }
+    // body.ai = null: store truy cập thuộc tính trực tiếp nên route phải chặn, không để 500
+    const nullAi = await post('/api/admin/project', { name: 'Dự án của proj-admin-125b', ai: null }, { cookie: projCookie, project: projId });
+    assert.equal(nullAi.status, 400);
+    assert.match(nullAi.body.errors?.[0] || '', /không hợp lệ/i);
     for (const ai of [{ provider: 'custom', baseUrl: 123, apiKey: 'k' }, { provider: 'custom', baseUrl: `${mockAiUrl}/v1`, apiKey: 123 }, { provider: ['custom'], baseUrl: `${mockAiUrl}/v1` }]) {
       const models = await post('/api/admin/ai-models', { ai }, { cookie: projCookie, project: projId });
       assert.equal(models.status, 200, JSON.stringify(ai));
@@ -296,12 +301,16 @@ test('#125 phần B: admin dự án bị chặn baseUrl AI và webhook nội b�
     assert.equal(hookConns, 0, 'server không được kết nối tới webhook nội bộ');
   });
 
-  await t.test('gửi thử với webhookUrl nội bộ đã lưu -> từ chối, không kết nối', async () => {
-    const seededHook = await post('/api/admin/notify', { webhookUrl: `${mockHookUrl}/hook` }, { cookie: adminCookie, project: projId });
+  await t.test('gửi thử với webhookUrl nội bộ đã lưu (dự án riêng chỉ có webhookUrl) -> từ chối, không kết nối', async () => {
+    // dự án riêng của admin dự án, chỉ có webhookUrl: không có teamsUrl đứng trước che mất lỗi,
+    // nên test đỏ nếu đường gửi thử bỏ kiểm riêng webhookUrl
+    const onlyProject = (await post('/api/admin/projects', { name: 'Chỉ webhook' }, { cookie: projCookie })).body.id;
+    const seededHook = await post('/api/admin/notify', { webhookUrl: `${mockHookUrl}/hook` }, { cookie: adminCookie, project: onlyProject });
     assert.equal(seededHook.status, 200);
+    assert.equal(seededHook.body.notify.values.teamsUrl, false, 'dự án này không có teamsUrl');
     hookReqs = [];
     hookConns = 0;
-    const res = await post('/api/admin/notify/test', {}, { cookie: projCookie, project: projId });
+    const res = await post('/api/admin/notify/test', {}, { cookie: projCookie, project: onlyProject });
     assert.equal(res.body.ok, false);
     assert.match(res.body.message, /nội bộ/);
     assert.deepEqual(res.body.channels, []);
