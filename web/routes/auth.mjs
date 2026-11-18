@@ -15,7 +15,7 @@ export async function handle({ req, res, p, session }) {
     const ip = clientIp(req), name = String(user).trim();
     const wait = lockedFor(ip, name);
     if (wait) return res.writeHead(429, { 'content-type': MIME['.json'], 'retry-after': wait }).end(JSON.stringify({ errors: [`Đăng nhập sai quá nhiều lần, thử lại sau ${Math.ceil(wait / 60)} phút`] }));
-    const acc = checkLogin(name, String(password));
+    const acc = await checkLogin(name, String(password));
     if (!acc) { recordFail(ip, name); return json(res, { errors: ['Sai tài khoản hoặc mật khẩu'] }, 401); }
     recordOk(name);
     const token = randomBytes(24).toString('base64url');
