@@ -1,7 +1,7 @@
 // Cấu hình dự án, môi trường, lịch, thông báo, AI và tài khoản (trang Cấu hình, Tài khoản).
 import { purgeUserChats } from '../lib/ai-chat.mjs';
 import { purgeJobs } from '../lib/ai-jobs.mjs';
-import { listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
+import { aiTarget, listModels, DEFAULT_MODEL, PROVIDERS } from '../lib/ai-review.mjs';
 import { revokeSessions } from '../lib/auth.mjs';
 import { listCases } from '../lib/cases.mjs';
 import { busy, json, readJson } from '../lib/http.mjs';
@@ -55,13 +55,37 @@ async function testOdoo(s) {
 /** Các ô webhook admin dự án nhập (https: true trong CHANNELS), kèm tên kênh để báo lỗi đúng chỗ */
 const WEBHOOK_FIELDS = Object.values(CHANNELS).flatMap((c) => c.fields.filter((f) => f.https).map((f) => ({ ...f, channel: c.name })));
 
-/** Admin dự án không được khiến server gọi tới mạng nội bộ; trả câu lỗi đầu tiên hoặc '' nếu ổn. Admin hệ thống không bị kiểm tra */
-async function checkPublic(urls) {
-  for (const url of urls.filter((u) => u.value?.trim())) {
-    try { await assertPublicUrl(url.value.trim()); }
-    catch (e) { return url.label ? `${url.label}: ${e.message}` : e.message; }
+/**
+ * Admin dự án không được khiến server gọi tới mạng nội bộ; trả câu lỗi đầu tiên hoặc '' nếu ổn. Admin hệ thống không bị kiểm tra.
+ * AI và webhook truyền allowHostExceptions: false: QC_ALLOW_PRIVATE_HOSTS chỉ dành cho Odoo.
+ */
+async function checkPublic(urls, opts = {}) {
+  for (const { value, label } of urls) {
+    if (value === undefined || value === null || value === '') continue;
+    try {
+      if (typeof value !== 'string') throw new Error('Địa chỉ không hợp lệ');
+      const url = value.trim();
+      if (url) await assertPublicUrl(url, opts);
+    } catch (e) { return label ? `${label}: ${e.message}` : e.message; }
   }
   return '';
+}
+const checkAi = (base) => checkPublic([{ value: base }], { allowHostExceptions: false });
+
+/** Ô AI gửi lên phải đúng kiểu chữ: số/mảng/object trả 400 thay vì lỗi máy chủ khi chuẩn hoá */
+const AI_FIELDS = ['provider', 'baseUrl', 'model', 'apiKey'];
+const aiBadType = (ai) => ai !== undefined && ai !== null && (typeof ai !== 'object' || Array.isArray(ai) || AI_FIELDS.some((k) => ai[k] !== undefined && ai[k] !== null && typeof ai[k] !== 'string'));
+const AI_TYPE_ERROR = 'Nhà cung cấp hoặc địa chỉ API AI không hợp lệ';
+
+/**
+ * Đích AI hiệu lực đúng như lúc chạy (aiOf: trim, provider mặc định hệ thống) rồi mới quyết định có kiểm không.
+ * Trả câu lỗi hoặc ''. Chỉ kiểm baseUrl của chính dự án: địa chỉ mặc định hệ thống do người vận hành đặt, không phải admin dự án.
+ */
+async function checkAiTarget(ai) {
+  const target = aiTarget(aiOf({ ai }));
+  if (target.error) return target.error;
+  if (target.provider !== 'custom' || !String(ai?.baseUrl ?? '').trim()) return '';
+  return checkAi(target.base);
 }
 
 export async function handle({ req, res, p, session, role, project }) {
@@ -95,8 +119,9 @@ export async function handle({ req, res, p, session, role, project }) {
     if (req.method === 'GET' && p === '/api/admin/project') return view();
     if (req.method === 'POST' && p === '/api/admin/project') {
       // Admin dự án không được trỏ baseUrl AI tuỳ ý vào mạng nội bộ; admin hệ thống vẫn được
-      if (self && body.ai?.provider === 'custom') {
-        const bad = await checkPublic([{ value: body.ai.baseUrl }]);
+      if (self) {
+        if (aiBadType(body.ai)) return json(res, { errors: [AI_TYPE_ERROR] }, 400);
+        const bad = await checkAiTarget({ ...project.ai, ...body.ai });
         if (bad) return json(res, { errors: [bad] }, 400);
       }
       return store.saveProject(project.id, body), view();
@@ -123,7 +148,7 @@ export async function handle({ req, res, p, session, role, project }) {
     if (req.method === 'POST' && p === '/api/admin/notify') {
       // Admin dự án: mọi địa chỉ webhook nhập vào phải trỏ ra ngoài, kể cả khi trùng địa chỉ đã lưu
       if (self) {
-        const bad = await checkPublic(WEBHOOK_FIELDS.map((f) => ({ value: body[f.key], label: `${f.channel}: ${f.label}` })));
+        const bad = await checkPublic(WEBHOOK_FIELDS.map((f) => ({ value: body[f.key], label: `${f.channel}: ${f.label}` })), { allowHostExceptions: false });
         if (bad) return json(res, { errors: [bad] }, 400);
       }
       return store.saveNotify(project.id, body), view();
@@ -132,7 +157,7 @@ export async function handle({ req, res, p, session, role, project }) {
       const cfg = store.notifyConf(project);
       // kiểm lại địa chỉ đã lưu trước khi gửi: admin hệ thống có thể đã lưu địa chỉ nội bộ mà dự án vừa đổi chủ
       if (self) {
-        const bad = await checkPublic(WEBHOOK_FIELDS.map((f) => ({ value: cfg[f.key], label: `${f.channel}: ${f.label}` })));
+        const bad = await checkPublic(WEBHOOK_FIELDS.map((f) => ({ value: cfg[f.key], label: `${f.channel}: ${f.label}` })), { allowHostExceptions: false });
         if (bad) return json(res, { ok: false, channels: [], message: bad });
       }
       const sent = await sendNotify(cfg, `🔔 Tin thử từ QC web, dự án ${project.name}. Nhận được tin này là cấu hình đúng.`);
@@ -161,13 +186,14 @@ export async function handle({ req, res, p, session, role, project }) {
     }
     if (req.method === 'POST' && p === '/api/admin/ai-models') {
       try {
+        if (self && aiBadType(body.ai)) return json(res, { ok: false, message: AI_TYPE_ERROR });
         const next = { ...project.ai, ...body.ai };
         const same = isSameAiTarget(project.ai, next);
         const apiKey = body.ai?.apiKey?.trim() ? store.seal(body.ai.apiKey.trim()) : (same ? project.ai.apiKey : '');
         const ai = aiOf({ ai: { ...next, apiKey } });
         // Admin dự án: địa chỉ AI hiệu lực phải trỏ ra ngoài; kiểm trước để không có request nào tới địa chỉ nội bộ
-        if (self && ai.provider === 'custom') {
-          const bad = await checkPublic([{ value: ai.baseUrl }]);
+        if (self) {
+          const bad = await checkAiTarget(next);
           if (bad) return json(res, { ok: false, message: bad });
         }
         const models = await listModels(ai);

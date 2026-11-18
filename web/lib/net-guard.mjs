@@ -53,13 +53,18 @@ export function redirectError(r, base, label = 'này') {
   return new Error(`Địa chỉ ${label} chuyển hướng sang nơi khác (${code}). Admin kiểm tra và nhập đúng địa chỉ cuối cùng${hint} trong Cấu hình dự án`);
 }
 
-/** Chỉ cho http(s) và mọi địa chỉ phân giải ra phải là địa chỉ công khai; sai thì ném lỗi tiếng Việt ngắn. `resolve` chỉ để test giả lập DNS. */
-export async function assertPublicUrl(input, resolve = lookup) {
+/**
+ * Chỉ cho http(s) và mọi địa chỉ phân giải ra phải là địa chỉ công khai; sai thì ném lỗi tiếng Việt ngắn.
+ * `resolve` chỉ để test giả lập DNS; truyền thẳng options cũng được. `allowHostExceptions: false` để không dùng
+ * QC_ALLOW_PRIVATE_HOSTS (ngoại lệ đó chỉ dành cho Odoo; AI và webhook phải trỏ ra ngoài kể cả host đã cho phép).
+ */
+export async function assertPublicUrl(input, resolve = lookup, opts = {}) {
+  if (resolve && typeof resolve === 'object') { opts = resolve; resolve = lookup; }
   let u;
   try { u = new URL(input); } catch { throw new Error('Địa chỉ không hợp lệ'); }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Chỉ chấp nhận địa chỉ http hoặc https');
   const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
-  if (allowList().has(host)) return u;
+  if (opts.allowHostExceptions !== false && allowList().has(host)) return u;
   let addresses;
   try { addresses = await resolve(host, { all: true }); } catch { throw new Error('Không phân giải được tên máy chủ này'); }
   if (!addresses.length) throw new Error('Không phân giải được tên máy chủ này');

@@ -51,8 +51,9 @@ export function runMessage(m, { project, schedule, baseUrl, ticketOf = () => und
 async function post(url, body, headers = {}) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000), redirect: 'manual' });
   if (isRedirect(r)) throw redirectError(r, url, 'webhook');
+  // báo lỗi ngay theo status, không chờ đọc body (máy đích có thể gửi body dài hoặc chậm)
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); throw new Error(`HTTP ${r.status}`); }
   const text = await r.text().catch(() => '');
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
   try { return JSON.parse(text); } catch { return null; }
 }
 

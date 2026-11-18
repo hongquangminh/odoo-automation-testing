@@ -79,6 +79,18 @@ export const PROVIDERS = {
 export const aiReady = (ai) => !!(ai.apiKey || (ai.provider === 'custom' && ai.baseUrl));
 const baseOf = ({ provider, baseUrl }) => (PROVIDERS[provider]?.baseUrl || baseUrl || '').replace(/\/$/, '');
 
+/**
+ * Đích AI thực sự được gọi với cấu hình đã chuẩn hoá: provider lạ là lỗi (không có endpoint cố định nên baseUrl sẽ được dùng tuỳ ý),
+ * `base` là địa chỉ sẽ fetch (endpoint cố định của provider, hoặc baseUrl của custom). Dùng chung cho route lưu/thử và lúc chạy để hai bên không lệch nhau.
+ * @returns {{ provider: string, base: string } | { error: string }}
+ */
+export function aiTarget(ai) {
+  const provider = String(ai?.provider ?? '').trim();
+  const baseUrl = String(ai?.baseUrl ?? '').trim();
+  if (!Object.hasOwn(PROVIDERS, provider)) return { error: `Nhà cung cấp AI "${provider || '(trống)'}" không hợp lệ, chọn lại trong Cấu hình dự án` };
+  return { provider, base: baseOf({ provider, baseUrl }) };
+}
+
 async function openaiFetch(ai, path, body, signal) {
   const base = baseOf(ai);
   const r = await fetch(base + path, {

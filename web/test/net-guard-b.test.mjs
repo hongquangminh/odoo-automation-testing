@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 process.env.WEB_PASSWORD ??= 'x'; // nạp web/lib/config.mjs được khi chạy riêng file này
+const { assertPublicUrl } = await import('../lib/net-guard.mjs');
 const { listModels } = await import('../lib/ai-review.mjs');
 const { streamChat } = await import('../lib/ai-chat.mjs');
 const { sendNotify } = await import('../lib/schedule.mjs');
@@ -18,6 +19,8 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const ADMIN_PW = 'ADMIN_PASSWORD_125B';
 const USER_PW = 'USER_PASSWORD_125B';
 const BODY_SECRET = 'NOI_DUNG_PHAN_HOI_BI_MAT_125B';
+const QUERY_SECRET = 'QUERY_SECRET_125B';
+const PROMPT_SECRET = 'PROMPT_SECRET_125B';
 
 let root, server, mockAi, mockHook;
 let mockAiUrl, mockHookUrl;
@@ -39,10 +42,11 @@ const login = async (user, password) => {
 const view = async (cookie, project) =>
   (await fetch(`${BASE}/api/admin/project`, { headers: { cookie, ...(project ? { 'x-project': project } : {}) } })).json();
 
-/** Mock trả 302 sang một mock khác (URL công khai "bị" chuyển hướng) */
+/** Mock trả 302 sang một mock khác (URL công khai "bị" chuyển hướng); đích chứa path/query/body mồi để kiểm lỗi không lộ */
+const redirectTo = (req) => `${redirectTargetUrl}/bi-mat/duong-dan?bi-mat=${QUERY_SECRET}#frag`;
 const redirector = (requests) => http.createServer((req, res) => {
   requests.push({ url: req.url });
-  res.writeHead(302, { location: `${redirectTargetUrl}${req.url}` });
+  res.writeHead(302, { location: redirectTo(req) });
   res.end();
 });
 let redirectTargetUrl, redirectTarget, redirectTargetReqs = [];
@@ -100,7 +104,8 @@ before(async () => {
       ODOO_URL: '', ODOO19E_URL: '',
       PORT: String(PORT), QC_RUN_CMD: 'sleep 1',
       WEB_PASSWORD: 'WEB_PASSWORD_125B', ADMIN_PASSWORD: ADMIN_PW, SECRET_KEY: 'SECRET_KEY_125B_01234567890123456',
-      QC_ALLOW_PRIVATE_HOSTS: '', // danh sách cho phép trống: admin dự án không được gọi vào loopback
+      // ngoại lệ host chỉ dành cho Odoo: AI/webhook vẫn phải bị chặn dù host nằm trong danh sách
+      QC_ALLOW_PRIVATE_HOSTS: '127.0.0.1',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -116,7 +121,19 @@ after(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test('#140 mục 6: fetch AI gặp 302 không đi theo redirect, lỗi chỉ nêu origin đích', async () => {
+test('assertPublicUrl: allowHostExceptions:false bỏ qua QC_ALLOW_PRIVATE_HOSTS (chỉ Odoo được dùng ngoại lệ)', async () => {
+  const old = process.env.QC_ALLOW_PRIVATE_HOSTS;
+  process.env.QC_ALLOW_PRIVATE_HOSTS = '127.0.0.1';
+  try {
+    assert.equal((await assertPublicUrl('http://127.0.0.1:9')).hostname, '127.0.0.1', 'Odoo vẫn dùng ngoại lệ');
+    await assert.rejects(() => assertPublicUrl('http://127.0.0.1:9', { allowHostExceptions: false }), /nội bộ/);
+  } finally {
+    if (old === undefined) delete process.env.QC_ALLOW_PRIVATE_HOSTS;
+    else process.env.QC_ALLOW_PRIVATE_HOSTS = old;
+  }
+});
+
+test('#140 mục 6: fetch AI gặp 302 không đi theo redirect, lỗi chỉ nêu origin (không path/query/body)', async () => {
   const ai = { provider: 'custom', baseUrl: `${hookSourceUrl}/v1`, model: 'm', apiKey: 'k' };
 
   redirectTargetReqs = [];
@@ -124,14 +141,16 @@ test('#140 mục 6: fetch AI gặp 302 không đi theo redirect, lỗi chỉ nê
     assert.match(e.message, /chuyển hướng sang nơi khác/);
     assert.match(e.message, /HTTP 302/);
     assert.ok(e.message.includes(redirectTargetUrl), `Lỗi phải nêu origin đích: ${e.message}`);
+    for (const leak of ['/bi-mat', QUERY_SECRET, '/v1', '/models', '#frag']) assert.ok(!e.message.includes(leak), `Lỗi không được lộ "${leak}": ${e.message}`);
     return true;
   });
   assert.deepEqual(redirectTargetReqs, [], 'mock đích không được nhận request nào (AI kiểm tra)');
 
   redirectTargetReqs = [];
-  await assert.rejects(() => streamChat(ai, 'SYS', [{ role: 'user', content: 'q' }], () => {}), (e) => {
+  await assert.rejects(() => streamChat(ai, 'SYS', [{ role: 'user', content: PROMPT_SECRET }], () => {}), (e) => {
     assert.match(e.message, /chuyển hướng sang nơi khác/);
     assert.ok(e.message.includes(redirectTargetUrl));
+    for (const leak of ['/bi-mat', QUERY_SECRET, PROMPT_SECRET, '/v1', '/chat/completions']) assert.ok(!e.message.includes(leak), `Lỗi không được lộ "${leak}": ${e.message}`);
     return true;
   });
   assert.deepEqual(redirectTargetReqs, [], 'mock đích không được nhận request nào (chat AI)');
@@ -143,6 +162,7 @@ test('#140 mục 6: webhook gặp 302 không đi theo redirect; lỗi HTTP khôn
   assert.equal(r.ok, false);
   assert.match(r.message, /chuyển hướng sang nơi khác/);
   assert.ok(r.message.includes(redirectTargetUrl), `Lỗi phải nêu origin đích: ${r.message}`);
+  for (const leak of ['/bi-mat', QUERY_SECRET, '/hook']) assert.ok(!r.message.includes(leak), `Lỗi không được lộ "${leak}": ${r.message}`);
   assert.deepEqual(redirectTargetReqs, [], 'mock đích không được nhận request nào từ webhook');
 
   const bad = http.createServer((req, res) => { req.resume(); res.writeHead(500).end(BODY_SECRET); });
@@ -153,6 +173,19 @@ test('#140 mục 6: webhook gặp 302 không đi theo redirect; lỗi HTTP khôn
     assert.equal(e.message, 'HTTP 500', 'không được phản chiếu nội dung phản hồi của máy chủ đích');
     assert.ok(!e.message.includes(BODY_SECRET));
   } finally { bad.close(); }
+});
+
+test('#140 mục 6: webhook lỗi HTTP báo ngay, không đợi đọc body dài/chậm', async () => {
+  // 500 + header rồi viết dở body và không bao giờ kết thúc: bản cũ đợi đọc body tới khi timeout
+  const slow = http.createServer((req, res) => { req.resume(); res.writeHead(500, { 'content-type': 'text/plain' }); res.write('dang gui'); });
+  await new Promise((ok) => slow.listen(0, '127.0.0.1', ok));
+  try {
+    const t0 = Date.now();
+    const [e] = await sendNotify({ webhookUrl: `http://127.0.0.1:${slow.address().port}/x` }, 'x');
+    assert.equal(e.ok, false);
+    assert.equal(e.message, 'HTTP 500');
+    assert.ok(Date.now() - t0 < 3000, `phải báo lỗi ngay, không chờ body (${Date.now() - t0}ms)`);
+  } finally { slow.closeAllConnections?.(); slow.close(); }
 });
 
 test('#125 phần B: admin dự án bị chặn baseUrl AI và webhook nội bộ, mock không nhận request', async (t) => {
@@ -172,6 +205,26 @@ test('#125 phần B: admin dự án bị chặn baseUrl AI và webhook nội b�
     assert.notEqual((await view(projCookie, projId)).ai.baseUrl, `${mockAiUrl}/v1`);
   });
 
+  await t.test('provider có khoảng trắng được chuẩn hoá thành custom -> vẫn bị chặn như lúc chạy', async () => {
+    aiReqs = [];
+    const res = await post('/api/admin/project', { name: 'Dự án của proj-admin-125b', ai: { provider: '  custom  ', baseUrl: `${mockAiUrl}/v1`, model: 'm', apiKey: 'k' } }, { cookie: projCookie, project: projId });
+    assert.equal(res.status, 400);
+    assert.match(res.body.errors?.[0] || '', /nội bộ/);
+    assert.deepEqual(aiReqs, []);
+  });
+
+  await t.test('provider ngoài danh sách -> 400 khi lưu, {ok:false} khi liệt kê model, không gọi mạng', async () => {
+    aiReqs = [];
+    const save = await post('/api/admin/project', { name: 'Dự án của proj-admin-125b', ai: { provider: 'openai-compatible', baseUrl: `${mockAiUrl}/v1`, model: 'm', apiKey: 'k' } }, { cookie: projCookie, project: projId });
+    assert.equal(save.status, 400);
+    assert.match(save.body.errors?.[0] || '', /không hợp lệ/);
+    const models = await post('/api/admin/ai-models', { ai: { provider: 'openai-compatible', baseUrl: `${mockAiUrl}/v1`, apiKey: 'k' } }, { cookie: projCookie, project: projId });
+    assert.equal(models.status, 200);
+    assert.equal(models.body.ok, false);
+    assert.match(models.body.message, /không hợp lệ/);
+    assert.deepEqual(aiReqs, []);
+  });
+
   await t.test('liệt kê model với baseUrl nội bộ -> ok:false, không có request nào', async () => {
     aiReqs = [];
     const res = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: `${mockAiUrl}/v1`, apiKey: 'k' } }, { cookie: projCookie, project: projId });
@@ -181,19 +234,53 @@ test('#125 phần B: admin dự án bị chặn baseUrl AI và webhook nội b�
     assert.deepEqual(aiReqs, []);
   });
 
-  await t.test('lưu webhook trên 127.0.0.1 và 169.254.169.254 -> 400, mock không nhận request', async () => {
+  await t.test('baseUrl sai kiểu (số, mảng, object) -> 400, không phải lỗi máy chủ', async () => {
+    for (const baseUrl of [123, [mockAiUrl], { url: mockAiUrl }]) {
+      const res = await post('/api/admin/project', { name: 'Dự án của proj-admin-125b', ai: { provider: 'custom', baseUrl, model: 'm', apiKey: 'k' } }, { cookie: projCookie, project: projId });
+      assert.equal(res.status, 400, JSON.stringify(baseUrl));
+      assert.match(res.body.errors?.[0] || '', /không hợp lệ/i);
+    }
+    for (const ai of [{ provider: 'custom', baseUrl: 123, apiKey: 'k' }, { provider: 'custom', baseUrl: `${mockAiUrl}/v1`, apiKey: 123 }, { provider: ['custom'], baseUrl: `${mockAiUrl}/v1` }]) {
+      const models = await post('/api/admin/ai-models', { ai }, { cookie: projCookie, project: projId });
+      assert.equal(models.status, 200, JSON.stringify(ai));
+      assert.equal(models.body.ok, false);
+      assert.match(models.body.message, /không hợp lệ/i);
+    }
+    assert.deepEqual(aiReqs, [], 'không có request nào tới mock');
+  });
+
+  await t.test('lưu webhook (teams + webhook khác) trên 127.0.0.1 và 169.254.169.254 -> 400, mock không nhận request', async () => {
     hookReqs = [];
     hookConns = 0;
-    for (const url of [`${mockHookUrl}/hook`, 'https://169.254.169.254/hook']) {
-      const res = await post('/api/admin/notify', { teamsUrl: url }, { cookie: projCookie, project: projId });
-      assert.equal(res.status, 400, url);
-      assert.match(res.body.errors?.[0] || '', /nội bộ/, url);
+    for (const [key, url] of [['teamsUrl', `${mockHookUrl}/hook`], ['webhookUrl', `${mockHookUrl}/hook`], ['webhookUrl', 'https://169.254.169.254/hook']]) {
+      const res = await post('/api/admin/notify', { [key]: url }, { cookie: projCookie, project: projId });
+      assert.equal(res.status, 400, `${key} ${url}`);
+      assert.match(res.body.errors?.[0] || '', /nội bộ/, `${key} ${url}`);
     }
     assert.deepEqual(hookReqs, []);
     assert.equal(hookConns, 0);
   });
 
-  // admin hệ thống lưu được URL nội bộ (Odoo/Teams thật có thể ở mạng trong) -> dùng để dựng webhook nội bộ đã lưu sẵn
+  await t.test('webhook sai kiểu -> 400, không phải lỗi máy chủ', async () => {
+    for (const value of [123, [mockHookUrl], { url: mockHookUrl }]) {
+      const res = await post('/api/admin/notify', { teamsUrl: value }, { cookie: projCookie, project: projId });
+      assert.equal(res.status, 400, JSON.stringify(value));
+      assert.match(res.body.errors?.[0] || '', /không hợp lệ/i);
+    }
+  });
+
+  await t.test('Odoo vẫn dùng ngoại lệ QC_ALLOW_PRIVATE_HOSTS, AI/webhook thì không', async () => {
+    // cùng host 127.0.0.1: lưu môi trường Odoo được phép, còn AI/webhook thì không
+    aiReqs = [];
+    const env = await post('/api/admin/env', { name: 'Odoo nội bộ', url: mockAiUrl, user: 'qc', password: 'x' }, { cookie: projCookie, project: projId });
+    assert.equal(env.status, 200, 'Odoo là đường duy nhất được dùng ngoại lệ host');
+    const ai = await post('/api/admin/project', { name: 'Dự án của proj-admin-125b', ai: { provider: 'custom', baseUrl: `${mockAiUrl}/v1`, model: 'm', apiKey: 'k' } }, { cookie: projCookie, project: projId });
+    assert.equal(ai.status, 400);
+    assert.match(ai.body.errors?.[0] || '', /nội bộ/);
+    assert.deepEqual(aiReqs, []);
+  });
+
+  // admin hệ thống lưu được URL nội bộ (Teams thật có thể ở mạng trong) -> dựng webhook nội bộ đã lưu sẵn
   const seeded = await post('/api/admin/notify', { teamsUrl: `${mockHookUrl}/hook` }, { cookie: adminCookie, project: projId });
   assert.equal(seeded.status, 200);
 
@@ -208,6 +295,19 @@ test('#125 phần B: admin dự án bị chặn baseUrl AI và webhook nội b�
     assert.deepEqual(hookReqs, []);
     assert.equal(hookConns, 0, 'server không được kết nối tới webhook nội bộ');
   });
+
+  await t.test('gửi thử với webhookUrl nội bộ đã lưu -> từ chối, không kết nối', async () => {
+    const seededHook = await post('/api/admin/notify', { webhookUrl: `${mockHookUrl}/hook` }, { cookie: adminCookie, project: projId });
+    assert.equal(seededHook.status, 200);
+    hookReqs = [];
+    hookConns = 0;
+    const res = await post('/api/admin/notify/test', {}, { cookie: projCookie, project: projId });
+    assert.equal(res.body.ok, false);
+    assert.match(res.body.message, /nội bộ/);
+    assert.deepEqual(res.body.channels, []);
+    assert.deepEqual(hookReqs, []);
+    assert.equal(hookConns, 0);
+  });
 });
 
 test('#125 phần B: admin hệ thống vẫn dùng được baseUrl AI và webhook nội bộ', async () => {
@@ -216,8 +316,9 @@ test('#125 phần B: admin hệ thống vẫn dùng được baseUrl AI và webh
   assert.ok(projId);
 
   aiReqs = [];
-  const saved = await post('/api/admin/project', { name: 'Dự án admin 125b', ai: { provider: 'custom', baseUrl: `${mockAiUrl}/v1`, model: 'm', apiKey: 'k' } }, { cookie: adminCookie, project: projId });
-  assert.equal(saved.status, 200);
+  const saved = await post('/api/admin/project', { name: 'Dự án admin 125b', ai: { provider: ' custom ', baseUrl: `${mockAiUrl}/v1`, model: 'm', apiKey: 'k' } }, { cookie: adminCookie, project: projId });
+  assert.equal(saved.status, 200, 'admin hệ thống vẫn dùng được, provider được chuẩn hoá');
+  assert.equal(saved.body.ai.provider, 'custom');
   const models = await post('/api/admin/ai-models', { ai: { provider: 'custom', baseUrl: `${mockAiUrl}/v1`, apiKey: 'k' } }, { cookie: adminCookie, project: projId });
   assert.equal(models.body.ok, true);
   assert.deepEqual(models.body.models, ['mock-model-b']);
