@@ -91,11 +91,25 @@ async function post(url, body) {
   catch { return { errors: ['Không kết nối được máy chủ, kiểm tra mạng rồi thử lại. Nội dung bạn soạn vẫn còn trên trang.'] }; }
 }
 let dirty = false, savedPath = path; // dirty: có chỗ sửa chưa lưu; savedPath: file đã có trên server mà trang này đang mở/đã lưu
+let fileLoaded = !path, fileLoadFailed = false; // mở ?path=: chờ GET api/file thành công trước khi sửa/lưu đè file gốc
+const fileLocked = () => path && !fileLoaded;
+const syncEditLock = () => {
+  const locked = fileLocked();
+  $('#check').disabled = locked;
+  $('#aibtn').disabled = locked;
+};
 const setState = (isDirty) => {
   if (!isDirty) { $('#applied').innerHTML = ''; $('#undo').hidden = true; undoState = null; } // đã lưu thì không còn gì để hoàn tác
   dirty = isDirty;
-  const st = $('#state'); st.hidden = !isDirty && !savedPath;
+  const st = $('#state');
+  if (fileLocked() && !fileLoadFailed) {
+    st.hidden = false; st.className = 'status wait'; st.textContent = 'Đang nạp file…';
+    syncEditLock();
+    return;
+  }
+  st.hidden = !isDirty && !savedPath;
   st.innerHTML = isDirty ? qcIcon('dot') + ' Chưa lưu' : qcIcon('check') + ' Đã lưu'; st.className = 'status ' + (isDirty ? 'bad' : '');
+  syncEditLock();
 };
 addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 let project = '';
@@ -115,6 +129,7 @@ fetch('api/keywords').then((r) => r.json()).then((kw) => {
 
 /** Chèn bước thành 1 dòng mới sau dòng hiện tại, đặt con trỏ vào giữa dấu "" đầu tiên */
 function insert(step) {
+  if (fileLocked()) return;
   const ta = $('#text');
   const v = ta.value;
   const end = v.indexOf('\n', ta.selectionEnd);
@@ -134,8 +149,10 @@ const KIND = { menu: 'menu', button: 'nút', field: 'ô', value: 'giá trị', s
 let sugg = null;
 let timer;
 function suggest() {
+  if (fileLocked()) return;
   clearTimeout(timer);
   timer = setTimeout(async () => {
+    if (fileLocked()) return;
     const ta = $('#text');
     const pos = ta.selectionStart;
     const text = ta.value;
@@ -153,6 +170,7 @@ function suggest() {
 $('#text').addEventListener('input', () => setState(true));
 $('#name').addEventListener('input', () => setState(true));
 $('#suggList').onclick = (e) => {
+  if (fileLocked()) return;
   const i = e.target.dataset.i;
   const ta = $('#text');
   if (i === undefined || !sugg || sugg.text !== ta.value) return suggest(); // gợi ý cũ, nội dung đã đổi
@@ -165,6 +183,7 @@ $('#suggList').onclick = (e) => {
   suggest();
 };
 $('#add').addEventListener('keydown', (e) => {
+  if (fileLocked()) return;
   if (e.key !== 'Enter' || !e.target.value.trim()) return;
   e.preventDefault();
   insert(e.target.value.trim());
@@ -173,6 +192,7 @@ $('#add').addEventListener('keydown', (e) => {
 
 /** Sửa nhanh: mỗi gợi ý thay (hoặc chèn) một dòng; áp từ dưới lên để số dòng của các gợi ý còn lại không lệch, rồi kiểm tra lại */
 function applyFixes(fixes) {
+  if (fileLocked()) return;
   const lines = $('#text').value.split('\n');
   [...fixes].sort((a, b) => b.line - a.line).forEach((f) => lines.splice(f.line - 1, f.insert ? 0 : 1, f.text));
   $('#text').value = lines.join('\n');
@@ -264,6 +284,7 @@ $('#fixes').addEventListener('click', (e) => {
 $('#fixes').addEventListener('focusin', (e) => { const i = e.target.dataset?.phIn; if (i !== undefined) fillPlaceholderList(help.placeholders[+i], e.target.list); });
 $('#text').addEventListener('input', () => { $('#fixes').innerHTML = ''; $('#undo').hidden = true; undoState = null; }); // gợi ý theo số dòng của bản đã kiểm tra, sửa tay rồi thì hết đúng
 async function check() {
+  if (fileLocked()) return false;
   const text = $('#text').value, name = $('#name').value;
   const r = await post('api/check?path=' + encodeURIComponent(filePath() || 'kịch bản'), text);
   if ($('#text').value !== text || $('#name').value !== name) return false; // số dòng và gợi ý chỉ đúng với bản đã kiểm tra
@@ -286,6 +307,12 @@ let saving = false;
 async function save() {
   const p = filePath();
   if (!p) { msg('Nhập tên file trước khi lưu'); return null; }
+  if (path && !fileLoaded) {
+    msg(fileLoadFailed
+      ? 'Chưa lưu: chưa nạp được nội dung file gốc, không thể ghi đè đường dẫn đã mở.'
+      : 'Chưa lưu: đang nạp nội dung file, đợi xong rồi thử lại.');
+    return null;
+  }
   if (saving) return null; // chặn bấm lưu song song
   saving = true;
   const body = $('#text').value, name = $('#name').value; // chụp nội dung và tên một lần trước mọi await: file ghi xuống phải đúng bản đã chụp
@@ -323,7 +350,7 @@ function applyAi(after, before, wasDirty, v) {
   $('#undoAi').onclick = () => { $('#text').value = before; setState(wasDirty); $('#applied').innerHTML = ''; };
 }
 const applyFromAi = (t, v) => applyAi(t, $('#text').value, dirty, v);
-const aiCheck = () => askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, applyFromAi);
+const aiCheck = () => { if (fileLocked()) return; askAi($('#ai'), 'api/ai?path=' + encodeURIComponent(filePath() || 'kịch bản'), $('#text').value, applyFromAi); };
 $('#aibtn').onclick = aiCheck;
 $('#check').onclick = check;
 $('#save').onclick = save; // AI chỉ chạy khi QC bấm AI kiểm tra, không tự chạy mỗi lần lưu để khỏi tốn lượt AI
@@ -341,16 +368,22 @@ $('#run').onclick = async () => {
 
 if (path) {
   $('#name').value = path.replace(/^features\/[^/]+\//, '');
+  const ta = $('#text');
+  ta.disabled = true; // không gõ nháp lên đường dẫn gốc trước khi biết nội dung thật
+  setState(dirty); // báo "Đang nạp file…" trên role=status
   fetch('api/file?path=' + encodeURIComponent(path)).then((r) => r.ok ? r.text() : Promise.reject()).then((t) => {
-    $('#text').value = t;
+    ta.value = t;
+    fileLoaded = true;
+    ta.disabled = false;
     // bản đề xuất của AI chuyển từ trang Kịch bản: hiện như bản đang soạn, chưa lưu, QC xem lại rồi mới Lưu
     try {
       const a = JSON.parse(sessionStorage.getItem('qc-ai-apply') || 'null');
       sessionStorage.removeItem('qc-ai-apply');
-      if (a?.path === path && typeof a.text === 'string') applyAi(a.text, t, false);
+      if (a?.path === path && typeof a.text === 'string') { const wasDirty = dirty; applyAi(a.text, t, wasDirty); }
     } catch { /* không có thì mở file như bình thường */ }
+    setState(dirty);
     aiRestore($('#ai'), path, () => applyFromAi); // quay lại từ trang khác: vẫn thấy kết quả AI kiểm tra gần nhất cùng nút áp dụng
-  }, () => msg('Không mở được file ' + path));
+  }, () => { fileLoadFailed = true; setState(dirty); msg('Không mở được file ' + path); });
 } else {
   $('#text').value = NEW;
   // kịch bản mới do Chat AI đề xuất (path rỗng): hiện như bản đang soạn, chưa lưu; QC đặt tên file, xem lại rồi mới Lưu

@@ -439,10 +439,20 @@ $('#envs').onclick = async (e) => {
     const r = result(await testPost(e.target, 'api/admin/env/test', body));
     if (form.isConnected) status.innerHTML = JSON.stringify(envBody()) === JSON.stringify(body) ? badge(r.cls, r.text, r.icon) : badge('', 'Thông tin đã đổi, kiểm tra lại để cập nhật kết quả');
   }
-  const used = view.schedules.filter((x) => x.envId === id);
-  if (act === 'del' && await ask({ title: `Xoá môi trường ${env.name}?`, text: `${used.length ? `${used.length} lịch chạy dùng môi trường này cũng bị xoá (${used.map((x) => x.name).join(', ')}). ` : ''}Link ticket đã gắn cho môi trường này cũng bị gỡ. Lịch sử chạy cũ vẫn giữ tên môi trường.`, ok: used.length ? 'Xoá môi trường và lịch' : 'Xoá môi trường', danger: true })) {
-    conn.delete(id);
-    apply(`Đã xoá ${env.name}.`)(await post('api/admin/env/delete', { id }));
+  if (act === 'del') {
+    // Đang sửa form môi trường khác: hỏi lưu/bỏ/ở lại trước hộp thoại xoá (tránh apply→show ghi đè dirty).
+    const left = await leaveForm('xoá môi trường khác');
+    if (!left) return;
+    if (left === 'discarded') { editing = undefined; renderEnvs(); }
+    // leaveForm/lưu có thể đổi view: lấy lại môi trường và lịch theo id hiện tại.
+    const envDel = view.envs.find((x) => x.id === id);
+    if (!envDel) return;
+    const usedDel = view.schedules.filter((x) => x.envId === id);
+    if (await ask({ title: `Xoá môi trường ${envDel.name}?`, text: `${usedDel.length ? `${usedDel.length} lịch chạy dùng môi trường này cũng bị xoá (${usedDel.map((x) => x.name).join(', ')}). ` : ''}Link ticket đã gắn cho môi trường này cũng bị gỡ. Lịch sử chạy cũ vẫn giữ tên môi trường.`, ok: usedDel.length ? 'Xoá môi trường và lịch' : 'Xoá môi trường', danger: true })) {
+      conn.delete(id);
+      apply(`Đã xoá ${envDel.name}.`)(await post('api/admin/env/delete', { id }));
+    }
+    return;
   }
 };
 const envBody = () => ({ id: $('#fe').dataset.id || null, name: $('#eName').value, url: $('#eUrl').value, db: $('#eDb').value, user: $('#eUser').value, password: $('#ePassword').value, roles: [...document.querySelectorAll('#roles .role')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-r]')].map((i) => [i.dataset.r, i.value]))).filter((r) => r.name || r.user || r.password), data: Object.fromEntries([...document.querySelectorAll('#fe [data-demo]')].map((i) => [i.dataset.demo, i.value])) });
