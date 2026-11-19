@@ -54,6 +54,8 @@ for v in "${VERSIONS[@]}"; do
     *'"uid":'[0-9]*|*'"uid": '[0-9]*) ;;
     *) echo "== Odoo $v: đăng nhập thất bại (không có uid)"; rc=1; rm -f "$JAR"; continue ;;
   esac
+  # fixture src/bdd/steps.ts dùng route này để biết phiên còn sống; route đổi tên thì bản Odoo đó phải đỏ ở đây
+  curl -s -b "$JAR" -X POST "$URL/web/session/get_session_info" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","method":"call","params":{}}' | grep -Eq '"uid": ?[0-9]+' || { echo "== Odoo $v: get_session_info không trả uid"; rc=1; rm -f "$JAR"; continue; }
   U=$(date +%s) CUST="Smoke Customer $v-$U" PROD="Smoke Product $v-$U"  # hậu tố giờ: chạy lại trên container cũ không tạo tên trùng
   call res.partner "{\"name\":\"$CUST\",\"is_company\":true}" || { echo "== Odoo $v: tạo khách thất bại"; rc=1; rm -f "$JAR"; continue; }
   call product.template "{\"name\":\"$PROD\",\"list_price\":10,\"type\":\"consu\",\"sale_ok\":true}" || { echo "== Odoo $v: tạo sản phẩm thất bại"; rc=1; rm -f "$JAR"; continue; }

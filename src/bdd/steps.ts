@@ -28,8 +28,9 @@ export const test = bddBase.extend<OdooFixtures & { vaiTro: void; phien: void }>
   // kịch bản/tính năng gắn tag @vai-tro-<tên> thì chạy bằng tài khoản của vai trò đó thay cho tài khoản chính (tag của kịch bản đứng sau tag của tính năng nên thắng)
   // phiên đăng nhập lưu từ đầu lần chạy có thể hết hạn giữa chừng (lần chạy dài hàng giờ): mọi test sau đó rơi về trang đăng nhập; kiểm tra và đăng nhập lại trước mỗi test
   phien: [async ({ page }: any, use: () => Promise<void>) => {
-    const alive = await page.request.post('/web/session/check', { data: { jsonrpc: '2.0', method: 'call', params: {} } })
-      .then(async (r: any) => r.ok() && !(await r.json().catch(() => ({ error: 1 }))).error, () => true); // lỗi mạng thì để test tự báo lỗi
+    // get_session_info có ở Odoo 17/18/19 (scripts/odoo-matrix.sh kiểm); chưa đăng nhập thì uid rỗng
+    const alive = await page.request.post('/web/session/get_session_info', { data: { jsonrpc: '2.0', method: 'call', params: {} } })
+      .then(async (r: any) => r.ok() && Number.isInteger((await r.json().catch(() => ({}))).result?.uid), () => true); // lỗi mạng thì để test tự báo lỗi
     if (!alive) {
       const login = new LoginPage(page);
       await login.goto(config.db);
