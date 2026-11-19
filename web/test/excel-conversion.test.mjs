@@ -40,3 +40,9 @@ test('Excel: giữ giá trị rỗng và số 0, giữ quy ước 0/1 đối s�
     return true;
   });
 });
+
+test('#194: mẫu KhoHang.xlsx, sheet "Xuất kho giao hàng" kiểm số lượng cuối như bản template', () => {
+  const out = execFileSync(process.execPath, ['scripts/excel-to-feature.mjs', 'examples/testcases/KhoHang.xlsx'], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  const block = /Kịch bản: Xuất kho giao hàng[^\n]*\n([\s\S]*?)(?=\n\s*Kịch bản:|$)/.exec(out)?.[1] ?? '';
+  assert.match(block, /kiểm tra trạng thái là "Done"\n[\s\S]*kiểm tra dòng "Mực in \(hộp\) > Quantity" là "2"/);
+});
