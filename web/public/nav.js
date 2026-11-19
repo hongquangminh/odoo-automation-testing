@@ -1,5 +1,8 @@
 // Khung điều hướng: sidebar trái (nhóm Kiểm thử/Quản trị, tài khoản + Đăng xuất) và thanh trên (Dự án → Môi trường, nút Tạo dự án); bố cục do ui.css quyết định, ngăn kéo trên mobile. Hết phiên (API trả 401) thì chuyển về trang đăng nhập.
 // Dự án/môi trường đang chọn nhớ trong trình duyệt và gửi kèm mọi lời gọi API qua header x-project, x-env.
+// Chat AI nhúng trong cửa sổ nổi (iframe /chat?embed=1): bỏ khung điều hướng, ui.css gọn lại theo html.qc-embed
+const qcEmbed = window.top !== window && /[?&]embed=1(&|$)/.test(location.search);
+if (qcEmbed) document.documentElement.classList.add('qc-embed');
 const toLogin = () => location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search));
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 const ctx = { project: store('qc_project') || '', env: store('qc_env') || '' };
@@ -60,6 +63,29 @@ window.qcDownload = async (url) => {
 window.qcSelectProject = (id) => { store('qc_project', id); store('qc_env', ''); location.reload(); };
 const qcEsc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const qcTime = (t) => (t ? new Date(t).toLocaleString('vi-VN') : '');
+/**
+ * Cửa sổ chat AI nổi ở mọi trang (trừ trang Chat AI): QC vừa thao tác vừa hỏi AI. Khung là chính trang /chat?embed=1 nên lịch sử và việc AI đang trả lời
+ * dùng chung với trang Chat AI; trang có ?path= (soạn kịch bản) thì tự đính kèm kịch bản đó. Mở/thu nhỏ nhớ trong tab nên đổi trang vẫn giữ.
+ */
+function qcChatPop() {
+  const ss = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
+  const q = new URLSearchParams(location.search);
+  const file = q.get('path') || q.get('file') || '';
+  const fab = Object.assign(document.createElement('button'), { type: 'button', className: 'qc-fab', innerHTML: `${qcIcon('chat')}<span>Chat AI</span>` });
+  fab.setAttribute('aria-label', 'Mở chat với AI');
+  const pop = document.createElement('section');
+  pop.className = 'qc-pop'; pop.hidden = true; pop.setAttribute('aria-label', 'Chat AI');
+  pop.innerHTML = '<div class="qc-pop-h"><b>Chat AI</b><a href="/chat" target="_blank" rel="noopener">Mở trang đầy đủ</a><button type="button" class="alt" aria-label="Thu nhỏ chat AI">Thu nhỏ</button></div>';
+  let frame;
+  const set = (open) => {
+    pop.hidden = !open; fab.hidden = open; ss('qc_chat_open', open ? '1' : '0');
+    if (open && !frame) pop.append(frame = Object.assign(document.createElement('iframe'), { title: 'Chat AI', src: `/chat?embed=1${file ? '&file=' + encodeURIComponent(file) : ''}` }));
+  };
+  fab.onclick = () => set(true);
+  pop.querySelector('button').onclick = () => { set(false); fab.focus({ preventScroll: true }); };
+  document.body.append(fab, pop);
+  if (ss('qc_chat_open') === '1') set(true);
+}
 /** Hộp thoại nhập tên dự án mới; tạo xong chuyển sang dự án đó (cùng API với tab Dự án trong Cấu hình) */
 const qcNewProject = () => {
   const d = document.createElement('dialog');
@@ -129,6 +155,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   // nhận dự án/môi trường máy chủ đã chọn (có thể là fallback khi lựa chọn cũ bị xoá) để lời gọi sau không gửi lại id cũ
   ctx.project = st.project?.id ?? ''; ctx.env = st.env ?? '';
   store('qc_project', ctx.project); store('qc_env', ctx.env);
+  if (qcEmbed) return;
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const groups = [['Kiểm thử', [['/dashboard', 'Tổng quan', '<path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-8"/>'], ['/', 'Kịch bản kiểm thử', '<polygon points="6 3 20 12 6 21"/>'], ['/results', 'Kết quả chạy', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
     ['/templates', 'Bộ test mẫu', '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'], ['/generate', 'Sinh bằng AI', '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>'], ['/chat', 'Chat AI', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/>'], ['/editor', 'Soạn kịch bản', '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'], ['/ai-jobs', 'Việc AI', '<path d="M4 6h16M4 12h8M4 18h6"/><circle cx="17" cy="16" r="4"/><path d="M17 14v2l1 1"/>']]],
@@ -193,6 +220,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   skip.hidden = !h1;
   skip.onclick = (e) => { e.preventDefault(); h1?.focus(); };
   document.body.prepend(skip, bar, top, scrim);
+  if (st.project && st.aiEnabled && location.pathname !== '/chat') qcChatPop();
   if (!st.project) { // chưa được giao dự án nào: trạng thái trống rõ ràng thay vì để từng trang tự báo lỗi
     const b = Object.assign(document.createElement('div'), { className: 'banner qc-noproject', role: 'status', textContent: st.canConfig ? 'Bạn chưa có dự án nào. Bấm Tạo dự án ở thanh trên để bắt đầu.' : 'Tài khoản này chưa được giao dự án nào. Nhờ admin hệ thống thêm bạn vào dự án (Cấu hình → Quyền truy cập) rồi tải lại trang.' });
     scrim.after(b);

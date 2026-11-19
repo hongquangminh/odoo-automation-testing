@@ -1837,6 +1837,40 @@ test('Chat AI: đóng trang giữa chừng thì AI vẫn trả lời xong trên 
   await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } });
 }));
 
+test('Chat AI nổi: nút ở mọi trang (trừ /chat), mở cửa sổ nhỏ chat được, đổi trang vẫn mở và giữ hội thoại; 390px không tràn', () => withGatewayAi(async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/chat');
+  await page.waitForSelector('#chips');
+  assert.equal(await page.locator('.qc-fab').count(), 0); // trang Chat AI không cần nút nổi
+  await page.goto(BASE + '/results');
+  await page.waitForSelector('.qc-fab');
+  assert.equal(await page.locator('.qc-pop').isVisible(), false);
+  await page.click('.qc-fab');
+  const f = page.frameLocator('.qc-pop iframe');
+  await f.locator('#q').fill('Có bao nhiêu file?');
+  await f.locator('#send').click();
+  await f.locator('.msg.assistant b').waitFor();
+  assert.match(await f.locator('.msg.assistant').innerText(), /Có 2 file kịch bản/);
+  assert.equal(await f.locator('.qc-nav').count(), 0); // khung nhúng không có thanh điều hướng
+  if (process.env.QC_SHOT_DIR) await page.screenshot({ path: join(process.env.QC_SHOT_DIR, 'pop-desktop.png') });
+  await f.locator('#q').fill('câu đang gõ dở');
+  await page.goto(BASE + '/dashboard'); // đổi trang: cửa sổ vẫn mở, hội thoại và câu gõ dở còn
+  await page.waitForSelector('.qc-pop iframe');
+  const g = page.frameLocator('.qc-pop iframe');
+  await g.locator('.msg.assistant b').waitFor();
+  assert.equal(await g.locator('#q').inputValue(), 'câu đang gõ dở');
+  await page.click('.qc-pop-h button'); // thu nhỏ
+  assert.equal(await page.locator('.qc-pop').isVisible(), false);
+  assert.equal(await page.locator('.qc-fab').isVisible(), true);
+  // điện thoại 390px
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.click('.qc-fab');
+  await page.frameLocator('.qc-pop iframe').locator('#send').waitFor();
+  if (process.env.QC_SHOT_DIR) await page.screenshot({ path: join(process.env.QC_SHOT_DIR, 'pop-390.png') });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } });
+}));
+
 test('Chat AI: API từ chối câu hỏi rỗng, kịch bản lạ; điện thoại 390px không tràn ngang', () => withGatewayAi(async () => {
   const post = async (body) => { const r = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { cookie }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
   assert.equal((await post({ message: '  ' })).status, 400);

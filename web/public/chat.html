@@ -219,6 +219,13 @@ function waitBusy() {
     clearInterval(t); msgs = h.messages || []; setBusy(false); render();
   }, 3000);
 }
+// trong cửa sổ nổi: đổi trang là khung chat tải lại, nên nhớ câu đang gõ dở trong tab
+var embedded = /[?&]embed=1(&|$)/.test(location.search);
+if (embedded) {
+  try { $('#q').value = sessionStorage.getItem('qc-chat-draft') || ''; } catch (x) { /* không nhớ được: bỏ qua */ }
+  $('#q').addEventListener('input', function () { try { sessionStorage.setItem('qc-chat-draft', $('#q').value); } catch (x) { /* bỏ qua */ } });
+  $('#ask').addEventListener('submit', function () { try { sessionStorage.removeItem('qc-chat-draft'); } catch (x) { /* bỏ qua */ } });
+}
 load().catch(function () { note('Không tải được dữ liệu, tải lại trang.'); });
 </script>
 </body>

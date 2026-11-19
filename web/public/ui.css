@@ -404,3 +404,24 @@ body.login button:disabled { cursor: progress; }
 .ai .v-pass .ic { color: var(--ok); } .ai .v-fail .ic { color: var(--bad); } .ai .v-data .ic, .ai .v-unverified .ic { color: #b07d00; } .ai .v-running .ic { color: var(--brand-d); }
 .ai .verify { margin: 8px 0; }
 .ai .ai-apply .muted { display: inline-block; margin-top: 4px; }
+
+/* Chat AI nổi (nav.js qcChatPop): nút tròn góc phải dưới, bấm ra cửa sổ nhỏ chứa /chat?embed=1 */
+.qc-fab { position: fixed; right: 20px; bottom: 20px; z-index: 35; display: flex; align-items: center; padding: 12px 18px; border-radius: 999px; background: var(--brand); color: var(--ink); font-weight: 600; box-shadow: 0 4px 16px #21212233; }
+.qc-fab[hidden], .qc-pop[hidden] { display: none; }
+.qc-fab svg { width: 20px; height: 20px; margin-right: 8px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.qc-pop { position: fixed; right: 20px; bottom: 20px; z-index: 35; width: 400px; max-width: calc(100vw - 24px); height: min(640px, calc(100vh - 100px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 32px #2121213d; overflow: hidden; }
+.qc-pop-h { display: flex; align-items: center; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.qc-pop-h b { flex: 1; font-size: 14px; }
+.qc-pop-h a { margin-right: 10px; font-size: 12px; }
+.qc-pop-h button { padding: 5px 10px; font-size: 12px; }
+.qc-pop iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+@media (max-width: 640px) { .qc-fab { right: 12px; bottom: 12px; } .qc-pop { right: 0; bottom: 0; left: 0; width: auto; max-width: none; height: 80vh; border-radius: var(--radius) var(--radius) 0 0; } }
+/* Bên trong khung nổi: bỏ phần đệm dành cho thanh điều hướng, tiêu đề gọn */
+html.qc-embed body { margin: 0 auto; max-width: none; padding: 8px 12px 0; }
+html.qc-embed .pg-head { margin-bottom: 4px; }
+html.qc-embed .pg-head h1, html.qc-embed .pg-head .pg-eyebrow, html.qc-embed .pg-head .lead { display: none; }
+html.qc-embed .pg-head .pg-actions { margin-left: auto; }
+html.qc-embed #clear { padding: 4px 10px; font-size: 12px; }
+html.qc-embed body { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
+html.qc-embed #log { flex: 1 0 auto; }
+html.qc-embed #ask { margin-top: auto; }

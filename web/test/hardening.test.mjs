@@ -75,8 +75,8 @@ test('#127 responses carry nosniff and frame protection; a server error hides in
   const cookie = (await adminLogin('203.0.113.50')).headers.get('set-cookie').split(';')[0];
   const page = await fetch(base + '/login');
   assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(page.headers.get('x-frame-options'), 'DENY'); // không trang nào nhúng iframe cùng origin
-  assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'none'");
+  assert.equal(page.headers.get('x-frame-options'), 'SAMEORIGIN'); // chỉ chính web này nhúng được (Chat AI nổi), web khác thì không
+  assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'self'");
   assert.equal(page.headers.get('referrer-policy'), 'same-origin');
   const bad = await fetch(base + '/api/admin/users', { method: 'POST', headers: { cookie }, body: '{not json' });
   assert.equal(bad.status, 400); // JSON hỏng là lỗi của người gọi; vẫn không lộ chi tiết parser
