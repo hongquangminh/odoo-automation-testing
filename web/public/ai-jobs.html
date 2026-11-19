@@ -50,9 +50,9 @@
 </table>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = qcEsc;
 const KIND = { generate: 'Sinh kịch bản', review: 'AI kiểm tra', fix: 'AI sửa và chạy thử' };
-const time = (t) => (t ? new Date(t).toLocaleString('vi-VN') : '');
+const time = qcTime;
 const mins = (j) => { const s = Math.round(((j.finishedAt ? Date.parse(j.finishedAt) : Date.now()) - Date.parse(j.startedAt)) / 1000); return s < 60 ? `${s} giây` : `${Math.floor(s / 60)} phút ${s % 60} giây`; };
 let jobs = [];
 const open = new Set(); // việc AI kiểm tra đang mở kết quả

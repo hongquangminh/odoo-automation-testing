@@ -103,10 +103,10 @@
 <script src="ai.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = qcEsc;
 const shown = (p) => esc(p.replace(/^(testcases|features)\/[^/]+\//, '$1/')); // bỏ thư mục dự án cho gọn
 const dirName = (p) => { const s = shown(p), i = s.lastIndexOf('/') + 1; return `<span class="dir">${s.slice(0, i)}</span>${s.slice(i)}`; }; // thư mục thu gọn được trên điện thoại
-const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
+const time = qcTime;
 const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
 const checked = new Set();
 let groupsNow = {};

@@ -58,7 +58,8 @@ window.qcDownload = async (url) => {
 };
 /** Đổi dự án (từ trang cấu hình khi vừa tạo dự án mới) */
 window.qcSelectProject = (id) => { store('qc_project', id); store('qc_env', ''); location.reload(); };
-const qcEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const qcEsc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const qcTime = (t) => (t ? new Date(t).toLocaleString('vi-VN') : '');
 /** Hộp thoại nhập tên dự án mới; tạo xong chuyển sang dự án đó (cùng API với tab Dự án trong Cấu hình) */
 const qcNewProject = () => {
   const d = document.createElement('dialog');

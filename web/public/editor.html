@@ -73,7 +73,7 @@
 <script src="ai.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = qcEsc;
 const msg = (text, cls = 'err') => { $('#msg').textContent = text; $('#msg').className = text ? cls : ''; $('#fixes').innerHTML = ''; };
 const path = new URLSearchParams(location.search).get('path');
 const NEW = `# language: vi

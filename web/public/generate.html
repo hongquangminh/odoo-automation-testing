@@ -64,7 +64,7 @@
 </div>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = qcEsc;
 const msg = (t, k = 'err') => { $('#msg').textContent = t; $('#msg').className = t ? k : ''; };
 const list = (items) => `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
 const checklist = (items) => items.map((x) => `<label class="chk"><input type="checkbox" data-seen> <span>${esc(x)}</span></label>`).join('');
