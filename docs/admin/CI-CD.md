@@ -5,7 +5,7 @@ Workflow `.github/workflows/deploy.yml`:
 | Khi nào | Làm gì |
 |---------|--------|
 | Mở / cập nhật PR | `typecheck` + sinh kịch bản (`excel-to-feature` + `bddgen`, bắt feature/step lệch nhau) + `test:web` + regression DOM Playwright (`tests/form-view`, `bdd-assertions`, `odoo-selection`, không cần Odoo thật). Không deploy. |
-| Merge vào `main` (hoặc bấm **Run workflow** trên `main`) | Test → build Docker image, đẩy lên `ghcr.io/m4x-solutions/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml` (dòng `image:` ghim theo mã commit thay cho `latest`), `docker compose pull` + `up -d`, xoá image qc-web cũ → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
+| Merge vào `main` (hoặc bấm **Run workflow** trên `main`) | Test → build Docker image, đẩy lên `ghcr.io/m4x-solutions/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml` (dòng `image:` ghim theo mã commit thay cho `latest`), `docker compose pull` + `up -d` → đợi trang web trả lời trong 60 giây. Đỏ: in log rồi **quay về bản trước** (chỉ đổi lại image và `docker-compose.yml`, giữ trong `docker-compose.prev.yml` trên VPS; không đụng dữ liệu `data/` hay migration), job vẫn báo đỏ. Xanh: xoá image qc-web cũ. |
 
 VPS **không build**, chỉ kéo image. File `.env` và thư mục dữ liệu `data/` (gồm `projects.json`) trên VPS **không bị đụng tới**. Lần deploy đầu sau khi chuyển sang `data/`, script `migrate-data.sh` sao lưu rồi chép 3 volume cũ vào đó ([SAO-LUU.md](SAO-LUU.md)).
 

@@ -148,13 +148,14 @@ jobs:
           sed "s|^\(    image: $IMAGE\):latest$|\1:$GITHUB_SHA|" docker-compose.yml > "$RUNNER_TEMP/docker-compose.yml"
           grep -qx "    image: $IMAGE:$GITHUB_SHA" "$RUNNER_TEMP/docker-compose.yml" || { echo "::error::Không ghim được image trong docker-compose.yml"; exit 1; }
           ssh vps "mkdir -p '$DEPLOY_PATH'"
+          # giữ compose của lần deploy trước để quay về nếu kiểm tra sau deploy đỏ; chưa có (deploy đầu tiên) thì bỏ qua
+          ssh vps "cd '$DEPLOY_PATH' && { [ -f docker-compose.yml ] && cp -f docker-compose.yml docker-compose.prev.yml || true; }"
           scp "$RUNNER_TEMP/docker-compose.yml" "vps:$DEPLOY_PATH/docker-compose.yml"
           scp scripts/migrate-data.sh "vps:$DEPLOY_PATH/migrate-data.sh"
       - name: Kéo image mới và khởi động lại
         # GITHUB_TOKEN chỉ dùng để pull image lúc này, hết hạn khi job xong; .env và dữ liệu (./data) trên VPS giữ nguyên.
         # migrate-data.sh: lần đầu chuyển 3 volume cũ sang ./data (có sao lưu trước), các lần sau không làm gì.
-        # trap: luôn docker logout, kể cả khi pull/up lỗi. Chỉ xoá image cũ của qc-web, không đụng image khác trên VPS.
-        # Dọn image là việc phụ (|| true): lỗi ở đó không được làm đỏ một lần deploy đã chạy xong.
+        # trap: luôn docker logout, kể cả khi pull/up lỗi. Image cũ chưa xoá ở đây: còn để quay về nếu kiểm tra bên dưới đỏ; dọn ở bước cuối.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -163,10 +164,9 @@ jobs:
             docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin >/dev/null
             docker compose pull qc-web
             bash migrate-data.sh
-            docker compose up -d --no-build --remove-orphans
-            docker images '$IMAGE' --format '{{.Repository}}:{{.Tag}}' | grep -vx '$IMAGE:$GITHUB_SHA' | xargs -r docker rmi >/dev/null 2>&1 || true
-            docker image prune -f >/dev/null || true"
+            docker compose up -d --no-build --remove-orphans"
       - name: Kiểm tra trang web đã chạy
+        id: health
         # Cổng thật lấy từ docker compose (theo QC_PORT trong .env trên VPS), không giả định 8080.
         # Trang đăng nhập không cần mật khẩu, trả 200 là server đã sống.
         run: |
@@ -194,3 +194,25 @@ jobs:
           done
           ssh vps "cd '$DEPLOY_PATH' && docker compose ps && docker compose logs --tail 50 qc-web"
           exit 1
+      - name: Quay về bản trước khi kiểm tra sau deploy đỏ
+        # Chỉ đổi lại image và compose (image trước còn trên VPS vì chưa dọn); KHÔNG đụng dữ liệu ./data hay migration.
+        # Luôn kết thúc đỏ: deploy lỗi phải được thấy, quay về chỉ để dịch vụ không nằm chết.
+        if: failure() && steps.health.outcome == 'failure'
+        run: |
+          ssh vps "cd '$DEPLOY_PATH'; test -f docker-compose.prev.yml || { echo 'Không có bản trước để quay về (deploy đầu tiên?)'; exit 1; }
+            cp -f docker-compose.prev.yml docker-compose.yml && docker compose up -d --no-build --remove-orphans" || { echo "::error::Quay về bản trước cũng lỗi, cần xử lý tay trên VPS"; exit 1; }
+          for i in $(seq 1 30); do
+            bound=$(ssh vps "cd '$DEPLOY_PATH' && docker compose port qc-web 8080" 2>/dev/null | head -1 || true)
+            port="${bound##*:}"; case "$port" in ''|*[!0-9]*) port=8080 ;; esac
+            code=$(ssh vps "curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:$port/login'" || true)
+            if [ "$code" = 200 ]; then echo "::error::Deploy $GITHUB_SHA lỗi; đã quay về bản trước và trang đăng nhập trả 200"; exit 1; fi
+            sleep 2
+          done
+          echo "::error::Deploy $GITHUB_SHA lỗi và bản trước cũng chưa trả lời sau khi quay về"
+          exit 1
+      - name: Dọn image cũ
+        # Chỉ chạy khi kiểm tra đã xanh. Chỉ xoá image cũ của qc-web, không đụng image khác trên VPS; việc phụ nên lỗi ở đây không làm đỏ deploy.
+        if: success()
+        run: |
+          ssh vps "docker images '$IMAGE' --format '{{.Repository}}:{{.Tag}}' | grep -vx '$IMAGE:$GITHUB_SHA' | xargs -r docker rmi >/dev/null 2>&1 || true
+            docker image prune -f >/dev/null || true"
