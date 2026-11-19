@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RUNS } from './config.mjs';
+import { safeMsg } from './safe-error.mjs';
 
 const DIR = process.env.QC_AI_JOBS_DIR || join(RUNS, 'ai-jobs'); // biến môi trường chỉ để test không ghi vào runs/ thật
 const KEEP_MS = 14 * 24 * 3600_000;
@@ -57,12 +58,11 @@ export function startJob({ kind, projectId, by, file: name, path, input, work })
     signal: job.abort.signal,
   }).then((r) => r, (e) => {
     if (job.stop) return { errors: ['Đã dừng theo yêu cầu, chưa có phần nào xong'] };
-    const m = e?.message;
-    const safe = m && m.length <= 120 && !/[\x00]|PASSWORD|SECRET|Bearer\s+\S{8,}/i.test(m);
-    console.error(safe ? m : `AI lỗi${e.status ? ` (HTTP ${e.status})` : ''}`);
-    if (e.status === 401) return { errors: ['API key AI không đúng, admin kiểm tra lại trong trang Cấu hình'] };
-    if (safe) return { errors: [`AI lỗi: ${m}`] };
-    return { errors: [`AI lỗi${e.status ? ` (HTTP ${e.status})` : ''}`] };
+    const generic = `AI lỗi${e?.status ? ` (HTTP ${e.status})` : ''}`;
+    const m = safeMsg(e, '');
+    console.error(m || generic);
+    if (e?.status === 401) return { errors: ['API key AI không đúng, admin kiểm tra lại trong trang Cấu hình'] };
+    return { errors: [m ? `AI lỗi: ${m}` : generic] };
   })
     .then((result) => {
       delete meta.info; // chi tiết tiến độ chỉ có nghĩa khi đang chạy

@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkFeature } from '../../scripts/check-feature.mjs';
+import { safeMsg } from './safe-error.mjs';
 import { RUNS } from './config.mjs';
 import { DEFAULT_MODEL, ENGINE, isModernModel, scenarioBlocks } from './ai-review.mjs';
 import { isRedirect, redirectError } from './net-guard.mjs';
@@ -268,4 +269,4 @@ export async function streamChat(ai, system, messages, onText, signal) {
 }
 
 /** Lỗi gọi AI → 1 câu cho QC */
-export const chatError = (e) => (e.status === 401 || e.status === 403 ? 'API key AI không đúng hoặc bị từ chối, admin kiểm tra lại trong trang Cấu hình' : `AI lỗi: ${e.message}`);
+export const chatError = (e) => (e.status === 401 || e.status === 403 ? 'API key AI không đúng hoặc bị từ chối, admin kiểm tra lại trong trang Cấu hình' : `AI lỗi: ${safeMsg(e, e.status ? `HTTP ${e.status}` : 'từ nhà cung cấp AI')}`);

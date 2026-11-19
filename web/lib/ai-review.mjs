@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { isRedirect, redirectError } from './net-guard.mjs';
+import { safeMsg } from './safe-error.mjs';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 /** Model Claude đời mới: có fallbacks/effort và trả lời cắt được ở trần cao */
@@ -324,7 +325,7 @@ export async function aiReviewParts(text, review, name = 'kịch bản', { progr
   const worker = async () => {
     while (!stopped() && next < parts.length) {
       const i = next++;
-      try { got[i] = await review(parts[i].text); } catch (e) { got[i] = { error: e.message }; }
+      try { got[i] = await review(parts[i].text); } catch (e) { got[i] = { error: safeMsg(e, `AI lỗi${e?.status ? ` (HTTP ${e.status})` : ''}`) }; }
       progress(++done, parts.length);
     }
   };
