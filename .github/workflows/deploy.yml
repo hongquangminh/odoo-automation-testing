@@ -118,7 +118,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Chuẩn bị SSH
-        # Có VPS_KNOWN_HOSTS: chỉ tin đúng host key đã khai báo. Chưa có: cảnh báo và tin máy trả lời như trước.
+        # Bắt buộc có VPS_KNOWN_HOSTS: chỉ tin đúng host key đã khai báo, thiếu thì dừng deploy thay vì tin máy trả lời.
         env:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -128,13 +128,11 @@ jobs:
         run: |
           install -m 700 -d ~/.ssh
           (umask 077; printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy)
-          if [ -n "$VPS_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
-            strict=yes
-          else
-            echo "::warning::Chưa có secret VPS_KNOWN_HOSTS nên không xác minh được VPS (xem docs/admin/CI-CD.md)"
-            strict=accept-new
+          if [ -z "$VPS_KNOWN_HOSTS" ]; then
+            echo "::error::Thiếu secret VPS_KNOWN_HOSTS nên không xác minh được VPS, dừng deploy (cách lấy: xem docs/admin/CI-CD.md)"
+            exit 1
           fi
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
           cat >> ~/.ssh/config <<CFG
           Host vps
             HostName $VPS_HOST
@@ -142,7 +140,7 @@ jobs:
             Port $VPS_PORT
             IdentityFile ~/.ssh/id_deploy
             UserKnownHostsFile ~/.ssh/known_hosts
-            StrictHostKeyChecking $strict
+            StrictHostKeyChecking yes
           CFG
       - name: Chép docker-compose.yml và script migrate lên VPS (ghim image theo mã commit)
         # VPS chạy đúng image của commit này thay vì :latest; Re-run job deploy của lần chạy cũ là quay về bản đó.

@@ -5,7 +5,7 @@ Workflow `.github/workflows/deploy.yml`:
 | Khi nào | Làm gì |
 |---------|--------|
 | Mở / cập nhật PR | `typecheck` + sinh kịch bản (`excel-to-feature` + `bddgen`, bắt feature/step lệch nhau) + `test:web` + regression DOM Playwright (`tests/form-view`, `bdd-assertions`, `odoo-selection`, không cần Odoo thật). Không deploy. |
-| Merge vào `main` (hoặc bấm **Run workflow**) | Test → build Docker image, đẩy lên `ghcr.io/m4x-solutions/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml` (dòng `image:` ghim theo mã commit thay cho `latest`), `docker compose pull` + `up -d`, xoá image qc-web cũ → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
+| Merge vào `main` (hoặc bấm **Run workflow** trên `main`) | Test → build Docker image, đẩy lên `ghcr.io/m4x-solutions/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml` (dòng `image:` ghim theo mã commit thay cho `latest`), `docker compose pull` + `up -d`, xoá image qc-web cũ → đợi trang web trả lời trong 60 giây, không thì báo đỏ kèm log. |
 
 VPS **không build**, chỉ kéo image. File `.env` và thư mục dữ liệu `data/` (gồm `projects.json`) trên VPS **không bị đụng tới**. Lần deploy đầu sau khi chuyển sang `data/`, script `migrate-data.sh` sao lưu rồi chép 3 volume cũ vào đó ([SAO-LUU.md](SAO-LUU.md)).
 
@@ -47,7 +47,7 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 | `VPS_HOST` | IP hoặc tên miền SSH của VPS |
 | `VPS_USER` | `deploy` |
 | `VPS_SSH_KEY` | Private key copy ở bước 1 (cả dòng `-----BEGIN…` và `-----END…`) |
-| `VPS_KNOWN_HOSTS` | *(nên có)* Output `ssh-keyscan` ở bước 1. Có thì deploy chỉ SSH vào đúng VPS; chưa có thì vẫn deploy nhưng job hiện cảnh báo. Host key đổi (cài lại VPS) thì cập nhật lại secret này |
+| `VPS_KNOWN_HOSTS` | **Bắt buộc.** Output `ssh-keyscan` ở bước 1. Thiếu secret này thì job deploy dừng ngay, không SSH vào VPS. Host key đổi (cài lại VPS) thì cập nhật lại secret này |
 | `VPS_PORT` | *(không bắt buộc)* port SSH nếu không phải 22 |
 | `DEPLOY_PATH` | *(không bắt buộc)* mặc định `qc-web` = `/home/deploy/qc-web` |
 
@@ -57,7 +57,12 @@ Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lầ
 
 **Actions → CI/CD → Run workflow** trên `main`. Chạy tay ở nhánh khác chỉ chạy kiểm tra, không build và không đổi production (workflow bỏ qua bước build/deploy khi nhánh không phải `main`). Xanh hết là trang web đã chạy trên VPS.
 
-> Muốn duyệt tay trước khi deploy: **Settings → Environments → production → Required reviewers** → thêm tên anh. Mỗi lần merge, job deploy sẽ chờ anh bấm **Approve**.
+## Bảo vệ production
+
+- Chỉ nhánh `main` build image và deploy. Bấm **Run workflow** ở nhánh khác chỉ chạy test, không đổi production.
+- Environment `production` bật **Required reviewers** và chỉ cho nhánh `main` deploy (**Deployment branches**): mỗi lần merge, job deploy chờ anh bấm **Approve**.
+- Mỗi lúc chỉ một deploy vào VPS (`concurrency: deploy-production`, không huỷ lần đang chạy); lần sau xếp hàng.
+- Chỉ SSH vào đúng VPS có host key trong `VPS_KNOWN_HOSTS`; thiếu secret này job deploy dừng ngay.
 
 ## Khi có sự cố
 
