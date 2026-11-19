@@ -21,10 +21,10 @@ env:
 
 jobs:
   changes:
-    # PR chỉ sửa file .md thì bỏ qua test và build thử image (#197). Fail-open: không phải PR, lỗi gọi API hay không có danh sách file
-    # thì docs_only không phải 'true' nên test vẫn chạy. Trang hướng dẫn docs/qc/huong-dan/index.html là .html do server phục vụ nên không tính là tài liệu.
-    # Job bị bỏ qua bằng `if` báo 'Skipped' và required check coi là đạt, nên chỉ được bỏ qua khi chắc chắn mọi file đổi đều là .md.
-    if: github.event_name == 'pull_request'
+    # PR chỉ sửa file .md thì bỏ qua test và build thử image (#197). Fail-open: lỗi gọi API hay không có danh sách file thì docs_only=false nên test vẫn chạy.
+    # Trang hướng dẫn docs/qc/huong-dan/index.html là .html do server phục vụ nên không tính là tài liệu.
+    # KHÔNG đặt `if:` ở job này: job bị bỏ qua làm mọi job phía sau (test → build → deploy) bị bỏ qua theo điều kiện mặc định success(), tức push vào main
+    # sẽ không build/deploy. Nên job chạy trên mọi sự kiện và chỉ gọi API khi là PR (push/chạy tay trả docs_only=false ngay).
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -39,6 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          if [ -z "${PR:-}" ]; then echo "docs_only=false" >> "$GITHUB_OUTPUT"; echo "docs_only=false (không phải PR)"; exit 0; fi
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' 2>/dev/null) || files=""
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qv '\.md$'; then docs_only=true; else docs_only=false; fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
