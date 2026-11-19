@@ -11,7 +11,9 @@ const job = (name) => { const a = src.indexOf(`\n  ${name}:\n`); const rest = sr
 
 test('job changes chỉ chạy trên PR, và test/build-pr bị bỏ qua khi docs_only nhưng vẫn chạy nếu changes lỗi', () => {
   const changes = job('changes');
-  assert.match(changes, /if: github\.event_name == 'pull_request'/);
+  // Job bị bỏ qua làm MỌI job phía sau nó (kể cả gián tiếp: test → build → deploy) bị bỏ qua nếu dùng điều kiện mặc định success().
+  // changes không được có `if:`, nếu không push vào main sẽ không build/deploy (sự cố sau #254).
+  assert.doesNotMatch(changes.split('\n    steps:')[0], /\n    if:/, 'changes phải chạy trên mọi sự kiện, nếu không build/deploy trên push bị bỏ qua');
   assert.match(changes, /docs_only: \$\{\{ steps\.diff\.outputs\.docs_only \}\}/);
   for (const name of ['test', 'build-pr']) {
     const j = job(name);
@@ -22,13 +24,13 @@ test('job changes chỉ chạy trên PR, và test/build-pr bị bỏ qua khi doc
   assert.match(job('build'), /needs: test/);
 });
 
-const run = (files, { fail = false } = {}) => {
+const run = (files, { fail = false, pr = '7' } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'docs-only-'));
   try {
     writeFileSync(join(dir, 'gh'), `#!/bin/sh\n[ -n "$FAKE_FAIL" ] && exit 1\nprintf '%s\\n' "$FAKE_FILES"\n`); chmodSync(join(dir, 'gh'), 0o755);
     const out = join(dir, 'out'); writeFileSync(out, '');
     const body = job('changes').match(/id: diff\n[\s\S]*?run: \|\n([\s\S]*?)(?=\n {6}- |\n {2}[a-z-]+:\n|$)/)[1].split('\n').map((l) => l.slice(10)).join('\n');
-    const r = spawnSync('bash', [], { input: body, encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: out, GH_TOKEN: 't', PR: '7', FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } });
+    const r = spawnSync('bash', [], { input: body, encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: out, GH_TOKEN: 't', PR: pr, FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '' } });
     return { status: r.status, out: readFileSync(out, 'utf8').trim(), stderr: r.stderr };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };
@@ -51,4 +53,16 @@ test('fail-open: không có danh sách file hoặc gọi API lỗi thì docs_onl
 test('script job changes đúng cú pháp bash', () => {
   const body = job('changes').match(/id: diff\n[\s\S]*?run: \|\n([\s\S]*?)(?=\n {6}- |\n {2}[a-z-]+:\n|$)/)[1].split('\n').map((l) => l.slice(10)).join('\n');
   assert.equal(spawnSync('bash', ['-n'], { input: body }).status, 0);
+});
+
+test('không phải PR (push, chạy tay): docs_only=false, không gọi API, job vẫn thành công để không chặn build/deploy', () => {
+  const r = run(['README.md'], { pr: '' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.out, 'docs_only=false');
+});
+
+test('chuỗi test → build → deploy không phụ thuộc job nào có thể bị bỏ qua trên push', () => {
+  assert.doesNotMatch(job('build').split('\n    steps:')[0], /needs: \[?[^\n]*changes/);
+  assert.match(job('build'), /needs: test/);
+  assert.match(job('deploy'), /needs: build/);
 });
