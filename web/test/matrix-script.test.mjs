@@ -47,6 +47,7 @@ for a in "$@"; do case "$a" in http*) url=$a ;; esac; done
 case "$url" in
   */web/webclient/version_info) [ -n "\${FAKE_NOT_READY:-}" ] && exit 22; exit 0 ;;
   */web/session/authenticate) printf '%s' "\${FAKE_AUTH:-}" ;;
+  */web/session/get_session_info) printf '%s' "\${FAKE_SESSION-\${FAKE_AUTH:-}}" ;;
   */web/dataset/call_kw) printf '%s' "\${FAKE_CALL:-}" ;;
 esac
 exit 0
@@ -78,6 +79,12 @@ test('#168 authenticate without a uid fails the run instead of continuing', () =
   const r = runWithFakes({ FAKE_AUTH: '{"jsonrpc":"2.0","id":1,"result":{}}', FAKE_CALL: CALL_OK });
   assert.notEqual(r.status, 0);
   assert.match(r.stdout, /Odoo 17: đăng nhập thất bại/);
+});
+
+test('#195 a version whose get_session_info returns no uid fails the run', () => {
+  const r = runWithFakes({ FAKE_AUTH: AUTH_OK, FAKE_SESSION: '{"jsonrpc":"2.0","id":1,"error":{"code":404}}', FAKE_CALL: CALL_OK });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /Odoo 17: get_session_info không trả uid/);
 });
 
 test('#168 a create call returning a JSON-RPC error fails the run instead of continuing', () => {
