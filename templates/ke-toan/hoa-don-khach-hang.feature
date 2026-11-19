@@ -1,5 +1,5 @@
 # language: vi
-Tính năng: Hóa đơn bán hàng (Customer Invoices)
+Tính năng: Hóa đơn khách hàng
 
   @smoke
   Kịch bản: Tạo hóa đơn khách hàng nháp

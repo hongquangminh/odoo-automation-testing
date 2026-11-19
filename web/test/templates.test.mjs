@@ -46,3 +46,13 @@ test('mọi dữ liệu demo trong manifest xuất hiện trong ít nhất 1 b�
   const all = loadTemplates(ROOT).flatMap((m) => m.suites).map((s) => readFileSync(join(ROOT, 'templates', `${s.id}.feature`), 'utf8')).join('\n');
   for (const d of data) assert.ok(all.includes(`"${d.demo}`), d.demo);
 });
+
+test('#200: ba bộ mẫu từng gọi khác tên manifest nay dùng đúng tên trong manifest', () => {
+  const diff = [];
+  for (const m of loadTemplates(ROOT)) for (const s of m.suites) {
+    if (!['ban-hang/bao-gia', 'mua-hang/yeu-cau-bao-gia', 'ke-toan/hoa-don-khach-hang'].includes(s.id)) continue;
+    const title = /^Tính năng:\s*(.+?)\s*$/m.exec(readFileSync(join(ROOT, 'templates', `${s.id}.feature`), 'utf8'))?.[1];
+    if (title !== s.name) diff.push(`${s.id}: feature "${title}" ≠ manifest "${s.name}"`);
+  }
+  assert.deepEqual(diff, []);
+});

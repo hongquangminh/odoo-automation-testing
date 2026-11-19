@@ -1,5 +1,5 @@
 # language: vi
-Tính năng: Yêu cầu báo giá nhà cung cấp (RFQ)
+Tính năng: Yêu cầu báo giá (RFQ)
 
   @smoke
   Kịch bản: Tạo RFQ mới và lưu nháp
