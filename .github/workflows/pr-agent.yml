@@ -11,8 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Mỗi comment một nhóm: lệnh khác nhau trên cùng PR không huỷ nhau.
-  group: pr-agent-${{ github.event.comment.id }}
+  # Lệnh trần /review, /improve trên cùng PR chung một nhóm: hai lệnh gõ sát nhau chạy lần lượt (lượt chờ cũ hơn bị huỷ), lượt sau thấy marker
+  # của lượt trước nên bị bỏ qua thay vì gọi model hai lần. Mọi lệnh khác (có tham số, /describe, /ask) mỗi comment một nhóm nên không bao giờ bị huỷ nhầm.
+  group: pr-agent-${{ github.event.issue.number }}-${{ (github.event.comment.body == '/review' || github.event.comment.body == '/improve') && github.event.comment.body || github.event.comment.id }}
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +38,7 @@ jobs:
         # Lệnh trần /review, /improve: bỏ qua nếu commit này (cùng model) đã chạy xong thành công, nhận biết bằng marker
         # "pr-agent:done cmd + head SHA + model" do bước "Ghi marker" bên dưới ghi SAU khi PR-Agent chạy xong. Không dựa vào giờ sửa comment
         # hay giờ commit (sửa comment cũ hoặc commit có giờ cũ làm bỏ sót review). Lần chạy lỗi không để marker nên gõ lại được. Lệnh có tham số luôn chạy.
-        # shortcut: chưa chặn hai lệnh trần gửi sát nhau (cùng vượt kiểm tra trước khi marker xuất hiện); cần khoá theo PR+lệnh nếu tốn token.
+        # shortcut: lệnh trần có khoảng trắng/xuống dòng thừa ('/review ') không khớp nhóm concurrency chung nên vẫn có thể chạy song song với lệnh trần chuẩn.
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.issue.number }}

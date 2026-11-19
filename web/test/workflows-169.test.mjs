@@ -85,3 +85,22 @@ test('lệnh có tham số hoặc lệnh khác không dedupe và không ghi mark
     assert.equal(r.log, '', body);
   }
 });
+
+// Chống hai lệnh trần gõ sát nhau cùng chạy: nhóm concurrency theo PR + lệnh trần (GitHub huỷ lượt chờ cũ hơn trong nhóm, đúng ý với lệnh trùng).
+// Lệnh có tham số và lệnh khác giữ nhóm riêng theo comment.id nên không bao giờ bị huỷ nhầm.
+test('concurrency: lệnh trần cùng PR chung nhóm, lệnh khác mỗi comment một nhóm, không huỷ lượt đang chạy', () => {
+  const g = /concurrency:\n(?:[^\n]*\n)*?  group: (.*)\n  cancel-in-progress: (\w+)/.exec(src);
+  assert.ok(g, 'thiếu khối concurrency');
+  assert.equal(g[2], 'false', 'không huỷ lượt đang chạy');
+  const expr = g[1];
+  assert.match(expr, /github\.event\.issue\.number/);
+  assert.match(expr, /github\.event\.comment\.body == '\/review'/);
+  assert.match(expr, /github\.event\.comment\.body == '\/improve'/);
+  assert.match(expr, /\|\| github\.event\.comment\.id/);
+  // mô phỏng biểu thức: a && b || c, với b là chuỗi lệnh (luôn truthy) nên trả b khi trần, c khi không
+  const group = (body, id, n = 7) => ((body === '/review' || body === '/improve') && body || id) && `pr-agent-${n}-${(body === '/review' || body === '/improve') ? body : id}`;
+  assert.equal(group('/review', 1), group('/review', 2), 'hai /review trần cùng nhóm');
+  assert.notEqual(group('/review', 1), group('/improve', 2), 'khác lệnh khác nhóm');
+  assert.notEqual(group('/review --x=1', 3), group('/review --x=1', 4), 'lệnh có tham số mỗi comment một nhóm');
+  assert.notEqual(group('/review', 1, 7), group('/review', 1, 8), 'khác PR khác nhóm');
+});
