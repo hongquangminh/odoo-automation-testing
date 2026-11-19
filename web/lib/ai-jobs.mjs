@@ -1,7 +1,7 @@
 // Việc AI chạy nền trên máy chủ và lưu lịch sử: đóng trang vẫn chạy tiếp, quay lại xem kết quả ở trang "Việc AI".
 // Mỗi việc là một file runs/ai-jobs/<id>.json (nằm trong volume runs nên không mất khi deploy).
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RUNS } from './config.mjs';
 
@@ -9,14 +9,25 @@ const DIR = process.env.QC_AI_JOBS_DIR || join(RUNS, 'ai-jobs'); // biến môi 
 const KEEP_MS = 14 * 24 * 3600_000;
 mkdirSync(DIR, { recursive: true });
 const live = new Map(); // id → { meta, done: Promise, stop: boolean }; shortcut: chỉ 1 máy chủ, chưa tiếp tục việc đang dở sau khi khởi động lại
-
+const diskCache = new Map(); // id → { mtimeMs, size, meta }; shortcut: chưa theo inode/ctime, thay file ngoài tiến trình cùng size có thể giữ bản cũ đến khi save/purge
 const file = (id) => join(DIR, `${id}.json`);
-const save = (meta) => { writeFileSync(`${file(meta.id)}.tmp`, JSON.stringify(meta)); renameSync(`${file(meta.id)}.tmp`, file(meta.id)); };
+const dropCache = (id) => diskCache.delete(id);
+const save = (meta) => { writeFileSync(`${file(meta.id)}.tmp`, JSON.stringify(meta)); renameSync(`${file(meta.id)}.tmp`, file(meta.id)); dropCache(meta.id); };
 const read = (id) => {
+  if (live.has(id)) return live.get(id).meta;
+  const f = file(id);
   try {
-    const m = JSON.parse(readFileSync(file(id), 'utf8'));
+    const st = statSync(f);
+    const sig = `${st.mtimeMs}|${st.size}`;
+    const hit = diskCache.get(id);
+    if (hit?.sig === sig) {
+      if (Date.now() - Date.parse(hit.meta.startedAt) > KEEP_MS) { rmSync(f, { force: true }); dropCache(id); return undefined; }
+      return hit.meta;
+    }
+    const m = JSON.parse(readFileSync(f, 'utf8'));
     // Máy chủ có thể chạy nhiều tuần: dọn cả khi đọc lịch sử, không chỉ lúc khởi động; việc còn chạy giữ trong live.
-    if (!live.has(id) && Date.now() - Date.parse(m.startedAt) > KEEP_MS) { rmSync(file(id), { force: true }); return undefined; }
+    if (Date.now() - Date.parse(m.startedAt) > KEEP_MS) { rmSync(f, { force: true }); dropCache(id); return undefined; }
+    diskCache.set(id, { sig, meta: m });
     return m;
   } catch { return undefined; }
 };
@@ -44,7 +55,15 @@ export function startJob({ kind, projectId, by, file: name, path, input, work })
     progress: (done, total, info) => { meta.done = done; meta.total = total; if (info) meta.info = info; if (!job.purged) save(meta); },
     stopped: () => job.stop,
     signal: job.abort.signal,
-  }).then((r) => r, (e) => { if (job.stop) return { errors: ['Đã dừng theo yêu cầu, chưa có phần nào xong'] }; console.error(e); return { errors: [e.status === 401 ? 'API key AI không đúng, admin kiểm tra lại trong trang Cấu hình' : `AI lỗi: ${e.message}`] }; })
+  }).then((r) => r, (e) => {
+    if (job.stop) return { errors: ['Đã dừng theo yêu cầu, chưa có phần nào xong'] };
+    const m = e?.message;
+    const safe = m && m.length <= 120 && !/[\x00]|PASSWORD|SECRET|Bearer\s+\S{8,}/i.test(m);
+    console.error(safe ? m : `AI lỗi${e.status ? ` (HTTP ${e.status})` : ''}`);
+    if (e.status === 401) return { errors: ['API key AI không đúng, admin kiểm tra lại trong trang Cấu hình'] };
+    if (safe) return { errors: [`AI lỗi: ${m}`] };
+    return { errors: [`AI lỗi${e.status ? ` (HTTP ${e.status})` : ''}`] };
+  })
     .then((result) => {
       delete meta.info; // chi tiết tiến độ chỉ có nghĩa khi đang chạy
       Object.assign(meta, { status: result.errors ? 'error' : 'done', finishedAt: new Date().toISOString(), result });
@@ -62,6 +81,7 @@ export function purgeJobs(projectId) {
     const j = live.get(id);
     if ((j?.meta ?? read(id))?.projectId !== projectId) continue;
     if (j) { j.stop = true; j.purged = true; j.abort.abort(); live.delete(id); }
+    dropCache(id);
     rmSync(file(id), { force: true });
   }
 }

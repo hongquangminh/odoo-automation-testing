@@ -28,7 +28,7 @@ export async function handle({ req, res, p, project, env, session, conn, qc }) {
     const b = await readJson(req);
     const f = b.file ? qc(String(b.file)) : null;
     if (!(f && existsSync(join(ROOT, f)))) return json(res, { errors: ['Kịch bản không còn trong dự án'] }, 400);
-    const r = mergeScenarios(asGherkin(f), String(b.text ?? ''));
+    const r = mergeScenarios(await asGherkin(f), String(b.text ?? ''));
     return json(res, r.error ? { errors: [r.error] } : r, r.error ? 400 : 200);
   }
   if (req.method !== 'POST' || p !== '/api/chat') return;
@@ -54,7 +54,7 @@ export async function handle({ req, res, p, project, env, session, conn, qc }) {
   try {
     let attached;
     if (path) {
-      const t = asGherkin(path);
+      const t = await asGherkin(path);
       const warnings = checkFeature(t, path);
       // nhãn thật trên Odoo: chậm hoặc Odoo tắt thì bỏ qua, chat vẫn chạy
       const labels = await Promise.race([labelWarnings(conn, t, path).catch(() => []), new Promise((ok) => setTimeout(() => ok([]), 8000))]);
@@ -62,7 +62,7 @@ export async function handle({ req, res, p, project, env, session, conn, qc }) {
     }
     const system = chatSystem({
       project, envName: env?.name, version: await odooVersion(conn), attached, question: text,
-      cases: listCases(project.id), runs: listRuns(project.id, 200).filter((m) => !env || m.envId === env.id).slice(0, 5),
+      cases: await listCases(project.id), runs: listRuns(project.id, 200).filter((m) => !env || m.envId === env.id).slice(0, 5),
     });
     answer = await streamChat(ai, system, toModel(history, text), (t) => { partial += t; send({ t }); }, abort.signal);
     const checks = checkBlocks(answer, isPartial(attached));

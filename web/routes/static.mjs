@@ -1,10 +1,13 @@
 // Trang HTML, ảnh hướng dẫn và file mẫu: các route chỉ phục vụ file.
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { BOOT, ROOT, RUNS } from '../lib/config.mjs';
 import { MIME, send, sendFile, withUi } from '../lib/http.mjs';
 import { lowerJs } from '../lib/legacy.mjs';
+
+const execFileAsync = promisify(execFile);
 
 export async function handle({ req, res, p }) {
   const pages = { '/': 'index.html', '/dashboard': 'dashboard.html', '/results': 'results.html', '/editor': 'editor.html', '/templates': 'templates.html', '/generate': 'generate.html', '/ai-jobs': 'ai-jobs.html', '/chat': 'chat.html', '/settings': 'settings.html', '/accounts': 'accounts.html', '/huong-dan': '../../docs/qc/huong-dan/index.html', '/ai.js': 'ai.js', '/nav.js': 'nav.js' };
@@ -23,8 +26,15 @@ export async function handle({ req, res, p }) {
     // Sinh lại mỗi lần để luôn khớp danh sách hành động trong src/bdd/keywords.json
     // file riêng cho mỗi lượt tải: hai người tải cùng lúc không ghi đè file đang gửi dở (sai content-length, file hỏng)
     const out = join(RUNS, `.mau-${process.hrtime.bigint()}.xlsx`);
-    res.on('close', () => { try { rmSync(out, { force: true }); } catch {} });
-    execFileSync('node', ['scripts/make-excel-template.mjs', out], { cwd: ROOT });
-    return sendFile(res, out, 'Mau-kich-ban.xlsx');
+    const clean = () => { try { rmSync(out, { force: true }); } catch {} };
+    res.on('close', clean);
+    try {
+      await execFileAsync('node', ['scripts/make-excel-template.mjs', out], { cwd: ROOT });
+      if (res.destroyed) { clean(); return; }
+      return sendFile(res, out, 'Mau-kich-ban.xlsx');
+    } catch (e) {
+      clean();
+      throw e;
+    }
   }
 }

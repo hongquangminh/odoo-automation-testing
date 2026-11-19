@@ -2,13 +2,13 @@
 import { checkFeature, quickFixes } from '../../scripts/check-feature.mjs';
 import { existsSync, unlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { check, convert, qcPath, save } from '../lib/cases.mjs';
+import { check, convert, qcPath, SAVE_BUSY, save, saveTemplate } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
 import { busy, json, readBody, readJson, send, sendFile } from '../lib/http.mjs';
 import { autofill, scanLabels, suggest } from '../lib/odoo-labels.mjs';
 import { current } from '../lib/runner.mjs';
 import { store } from '../lib/store.mjs';
-import { loadData, loadTemplates, pickTemplate } from '../lib/templates.mjs';
+import { loadData, loadTemplates } from '../lib/templates.mjs';
 
 export async function handle({ req, res, p, q, ids, project, env, conn, qc, noProject }) {
   if (req.method === 'GET' && p === '/api/file') {
@@ -20,7 +20,7 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
     const text = (await readBody(req)).toString('utf8');
     const name = basename(q('path') || 'kịch bản');
     const path = qc(q('path'));
-    const errors = path?.endsWith('.feature') ? check(path, Buffer.from(text)) : checkFeature(text, name);
+    const errors = path?.endsWith('.feature') ? await check(path, Buffer.from(text)) : checkFeature(text, name);
     const labels = errors.length ? { warnings: [], fixes: quickFixes(text, name) } : await scanLabels(conn, text, name);
     return json(res, { errors, ...labels });
   }
@@ -36,32 +36,31 @@ export async function handle({ req, res, p, q, ids, project, env, conn, qc, noPr
     const path = qc(name.endsWith('.xlsx') ? `testcases/${project.id}/${name}` : `features/${project.id}/${name}`);
     if (!path) return json(res, { errors: ['Chỉ nhận file .xlsx hoặc .feature'] }, 400);
     if (q('dry')) { // xem trước, không ghi: tên kịch bản trong file và file này có thay file cũ không
-      const { errors, text } = convert(path, await readBody(req));
+      const { errors, text } = await convert(path, await readBody(req));
       return json(res, { errors, path, exists: existsSync(join(ROOT, path)), scenarios: [...text.matchAll(/^\s*(?:Kịch bản|Scenario)\s*:\s*(.+?)\s*$/gm)].map((x) => x[1]) });
     }
-    if (current.id) return busy(res);
     const r = await save(path, await readBody(req), conn);
+    if (r.errors[0] === SAVE_BUSY) return busy(res);
     return json(res, { ...r, path }, r.errors.length ? 400 : 200);
   }
   if (req.method === 'GET' && p === '/api/templates') return json(res, { modules: loadTemplates(ROOT), data: loadData(ROOT) });
   if (req.method === 'POST' && p === '/api/template/use') {
     if (!project) return noProject();
-    const t = pickTemplate(ROOT, q('id'), project.id, (f) => existsSync(join(ROOT, f)), env?.data);
-    if (!t) return json(res, { errors: ['Không có bộ mẫu này'] }, 404);
-    if (current.id) return busy(res);
-    const r = await save(t.path, t.text, conn);
-    return json(res, { ...r, path: t.path, replaced: t.replaced }, r.errors.length ? 400 : 200);
+    const r = await saveTemplate(ROOT, q('id'), project.id, conn, env?.data);
+    if (r.errors[0] === 'Không có bộ mẫu này') return json(res, { errors: r.errors }, 404);
+    if (r.errors[0] === SAVE_BUSY) return busy(res);
+    return json(res, r, r.errors.length ? 400 : 200);
   }
   if (req.method === 'POST' && p === '/api/save') {
     const path = qc(q('path'));
     if (!path?.endsWith('.feature')) return json(res, { errors: ['Tên file không hợp lệ'] }, 400);
-    if (current.id) return busy(res);
     const r = await save(path, await readBody(req), conn);
+    if (r.errors[0] === SAVE_BUSY) return busy(res);
     return json(res, { ...r, path }, r.errors.length ? 400 : 200);
   }
   if (req.method === 'POST' && p === '/api/delete') {
     const path = qc(q('path'));
-    if (current.id) return busy(res);
+    if (current.id || current.starting) return busy(res);
     if (path && existsSync(join(ROOT, path))) unlinkSync(join(ROOT, path));
     return json(res, { errors: [] });
   }

@@ -74,7 +74,7 @@ export async function handle({ req, res, p, q, project, session, env, conn, qc, 
     const file = basename(path || q('path') || 'kịch bản');
     const fix = q('fix') === '1'; // QC bấm "Nhờ AI sửa" sau khi nhận xét chỉ có góp ý
     let text;
-    try { text = body || asGherkin(path); } catch (e) { return json(res, { errors: [`Không đọc được ${file}: ${e.message}`] }, 400); }
+    try { text = body || await asGherkin(path); } catch (e) { return json(res, { errors: [`Không đọc được ${file}: ${e.message}`] }, 400); }
     return startAi(res, { kind: 'review', project, session, file, path: path || undefined, input: text, work: async (h) => {
       const check = (t) => labelWarnings(conn, t, file);
       const r = await aiReviewParts(text, async (t) => aiReview(t, file, ai, { hint: await labelHint(conn, t), warnings: await check(t), verify: check, fix, signal: h.signal }), file, h);

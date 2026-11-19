@@ -74,7 +74,7 @@ const server = createServer(async (req, res) => {
     send(res, 404, 'Không tìm thấy');
   } catch (e) {
     if (e instanceof Invalid) return json(res, { errors: [e.message] }, 400);
-    console.error(e);
+    console.error(e.expose ? e.message : (e.code || 'Lỗi máy chủ'));
     json(res, { errors: [e.expose ? e.message : 'Lỗi máy chủ, nhờ admin xem log'] }, e.status || 500);
   }
 });

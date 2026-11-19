@@ -15,12 +15,32 @@ const TTL = 10 * 60e3;
 const cache = new Map();
 async function cached(key, fn) {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) return hit.value;
-  const value = await fn();
-  cache.set(key, { at: Date.now(), value });
-  return value;
+  if (hit?.value !== undefined && Date.now() - hit.at < TTL) return hit.value;
+  if (hit?.promise) return hit.promise;
+  let promise;
+  promise = (async () => {
+    try {
+      const value = await fn();
+      const cur = cache.get(key);
+      if (cur?.promise === promise) cache.set(key, { at: Date.now(), value });
+      return value;
+    } catch (e) {
+      const cur = cache.get(key);
+      if (cur?.promise === promise) cache.delete(key);
+      throw e;
+    }
+  })();
+  cache.set(key, { at: Date.now(), promise });
+  return promise;
 }
 const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Thông báo lỗi Odoo an toàn: giữ câu do app tạo sẵn, không phản chiếu lỗi hệ thống có thể chứa cấu hình */
+const odooErr = (e) => {
+  const m = e?.message;
+  if (m && !/[\x00]|PASSWORD|SECRET_KEY|Bearer\s+\S{8,}/i.test(m)
+    && /^(Odoo đang không phản hồi|Địa chỉ Odoo|Không đăng nhập|Admin chưa|Không kết nối)/.test(m)) return m;
+  return e.cause?.code || e.code || 'NETWORK';
+};
 const unescape = (s) => s.replace(/&(quot|amp|lt|gt|apos|#\d+);/g, (_, e) => ({ quot: '"', amp: '&', lt: '<', gt: '>', apos: "'" })[e] ?? String.fromCharCode(e.slice(1)));
 
 /** Odoo/Cloudflare trả trang HTML thay vì JSON (máy chủ tắt, sai địa chỉ): báo mã HTTP bằng lời QC hiểu được */
@@ -49,6 +69,7 @@ export function client(s) {
     return { cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), context: d.result.user_context };
   });
   async function req(path, params, retry = true) {
+    const sessionKey = `session|${key}`;
     const { cookie } = await login();
     const r = await fetch(base + path, params
       ? { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params }), signal: AbortSignal.timeout(20_000), redirect: 'manual' }
@@ -56,7 +77,11 @@ export function client(s) {
     if (isRedirect(r)) throw redirectError(r, base);
     const d = await r.json().catch(() => null);
     const expired = !d || d.error?.code === 100;
-    if (expired && retry) { cache.delete(`session|${key}`); return req(path, params, false); }
+    if (expired && retry) {
+      const hit = cache.get(sessionKey);
+      if (hit?.value?.cookie === cookie) cache.delete(sessionKey);
+      return req(path, params, false);
+    }
     if (!d) throw notJson(r.status);
     if (d.error) throw new Error(d.error.data?.message || d.error.message);
     return params ? d.result : d;
@@ -182,7 +207,7 @@ export async function suggest(s, text, pos) {
     const t = fold(typed);
     return { ...range, items: items.filter((x) => fold(x).includes(t)).slice(0, 30) };
   } catch (e) {
-    return { ...range, items: [], error: `Không lấy được gợi ý từ Odoo: ${e.cause?.code || e.message}` };
+    return { ...range, items: [], error: `Không lấy được gợi ý từ Odoo: ${odooErr(e)}` };
   }
 }
 
@@ -264,7 +289,7 @@ export async function scanLabels(s, text, name = 'kịch bản') {
     return { warnings: out, fixes, placeholders, counts };
   } catch (e) {
     // templates.html tách dòng này khỏi danh sách nhãn lệch bằng tiền tố "Không kiểm tra được"
-    return { warnings: [`Không kiểm tra được nhãn với Odoo: ${e.cause?.code || e.message}`], fixes: [], placeholders: [], counts: {} };
+    return { warnings: [`Không kiểm tra được nhãn với Odoo: ${odooErr(e)}`], fixes: [], placeholders: [], counts: {} };
   }
 }
 
@@ -376,7 +401,7 @@ export async function autofill(s, text, seed = Date.now()) {
       else if (field && /^(integer|float|monetary)$/.test(field.type)) groups.push({ value: /^(gia|don gia)/.test(fold(label)) ? '100000' : '10', from: 'sample' });
       else groups.push({ value: sample(g.label, g.value, sfx), from: 'sample' });
     } catch (e) {
-      groups.push({ value: sample(g.label, g.value, sfx), from: 'sample', note: `Không lấy được dữ liệu từ Odoo: ${e.cause?.code || e.message}` });
+      groups.push({ value: sample(g.label, g.value, sfx), from: 'sample', note: `Không lấy được dữ liệu từ Odoo: ${odooErr(e)}` });
     }
   }
   return { groups };
