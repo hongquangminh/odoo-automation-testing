@@ -1,8 +1,13 @@
 // issue #198 mục 3–4: không chặn event loop, cache chuyển đổi/mtime, single-flight Odoo, cache parse job
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import cp from 'node:child_process';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { promisify } from 'node:util';
 import { finished } from 'node:stream/promises';
 import { Writable } from 'node:stream';
+import { setImmediate as turn } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,6 +16,27 @@ import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 
 process.env.WEB_PASSWORD ??= 'x';
+
+let convCalls = 0;
+const convGh = 'Tính năng: P198\n  Kịch bản: A\n    Biết lưu\n';
+const origExecFile = cp.execFile;
+const execFileAsync = promisify(origExecFile);
+const hooked = Object.assign(() => { throw new Error('unexpected raw execFile'); }, origExecFile);
+Object.defineProperty(hooked, promisify.custom, {
+  configurable: true,
+  writable: true,
+  value: (bin, args, opts) => {
+    const script = Array.isArray(args) ? args[0] : '';
+    if (String(script).includes('excel-to-feature.mjs')) {
+      convCalls++;
+      return Promise.resolve({ stdout: convGh });
+    }
+    return execFileAsync(bin, args, opts);
+  },
+});
+cp.execFile = hooked;
+syncBuiltinESMExports();
+
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const casesSrc = await readFile(new URL('../lib/cases.mjs', import.meta.url), 'utf8');
 const staticSrc = await readFile(new URL('../routes/static.mjs', import.meta.url), 'utf8');
@@ -39,23 +65,23 @@ async function makeXlsx() {
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-test('mau.xlsx: không execFileSync, tải được trong lúc timer chạy', async () => {
+test('mau.xlsx: không execFileSync, tải được mà không chặn event loop', async () => {
   assert.doesNotMatch(staticSrc, /execFileSync/);
-  let timerRan = false;
-  const t = setInterval(() => { timerRan = true; }, 0);
-  try {
-    const { status, buf } = await fetchMau();
-    assert.equal(status, 200);
-    assert.ok(timerRan, 'event loop không bị chặn khi tải mau.xlsx');
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buf);
-    assert.ok(wb.worksheets.length > 0);
-  } finally { clearInterval(t); }
+  let settled = false;
+  const p = fetchMau().finally(() => { settled = true; });
+  await turn();
+  assert.equal(settled, false, 'event loop chạy được trong lúc tải mau.xlsx');
+  const { status, buf } = await p;
+  assert.equal(status, 200);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  assert.ok(wb.worksheets.length > 0);
 });
 
 test('cases: convert bất đồng bộ, không còn execFileSync', async () => {
   assert.doesNotMatch(casesSrc, /execFileSync/);
-  await convert('testcases/p198/minimal.xlsx', await makeXlsx());
+  const r = await convert('testcases/p198/minimal.xlsx', await makeXlsx());
+  assert.equal(r.errors.length, 0);
 });
 
 test('cases: asGherkin cùng file chỉ spawn một tiến trình; đổi mtime thì chuyển lại', async () => {
@@ -63,11 +89,15 @@ test('cases: asGherkin cùng file chỉ spawn một tiến trình; đổi mtime 
   const full = join(root, rel);
   mkdirSync(join(root, 'testcases/p198'), { recursive: true });
   writeFileSync(full, await makeXlsx());
+  const before = convCalls;
   const a = await asGherkin(rel);
+  assert.equal(convCalls - before, 1);
   assert.equal(await asGherkin(rel), a);
+  assert.equal(convCalls - before, 1);
   const now = Date.now() / 1000;
   utimesSync(full, now + 60, now + 60);
   assert.equal(await asGherkin(rel), a);
+  assert.equal(convCalls - before, 2);
   rmSync(full, { force: true });
 });
 
@@ -95,15 +125,33 @@ test('odoo-labels cached: single-flight và TTL qua đếm authenticate/load_men
 });
 
 test('ai-jobs: listJobs/lastReview không parse lại file không đổi', async () => {
-  process.env.QC_AI_JOBS_DIR = mkdtempSync(join(tmpdir(), 'qc-jobs-198-'));
-  const { startJob, listJobs, lastReview } = await import(`../lib/ai-jobs.mjs?fresh-${Date.now()}`);
-  const j = startJob({
-    kind: 'review', projectId: 'p198', by: 'u', file: 'a.feature', path: 'features/p198/a.feature',
-    work: async () => ({ summary: 'ổn', suggestion: 'x' }),
-  });
-  await j.done;
-  const l1 = listJobs('p198');
-  const r1 = lastReview('p198', 'features/p198/a.feature');
-  assert.deepEqual(listJobs('p198'), l1);
-  assert.equal(lastReview('p198', 'features/p198/a.feature')?.id, r1?.id);
+  const dir = mkdtempSync(join(tmpdir(), 'qc-jobs-198-'));
+  process.env.QC_AI_JOBS_DIR = dir;
+  let jobReads = 0;
+  const origReadFileSync = fs.readFileSync;
+  fs.readFileSync = (...args) => {
+    if (String(args[0]).startsWith(dir) && String(args[0]).endsWith('.json')) jobReads++;
+    return origReadFileSync.apply(fs, args);
+  };
+  syncBuiltinESMExports();
+  try {
+    const { startJob, listJobs, lastReview } = await import(`../lib/ai-jobs.mjs?fresh-${Date.now()}`);
+    const j = startJob({
+      kind: 'review', projectId: 'p198', by: 'u', file: 'a.feature', path: 'features/p198/a.feature',
+      work: async () => ({ summary: 'ổn', suggestion: 'x' }),
+    });
+    await j.done;
+    jobReads = 0;
+    const l1 = listJobs('p198');
+    const r1 = lastReview('p198', 'features/p198/a.feature');
+    const reads1 = jobReads;
+    assert.ok(reads1 > 0, 'lần đọc đầu phải đọc đĩa');
+    assert.deepEqual(listJobs('p198'), l1);
+    assert.equal(lastReview('p198', 'features/p198/a.feature')?.id, r1?.id);
+    assert.equal(jobReads, reads1, 'cache đĩa: không đọc lại file job');
+  } finally {
+    fs.readFileSync = origReadFileSync;
+    syncBuiltinESMExports();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

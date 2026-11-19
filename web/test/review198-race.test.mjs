@@ -86,6 +86,12 @@ const post = async (proj, p, params, data, envData) => {
   await casesRoute({ req, res, p, q: (k) => params[k], project: proj, conn, env: { data: envData }, qc: (x) => x });
   return res;
 };
+const postDelete = async (proj, path) => {
+  const req = Object.assign(Readable.from([]), { method: 'POST' });
+  const res = { writeHead(code) { this.code = code; return this; }, end(body) { this.body = JSON.parse(body); } };
+  await casesRoute({ req, res, p: '/api/delete', q: (k) => (k === 'path' ? path : null), project: proj, conn, qc: (x) => x });
+  return res;
+};
 const postRun = async (proj, tag) => {
   const url = new URL('http://local/api/run');
   url.searchParams.set('tag', tag);
@@ -334,25 +340,28 @@ test('save: runner đang starting → 409', async () => {
   }
 });
 
-test('list race: xoá file khi đọc Excel không vào run', async () => {
+test('list race: xoá file sau khi list, giữ converter file còn lại', async () => {
   await finishRun();
   const p = project('r198-listdel');
   const dir = join(root, 'testcases', p.id);
+  const aPath = `testcases/${p.id}/a.xlsx`;
+  const bPath = `testcases/${p.id}/b.xlsx`;
   mkdirSync(dir, { recursive: true });
-  const gh = base.replace('  Kịch bản', '  @smoke\n  Kịch bản');
-  writeFileSync(join(dir, 'a.xlsx'), 'x');
-  writeFileSync(join(dir, 'b.xlsx'), 'x');
+  const ghSmoke = base.replace('  Kịch bản', '  @smoke\n  Kịch bản');
+  const ghOther = base.replace('  Kịch bản', '  @other\n  Kịch bản');
+  writeFileSync(join(root, aPath), 'x');
+  writeFileSync(join(root, bPath), 'x');
   store.db.projects = [p];
   const response = postRun(p, 'smoke');
   await until(() => pending.length);
-  unlinkSync(join(dir, 'b.xlsx'));
-  await release(gh);
+  pending.shift().ok({ stdout: ghSmoke });
+  await until(() => pending.length);
+  await postDelete(p, aPath);
+  pending.shift().ok({ stdout: ghOther });
   const r = await settle(response);
-  assert.equal(r.code, 200);
-  const meta = JSON.parse(readFileSync(join(RUNS, r.body.id, 'meta.json'), 'utf8'));
-  assert.ok(meta.files.includes(`testcases/${p.id}/a.xlsx`));
-  assert.ok(!meta.files.some((f) => f.endsWith('b.xlsx')));
-  await finishRun();
+  assert.equal(r.code, 400);
+  assert.equal(runsForProject(p.id).length, 0);
+  assert.ok(!existsSync(join(root, aPath)));
   rmSync(dir, { recursive: true, force: true });
 });
 
