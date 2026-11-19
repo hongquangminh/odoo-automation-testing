@@ -35,7 +35,35 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: bash scripts/odoo-matrix.sh ${{ matrix.odoo }}
+      - name: Đọc phiên bản Playwright từ lockfile
+        id: playwright
+        # Khoá cache theo đúng bản trong package-lock.json: nâng Playwright là cache tự đổi.
+        run: node -p "'version=' + require('./package-lock.json').packages['node_modules/@playwright/test'].version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Cài Chromium (cache trượt)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Cài gói OS cho Chromium (cache trúng)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Chạy matrix Odoo ${{ matrix.odoo }}
+        # shell: bash bật -o pipefail; thiếu nó, mã thoát của `| tee` (0) che lỗi script, job đỏ báo xanh và `if: failure()` không chạy.
+        run: bash scripts/odoo-matrix.sh ${{ matrix.odoo }} 2>&1 | tee "odoo-matrix-${{ matrix.odoo }}.log"
+        shell: bash
         env:
           TEMPLATES: '1'
+      - name: Lưu chẩn đoán khi job đỏ
+        # Chỉ log của script và kết quả Playwright (screenshot/video); trace đang tắt, không đưa .env/.auth/runs/data vào artifact.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: odoo-matrix-${{ matrix.odoo }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            odoo-matrix-${{ matrix.odoo }}.log
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore

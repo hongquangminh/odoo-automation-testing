@@ -40,7 +40,21 @@ jobs:
           ODOO_URL: http://odoo.invalid
           ODOO_USER: ci
           ODOO_PASSWORD: ci
-      - run: npx playwright install --with-deps chromium
+      - name: Đọc phiên bản Playwright từ lockfile
+        id: playwright
+        # Khoá cache theo đúng bản trong package-lock.json: nâng Playwright là cache tự đổi.
+        run: node -p "'version=' + require('./package-lock.json').packages['node_modules/@playwright/test'].version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Cài Chromium (cache trượt)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Cài gói OS cho Chromium (cache trúng)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - run: npm run test:web
       - run: npx playwright test tests/form-view.spec.ts tests/bdd-assertions.spec.ts tests/odoo-selection.spec.ts --project=chromium --no-deps
         env:
@@ -59,6 +73,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ghcr.io
@@ -68,6 +83,24 @@ jobs:
         with:
           push: true
           tags: ${{ env.IMAGE }}:latest,${{ env.IMAGE }}:${{ github.sha }}
+          # Cache BuildKit trên GitHub Actions: lần sau chỉ tầng thay đổi mới được build lại.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true # lỗi xuất cache không được chặn deploy khi image đã build xong
+
+  build-pr:
+    # PR cùng repo: chỉ build thử để bắt lỗi Dockerfile trước khi merge. Không push, không login GHCR, không deploy.
+    # PR từ fork không chạy (runner không tin code lạ). PR đọc được cache từ nhánh đích (main) và từ chính PR; job này chỉ cấu hình đọc cache, không ghi.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
 
   deploy:
     needs: build
