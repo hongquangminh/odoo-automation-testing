@@ -85,11 +85,11 @@ jobs:
           tags: ${{ env.IMAGE }}:latest,${{ env.IMAGE }}:${{ github.sha }}
           # Cache BuildKit trên GitHub Actions: lần sau chỉ tầng thay đổi mới được build lại.
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=max,ignore-error=true # lỗi xuất cache không được chặn deploy khi image đã build xong
 
   build-pr:
     # PR cùng repo: chỉ build thử để bắt lỗi Dockerfile trước khi merge. Không push, không login GHCR, không deploy.
-    # PR từ fork không chạy (runner không tin code lạ); cache GHA chỉ đọc từ nhánh mặc định nên không ghi cache ở đây.
+    # PR từ fork không chạy (runner không tin code lạ). PR đọc được cache từ nhánh đích (main) và từ chính PR; job này chỉ cấu hình đọc cache, không ghi.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
