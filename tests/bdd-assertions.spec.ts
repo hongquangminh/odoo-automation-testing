@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { expectFieldValue, expectLineValue, expectPayment, expectStat, expectTotal } from '../src/bdd/assertions';
+import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectStat, expectTotal } from '../src/bdd/assertions';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -69,4 +69,26 @@ test('payment assertion accepts In Payment for Paid and a translated ribbon; sta
   await expect(expectPayment(page, ['Partial', 'Thanh toán một phần'], 100)).rejects.toThrow();
   await page.locator('.ribbon').evaluate((el) => el.remove());
   await expectPayment(page, ['Not Paid']);
+});
+
+// #194: danh sách Sessions đã có nhiều phiên "Closed & Posted" từ lần chạy trước nên kiểm chữ trên màn hình luôn đúng; phải kiểm đúng phiên mới nhất của quầy
+test.describe('expectLastSessionClosed (#194)', () => {
+  const rpc = (rows: unknown[]) => ({ calls: [] as unknown[][], async call(...a: unknown[]) { this.calls.push(a); return rows; } });
+
+  test('phiên đã bắt đầu gần nhất đã đóng và ghi sổ thì đạt, và chỉ hỏi đúng quầy, bỏ qua phiên rỗng vừa tự tạo', async () => {
+    const r = rpc([{ name: 'Cửa Hàng POS/00039', state: 'closed' }]);
+    await expectLastSessionClosed(r as never, 'Cửa Hàng POS');
+    // POS tải lại màn đăng nhập quầy sau khi đóng nên Odoo tạo sẵn một phiên rỗng "opening_control" mới nhất: phải bỏ qua phiên chưa từng mở
+    expect(r.calls[0].slice(0, 3)).toEqual(['pos.session', 'search_read', [[['config_id.name', '=', 'Cửa Hàng POS'], ['state', '!=', 'opening_control']]]]);
+    expect(r.calls[0][3]).toMatchObject({ order: 'id desc', limit: 1 });
+  });
+
+  test('phiên mới nhất vẫn mở thì lỗi, nêu tên phiên và trạng thái, dù các phiên cũ đã đóng', async () => {
+    const r = rpc([{ name: 'Cửa Hàng POS/00039', state: 'opened' }]);
+    await expect(expectLastSessionClosed(r as never, 'Cửa Hàng POS')).rejects.toThrow(/Cửa Hàng POS\/00039.*opened/);
+  });
+
+  test('quầy chưa có phiên nào thì lỗi rõ', async () => {
+    await expect(expectLastSessionClosed(rpc([]) as never, 'Quầy lạ')).rejects.toThrow(/Quầy lạ/);
+  });
 });

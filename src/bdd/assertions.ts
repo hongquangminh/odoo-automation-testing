@@ -1,4 +1,5 @@
 import { Locator, Page, expect } from '@playwright/test';
+import type { OdooRpc } from '../odoo-rpc';
 import { textLocator } from './compat';
 
 async function shownValue(field: Locator, firstLineOnly = false): Promise<string> {
@@ -86,4 +87,15 @@ export async function expectPayment(page: Page, labels: string[], timeout = 10_0
     if (!ribbons.length) return want.includes('not paid') ? want[0] : 'not paid'; // chưa có dấu nào = chưa thanh toán; kịch bản ghi nhãn tiếng Việt thì labels đã kèm "Not Paid"
     return hit ? want[0] : ribbons[0]; // khớp bất kỳ nhãn nào được chấp nhận ("Paid" hoặc "In Payment") thì coi như đúng
   }, { timeout }).toBe(want[0]);
+}
+
+/**
+ * Phiên đã bắt đầu gần nhất của quầy phải đã đóng và ghi sổ (state "closed" = "Closed & Posted"). Đọc qua RPC: danh sách Sessions có sẵn nhiều phiên cũ
+ * cùng trạng thái nên kiểm chữ trên màn hình luôn đúng, không chứng minh được phiên của lần chạy này đã đóng (#194).
+ * Bỏ qua phiên "opening_control": đóng quầy xong POS tải lại màn đăng nhập quầy và Odoo tự tạo một phiên rỗng như vậy (tên "/"), mới nhất theo id.
+ */
+export async function expectLastSessionClosed(rpc: Pick<OdooRpc, 'call'>, shop: string) {
+  const [session] = await rpc.call<{ name: string; state: string }[]>('pos.session', 'search_read', [[['config_id.name', '=', shop], ['state', '!=', 'opening_control']]], { fields: ['name', 'state'], order: 'id desc', limit: 1 });
+  if (!session) throw new Error(`Quầy "${shop}" chưa có phiên nào`);
+  if (session.state !== 'closed') throw new Error(`Phiên ${session.name} của quầy "${shop}" đang ở trạng thái "${session.state}", chưa đóng và ghi sổ`);
 }

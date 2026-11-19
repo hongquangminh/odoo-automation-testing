@@ -7,13 +7,11 @@ Tính năng: Điểm bán hàng (Point of Sale) - bán tại quầy
     Và chọn sản phẩm "Máy in laser A4" số lượng "1"
     Và thanh toán bằng "Cash"
     Và đóng quầy
-    Thì mở menu "Point of Sale > Orders > Sessions"
-    Và kiểm tra thấy chữ "Closed & Posted"
+    Thì kiểm tra phiên quầy "Cửa Hàng POS" đã đóng và ghi sổ
 
   Kịch bản: Bán tại quầy quẹt thẻ
     Biết mở quầy "Cửa Hàng POS"
     Khi chọn sản phẩm "Màn hình 24 inch" số lượng "1"
     Và thanh toán bằng "Card"
     Và đóng quầy
-    Thì mở menu "Point of Sale > Orders > Sessions"
-    Và kiểm tra thấy chữ "Closed & Posted"
+    Thì kiểm tra phiên quầy "Cửa Hàng POS" đã đóng và ghi sổ

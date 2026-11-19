@@ -23,5 +23,6 @@
   "Mở quầy": "mở quầy {string}",
   "Chọn sản phẩm": "chọn sản phẩm {string} số lượng {string}",
   "Thanh toán": "thanh toán bằng {string}",
-  "Đóng quầy": "đóng quầy"
+  "Đóng quầy": "đóng quầy",
+  "Kiểm tra phiên quầy": "kiểm tra phiên quầy {string} đã đóng và ghi sổ"
 }
