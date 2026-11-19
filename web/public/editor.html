@@ -107,6 +107,7 @@ const setState = (isDirty) => {
     syncEditLock();
     return;
   }
+  if (fileLoadFailed) { st.hidden = false; st.className = 'status bad'; st.textContent = 'Chưa nạp được file'; syncEditLock(); return; } // không báo "Đã lưu" cho file chưa mở được
   st.hidden = !isDirty && !savedPath;
   st.innerHTML = isDirty ? qcIcon('dot') + ' Chưa lưu' : qcIcon('check') + ' Đã lưu'; st.className = 'status ' + (isDirty ? 'bad' : '');
   syncEditLock();

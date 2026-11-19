@@ -381,6 +381,8 @@ test('Editor: GET 500 — textarea vẫn khoá, không ghi đè file gốc khi b
     await page.goto(`http://editor.test/editor?path=${encodeURIComponent(filePath)}`);
     await page.waitForFunction(() => document.querySelector('#msg')?.textContent?.includes('Không mở được file'));
     assert.equal(await page.locator('#text').isDisabled(), true);
+    const badge = await page.locator('#state').innerText();
+    assert.doesNotMatch(badge, /Đã lưu|Đang nạp/, 'GET lỗi: không được báo "Đã lưu" cho file chưa nạp, cũng không còn "Đang nạp"');
     await page.click('#save');
     await page.waitForFunction(() => document.querySelector('#msg')?.classList.contains('err'));
     assert.equal(savePosted, false, 'chưa nạp thành công thì không POST lưu đè đường dẫn gốc');
