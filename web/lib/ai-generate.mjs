@@ -3,6 +3,7 @@
 import ExcelJS from 'exceljs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { complete, ENGINE } from './ai-review.mjs';
+import { safeMsg } from './safe-error.mjs';
 
 export const MAX_SOURCE = 80_000;
 // mỗi lượt gọi AI chỉ nhận chừng này để câu trả lời (Gherkin kèm ghi chú gốc) không vượt giới hạn token
@@ -180,7 +181,7 @@ export async function aiGenerateAll({ source, name, ai, menus, roles, labels, pr
   const worker = async () => {
     while (!stopped() && next < n) {
       const i = next++, p = `${i + 1}/${n}${parts[i].label && ` (${parts[i].label})`}`;
-      const run = () => aiGenerate({ source: parts[i].text, name, part: p, ai, menus, roles, labels, signal }).then((r) => ({ r }), (e) => ({ error: e.message }));
+      const run = () => aiGenerate({ source: parts[i].text, name, part: p, ai, menus, roles, labels, signal }).then((r) => ({ r }), (e) => ({ error: safeMsg(e, `AI lỗi${e?.status ? ` (HTTP ${e.status})` : ''}`) }));
       got[i] = await run();
       if (got[i].error && !stopped()) got[i] = await run();
       progress(++done, n);
