@@ -155,7 +155,7 @@
 </form></dialog>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = qcEsc;
 let toastTimer;
 const msg = (text, cls = 'err') => { const t = $('#toast'); clearTimeout(toastTimer); t.textContent = text; t.className = text ? cls : ''; if (text) toastTimer = setTimeout(() => (t.className = ''), 6000); };
 let saving = null; // lời gọi lưu đang chạy gần nhất; "Lưu rồi tiếp tục" đợi nó xong

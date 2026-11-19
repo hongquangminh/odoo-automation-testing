@@ -69,7 +69,7 @@
 </form></dialog>
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = qcEsc;
 let toastTimer, users = [];
 const msg = (text, cls = 'err') => { const t = $('#toast'); clearTimeout(toastTimer); t.textContent = text; t.className = text ? cls : ''; if (text) toastTimer = setTimeout(() => (t.className = ''), 6000); };
 const call = async (url, body) => {

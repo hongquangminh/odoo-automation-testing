@@ -57,8 +57,8 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
+const esc = qcEsc;
+const time = qcTime;
 const shown = (p) => esc(p.replace(/^(testcases|features)\/[^/]+\//, '$1/'));
 const bar = (p, f) => `<div class="bar" title="${p} đạt, ${f} lỗi">${p || f ? `<i style="width:${100 * p / (p + f)}%"></i><i class="f" style="width:${100 * f / (p + f)}%"></i>` : ''}</div>`;
 const dots = (h) => h.map((x) => `<span class="dot ${x.status}" title="${time(x.at)}"></span>`).join('');

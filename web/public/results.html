@@ -85,9 +85,9 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = qcEsc;
 const shown = (p) => esc(p.replace(/^(testcases|features)\/[^/]+\//, '$1/')); // bỏ thư mục dự án cho gọn
-const time = (t) => t ? new Date(t).toLocaleString('vi-VN') : '';
+const time = qcTime;
 const msg = (text, cls = 'err') => { const m = $('#msg'); m.textContent = text; m.className = text ? cls : ''; };
 const want = new URLSearchParams(location.search).get('run'); // ?run=<id>: mở sẵn và cuộn tới lần chạy này
 const wantTitle = new URLSearchParams(location.search).get('t'); // &t=<tên kịch bản>: cuộn tới đúng kịch bản lỗi trong lần chạy đó (từ Tổng quan)
