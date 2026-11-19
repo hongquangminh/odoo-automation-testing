@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 /* Giao diện chung cho mọi trang QC web. Server chèn file này SAU <style> của từng trang (xem withUi trong server.mjs),
    nên chỉ cần đổi màu/khoảng cách ở :root là cả web đổi theo; không sửa HTML từng trang. */
 :root {

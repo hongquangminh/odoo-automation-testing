@@ -534,7 +534,8 @@ $('#testAi').onclick = async () => {
 $('#fa').onsubmit = async (e) => { e.preventDefault(); apply('Đã lưu cấu hình AI.')(await post('api/admin/project', { name: view.name, ai: aiForm() })); };
 
 showTab(location.hash.slice(1));
-fetch('api/templates').then((r) => r.json()).then((t) => { slots = t.data; }).catch(() => {}).then(() => fetch('api/admin/project')).then((r) => r.json()).then(show);
+fetch('api/templates').then((r) => r.json()).then((t) => { slots = t.data; }).catch(() => {}).then(() => fetch('api/admin/project')).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))).then(show)
+  .catch((e) => msg('Không tải được cấu hình dự án: ' + e.message + '. Tải lại trang để thử lại.')); // không để trang trống
 </script>
 </body>
 </html>

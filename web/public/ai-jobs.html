@@ -98,7 +98,13 @@ $('#rows').addEventListener('click', async (e) => {
   if (!e.target.dataset.view) return;
   if (open.has(id)) open.delete(id); else {
     open.add(id);
-    if (!results.has(id)) results.set(id, await (await fetch('api/job?id=' + id)).json());
+    if (!results.has(id)) {
+      try {
+        const r = await fetch('api/job?id=' + id);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        results.set(id, await r.json());
+      } catch (err) { open.delete(id); $('#msg').textContent = 'Không tải được nhận xét: ' + err.message; }
+    }
   }
   render();
 });
