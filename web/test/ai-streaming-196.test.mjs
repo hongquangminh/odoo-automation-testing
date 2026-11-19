@@ -88,3 +88,26 @@ test('streamChat: stop_reason refusal báo AI từ chối trả lời', async (t
   reply(t, '', 'refusal');
   await assert.rejects(streamChat(ai(), 'S', [{ role: 'user', content: 'q' }], () => {}), /AI từ chối trả lời câu hỏi này/);
 });
+
+// #196/#170: ghi usage (số token, cache, độ trễ) mỗi lần gọi AI để đo trước khi bật prompt caching; không ghi nội dung prompt
+test('aiReview ghi một dòng usage, không kèm nội dung prompt', async (t) => {
+  reply(t, JSON.stringify({ summary: 'ok', issues: [], suggestion: '' }), 'end_turn', 20);
+  const logs = [];
+  t.mock.method(console, 'log', (...a) => logs.push(a.join(' ')));
+  await aiReview(FEATURE, 'a.feature', ai());
+  const line = logs.find((l) => l.startsWith('AI usage '));
+  assert.ok(line, 'phải có dòng "AI usage {...}"');
+  const u = JSON.parse(line.slice('AI usage '.length));
+  assert.deepEqual([u.model, u.in, u.out], ['claude-opus-5-5', 10, 20]);
+  assert.equal(typeof u.ms, 'number');
+  assert.ok(!line.includes('Biết mở menu'), 'không ghi nội dung kịch bản');
+});
+
+test('streamChat ghi một dòng usage', async (t) => {
+  reply(t, 'xin chào', 'end_turn', 7);
+  const logs = [];
+  t.mock.method(console, 'log', (...a) => logs.push(a.join(' ')));
+  await streamChat(ai(), 'system', [{ role: 'user', content: 'hi' }], () => {});
+  const u = JSON.parse(logs.find((l) => l.startsWith('AI usage ')).slice('AI usage '.length));
+  assert.deepEqual([u.kind, u.out], ['chat', 7]);
+});

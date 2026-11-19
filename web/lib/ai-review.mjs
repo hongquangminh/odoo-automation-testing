@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
 import { checkFeature } from '../../scripts/check-feature.mjs';
 import { isRedirect, redirectError } from './net-guard.mjs';
+import { logUsage } from './ai-usage.mjs';
 import { safeMsg } from './safe-error.mjs';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -199,6 +200,7 @@ async function completeOnce(ai, system, schema, user, signal) {
   // fallbacks/effort chỉ có ở các model Claude đời mới (Opus 5/5.5, Sonnet 5.5, Fable 5.1/5.2)
   const modern = isModernModel(model);
   // stream để trần 64k không bị giới hạn 10 phút của gọi không streaming; phần suy nghĩ ăn vào trần nên 16k dễ cụt
+  const t0 = Date.now();
   const stream = new Anthropic({ apiKey: ai.apiKey }).beta.messages.stream({
     model,
     max_tokens: 64000,
@@ -208,6 +210,7 @@ async function completeOnce(ai, system, schema, user, signal) {
     messages: [{ role: 'user', content: user }],
   }, { signal });
   const response = await stream.finalMessage();
+  logUsage('complete', model, response.usage, t0);
   if (response.stop_reason === 'refusal') throw new Error('AI từ chối xử lý nội dung này');
   if (response.stop_reason === 'max_tokens') throw new Error('Nội dung quá dài để AI xử lý một lần, hãy tách thành nhiều file');
   return response.content.find((b) => b.type === 'text')?.text;
