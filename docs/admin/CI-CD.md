@@ -50,6 +50,7 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 | `VPS_KNOWN_HOSTS` | **Bắt buộc.** Output `ssh-keyscan` ở bước 1. Thiếu secret này thì job deploy dừng ngay, không SSH vào VPS. Host key đổi (cài lại VPS) thì cập nhật lại secret này |
 | `VPS_PORT` | *(không bắt buộc)* port SSH nếu không phải 22 |
 | `DEPLOY_PATH` | *(không bắt buộc)* mặc định `qc-web` = `/home/deploy/qc-web` |
+| `SMOKE_USER`, `SMOKE_PASSWORD` | *(không bắt buộc, cần đủ cả hai)* tài khoản QC **quyền thấp** (không dùng admin) trên web QC. Có thì sau deploy workflow còn đăng nhập thử và gọi `/api/state` trên VPS (mật khẩu đi qua stdin, không nằm trên dòng lệnh), bắt lỗi xác thực/đọc dữ liệu mà trang `/login` không thấy; lỗi thì thử lại tới hết 60 giây rồi báo đỏ và quay về bản trước. Không đặt thì chỉ kiểm `/login` như cũ |
 
 Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lần chạy để VPS kéo image, hết hạn ngay sau đó.
 
