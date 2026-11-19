@@ -196,6 +196,11 @@ jobs:
         id: health
         # Cổng thật lấy từ docker compose (theo QC_PORT trong .env trên VPS), không giả định 8080.
         # Trang đăng nhập không cần mật khẩu, trả 200 là server đã sống.
+        # Tuỳ chọn: có đủ secret SMOKE_USER và SMOKE_PASSWORD (tài khoản QC quyền thấp, không phải admin) thì còn đăng nhập thử và gọi /api/state,
+        # bắt được lỗi mà trang /login không thấy (xác thực, đọc dữ liệu). Mật khẩu đi qua stdin của ssh, không nằm trên dòng lệnh của VPS.
+        env:
+          SMOKE_USER: ${{ secrets.SMOKE_USER }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
         run: |
           target=""
           for i in $(seq 1 30); do
@@ -215,7 +220,17 @@ jobs:
             fi
             if [ -n "$target" ]; then
               code=$(ssh vps "curl -s -o /dev/null -w '%{http_code}' 'http://$target/login'" || true)
-              if [ "$code" = 200 ]; then echo "OK ($code)"; exit 0; fi
+              if [ "$code" = 200 ]; then
+                echo "OK ($code)"
+                if [ -n "${SMOKE_USER:-}" ] && [ -n "${SMOKE_PASSWORD:-}" ]; then
+                  if jq -nc --arg u "$SMOKE_USER" --arg p "$SMOKE_PASSWORD" '{user:$u,password:$p}' | ssh vps "jar=\$(mktemp); trap 'rm -f \"\$jar\"' EXIT; curl -sf -c \"\$jar\" -o /dev/null -d @- 'http://$target/api/login' && curl -sf -b \"\$jar\" -o /dev/null 'http://$target/api/state'"; then
+                    echo "Đăng nhập thử và /api/state OK"; exit 0
+                  fi
+                  echo "Trang chạy nhưng đăng nhập thử hoặc /api/state lỗi, thử lại"
+                else
+                  exit 0
+                fi
+              fi
             fi
             sleep 2
           done
