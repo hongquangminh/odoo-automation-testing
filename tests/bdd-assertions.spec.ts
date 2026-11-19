@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectPaidIncrease, rememberPaid } from '../src/bdd/paid';
 import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectStat, expectTotal } from '../src/bdd/assertions';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -90,5 +91,54 @@ test.describe('expectLastSessionClosed (#194)', () => {
 
   test('quầy chưa có phiên nào thì lỗi rõ', async () => {
     await expect(expectLastSessionClosed(rpc([]) as never, 'Quầy lạ')).rejects.toThrow(/Quầy lạ/);
+  });
+});
+
+// #194 mục 3: tổng tiền phụ thuộc thuế mặc định của công ty, nên kiểm số tiền ĐÃ THANH TOÁN tăng đúng mức đã trả, không cần biết thuế.
+// Odoo 19: khoản thanh toán in_process không làm giảm amount_residual nên phải cộng cả các khoản thanh toán có invoice_ids chứa hóa đơn.
+test.describe('số tiền đã thanh toán (#194)', () => {
+  type Inv = { amount_total: number; amount_residual: number };
+  type Pay = { amount: number; state: string };
+  /** Mỗi lần đọc hóa đơn lấy phần tử kế tiếp; tìm account.payment trả danh sách khoản trả của lần đọc hóa đơn đó (hoặc ném lỗi như bản không có invoice_ids) */
+  const rpc = (invoices: Inv[], payments: (Pay[] | Error)[]) => {
+    let reads = 0, at = 0;
+    return { calls: [] as unknown[][], async call(model: string, ...rest: unknown[]) {
+      this.calls.push([model, ...rest]);
+      if (model === 'account.move') { at = Math.min(reads++, invoices.length - 1); return [invoices[at]]; }
+      const list = payments[Math.min(at, payments.length - 1)];
+      if (list instanceof Error) throw list;
+      return list;
+    } };
+  };
+  const page = () => ({}) as never;
+
+  test('Odoo 19: trả 100000 trên hóa đơn có thuế (khoản in_process, residual không đổi) thì đã thanh toán tăng 100000', async () => {
+    const r = rpc([{ amount_total: 440000, amount_residual: 440000 }, { amount_total: 440000, amount_residual: 440000 }], [[], [{ amount: 100000, state: 'in_process' }]]);
+    const p = page();
+    await rememberPaid(r as never, p, 55);
+    await expectPaidIncrease(r as never, p, 55, '100000');
+    expect(r.calls.find((c) => c[0] === 'account.payment')?.slice(1, 3)).toEqual(['search_read', [[['invoice_ids', 'in', [55]], ['state', 'in', ['in_process', 'paid']]]]]);
+  });
+
+  test('bản cũ: residual giảm ngay thì đạt, kể cả khi account.payment không có invoice_ids', async () => {
+    const r = rpc([{ amount_total: 440000, amount_residual: 440000 }, { amount_total: 440000, amount_residual: 340000 }], [new Error('Invalid field invoice_ids')]);
+    const p = page();
+    await rememberPaid(r as never, p, 55);
+    await expectPaidIncrease(r as never, p, 55, '100000');
+  });
+
+  test('tăng sai mức thì lỗi nêu số lúc đầu, hiện tại và mong đợi', async () => {
+    const r = rpc([{ amount_total: 440000, amount_residual: 440000 }], [[]]);
+    const p = page();
+    await rememberPaid(r as never, p, 55);
+    await expect(expectPaidIncrease(r as never, p, 55, '100000', 300)).rejects.toThrow(/0.*100000/s);
+  });
+
+  test('chưa ghi nhớ thì lỗi rõ; nhận số thập phân dấu phẩy', async () => {
+    await expect(expectPaidIncrease(rpc([{ amount_total: 1, amount_residual: 1 }], [[]]) as never, page(), 1, '1')).rejects.toThrow(/ghi nhớ/);
+    const r = rpc([{ amount_total: 10, amount_residual: 10 }, { amount_total: 10, amount_residual: 7.5 }], [[], []]);
+    const p = page();
+    await rememberPaid(r as never, p, 1);
+    await expectPaidIncrease(r as never, p, 1, '2,5');
   });
 });

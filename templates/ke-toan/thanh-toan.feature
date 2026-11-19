@@ -25,10 +25,12 @@ Tính năng: Thanh toán hóa đơn và credit note
     Và sửa dòng "Dịch vụ bảo trì hằng tháng > Price" là "400000"
     Và lưu
     Và bấm nút "Confirm"
+    Và ghi nhớ số tiền đã thanh toán
     Khi bấm nút "Pay"
     Và nhập "Amount" là "100000"
     Và bấm nút "Create Payment"
     Thì kiểm tra thanh toán là "Partial"
+    Và kiểm tra số tiền đã thanh toán tăng "100000"
     Khi bấm nút "Pay"
     Và bấm nút "Create Payment"
     Thì kiểm tra thanh toán là "Paid"
