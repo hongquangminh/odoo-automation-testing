@@ -57,6 +57,11 @@ Ghi chú:
 - **Kiểm tra thanh toán**: đọc dấu Paid / Partial / In Payment trên hóa đơn; `Not Paid` nghĩa là chưa có dấu nào. `Paid` và `Partial` chấp nhận cả `In Payment` (Odoo Enterprise chỉ đổi sang Paid sau khi khớp sao kê ngân hàng, và hóa đơn mới trả một phần vẫn hiện In Payment cho tới lúc đó).
 - **Ghi nhớ tồn kho / Kiểm tra tồn kho**: so tồn kho (On Hand) trước và sau thao tác. Sản phẩm phải **theo dõi tồn kho** (Track Inventory), nếu không Odoo luôn tính tồn bằng 0 và test báo rõ lý do.
 - **Ghi nhớ mã chứng từ hiện tại / Nhập mã đã ghi nhớ**: chọn đúng chứng từ vừa tạo (vd tạo hóa đơn từ đơn mua vừa nhận hàng) thay vì đoán tên. Đặt ngay sau một bước kiểm tra để chắc chắn đã sang màn hình mới.
+- **Nhập** ô tên cần khác nhau mỗi lần chạy (tên thuế, mã tài khoản... Odoo không cho trùng): ghi `{mã duy nhất}` trong giá trị, vd `UAT Thuế bán 10% {mã duy nhất}`. Test thay bằng 6 ký tự khác nhau mỗi lần chạy, và `kiểm tra trường` cùng giá trị đó vẫn khớp.
+- **Nhập** khoảng ngày (Giai đoạn của ngân sách là hai ô ngày liền nhau): ghi `2026-01-01 → 2026-12-31`.
+- **Nhập** ô *Phân bổ phân tích*: ghi tên tài khoản phân tích (vd `POS HCM-14TK`), test tự chọn đúng cột kế hoạch có tài khoản đó, phần trăm 100.
+- **Nhập** vào hộp thoại đang mở (vd *Điều chỉnh tài sản*): nhãn tìm trong hộp thoại; `bấm nút` ưu tiên nút ở chân hộp thoại khi trùng tên với lựa chọn (*Thanh lý* vừa là ô chọn vừa là nút).
+- **Kiểm tra trường** với ô tích chọn: ghi `true` hoặc `false`.
 - **Nhập** ngày: ghi `2026-01-15`, test tự đổi sang định dạng ngày của tài khoản (01/15/2026 hay 15/01/2026).
 - Tài khoản QC không có quyền tạo sản phẩm: chỉ dùng sản phẩm đã có. Phiếu kho chỉ nhận sản phẩm hàng hóa (vd `Mực in (hộp)`, `Máy in laser A4`), không nhận sản phẩm dịch vụ.
 - Tài khoản QC cần quyền **Purchase** và **Inventory** (mức *User*) thì mới chạy được kịch bản mua hàng/kho.

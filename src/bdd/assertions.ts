@@ -3,10 +3,12 @@ import type { OdooRpc } from '../odoo-rpc';
 import { textLocator } from './compat';
 
 async function shownValue(field: Locator, firstLineOnly = false): Promise<string> {
-  if (await field.evaluate((el) => el.matches('input, textarea, select'))) return field.inputValue();
+  // ô tích chọn: "true"/"false" (inputValue của checkbox luôn là "on", không phân biệt được)
+  const value = (el: Locator) => el.evaluate((e) => (e as HTMLInputElement).type === 'checkbox' ? String((e as HTMLInputElement).checked) : (e as HTMLInputElement).value);
+  if (await field.evaluate((el) => el.matches('input, textarea, select'))) return value(field);
   // Odoo 17 đặt input trong widget thay vì gắn id trực tiếp lên input.
   const input = field.locator('input, textarea, select').first();
-  if (await input.count()) return input.inputValue();
+  if (await input.count()) return value(input);
   const text = await field.innerText();
   return (firstLineOnly ? text.split('\n')[0] : text).replace(/\s+/g, ' ').trim();
 }

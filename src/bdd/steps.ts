@@ -14,6 +14,7 @@ import { config } from '../config';
 import { OdooRpc } from '../odoo-rpc';
 import { aliases, fieldAliases, menuPath } from './i18n';
 import { parseQty } from './quantity';
+import { uniqueValue } from './unique';
 
 /** Nhãn của ngôn ngữ khác đang có trên máy chủ (vd "New" ↔ "Mới"), để kịch bản chạy được dù tài khoản để tiếng nào. */
 const key = `${config.url}|${config.db}`;
@@ -75,7 +76,11 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     // hộp thoại đang mở thì nút trong hộp thoại thắng nút cùng nhãn nằm sau lớp phủ
     const dialog = page.locator('.modal:visible');
     const names = await other(page, text);
-    const scope = (await dialog.count()) ? dialog.last() : page;
+    // nút cùng nhãn với lựa chọn trong hộp thoại (Thanh lý: ô chọn "Tác vụ" và nút ở chân hộp thoại): ưu tiên nút ở chân hộp thoại
+    // (đổi ô chọn thì nhãn nút ở chân hộp thoại đổi theo sau vài trăm ms nên đợi một chút trước khi coi là không có)
+    const footer = dialog.last().locator('footer');
+    const inFooter = (await dialog.count()) > 0 && (await buttonLocator(footer, text, names, false).waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false));
+    const scope = (await dialog.count()) ? (inFooter ? footer : dialog.last()) : page;
     const label = await presentLabel(scope, text);
     await (label ? buttonLocator(scope, label, names, false) : buttonLocator(scope, text, names)).click();
     if (OPENS_SAME_LABEL_DIALOG.has(text) && !(await dialog.count())) await dialog.first().waitFor({ timeout: 10_000 });
@@ -99,10 +104,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     if (/^(search|tìm kiếm)$/i.test(label.trim())) {
       const box = page.locator('.o_searchview_input').first();
       await box.fill(value);
+      // Enter gõ trước khi danh sách gợi ý hiện thì Odoo bỏ qua: đợi gợi ý rồi mới Enter
+      await page.locator('.o_searchview_autocomplete .o-dropdown-item').first().waitFor({ timeout: 10_000 }).catch(() => {}); // shortcut: không thấy gợi ý thì vẫn thử Enter
       await box.press('Enter');
       return;
     }
     const input = await fieldInput(page, label);
+    if (await input.evaluate((el) => el.matches('.o_field_analytic_distribution'))) return pickAnalytic(page, input, value);
     // many2one (cả biến thể avatar như Customer trên đơn bán): chọn gợi ý khớp trong danh sách thả xuống, không chỉ gõ chữ
     // ô tên đầu form của Liên hệ cũng là ô gợi ý (partner_autocomplete) nhưng tên mới không có trong gợi ý: chỉ gõ chữ
     if (await input.evaluate((el) => !el.closest('h1') && (el.matches('.o-autocomplete--input') || !!el.closest('[class*="many2one"]')))) {
@@ -113,7 +121,19 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     }
     // field ngày (Bill Date...) là ô bao quanh một <input>
     const field = (await input.evaluate((el) => el.matches('input, textarea, select'))) ? input : input.locator('input').first();
-    const text = await localDate(page, value);
+    // khoảng ngày (Giai đoạn của ngân sách: hai ô ngày liền nhau): "2026-01-01 → 2026-12-31"
+    const range = /^(\S+)\s*(?:→|->)\s*(\S+)$/.exec(value);
+    if (range) {
+      // nhập xong ô đầu rồi Tab thì ô đầu thành nút ngày và ô cuối nhận focus (id ô cũng đổi): điền ô đang focus
+      await field.fill(await localDate(page, range[1]));
+      await field.press('Tab');
+      const end = page.locator('.o_row input[data-field]:focus');
+      await expect(end, `"${label}" không phải hai ô ngày liền nhau, không nhập được dạng "ngày → ngày"`).toBeVisible();
+      await end.fill(await localDate(page, range[2]));
+      await end.press('Tab');
+      return;
+    }
+    const text = await localDate(page, uniqueValue(page, value));
     const kind = await field.evaluate((el) => (el as HTMLInputElement).type);
     // nhóm nút chọn (Loại sản phẩm: Hàng hóa / Dịch vụ / Combo): bấm nhãn khớp
     if (kind === 'radio') {
@@ -180,7 +200,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra trạng thái': async ({ form }, status) => form.expectStatus(status),
 
   'Kiểm tra trường': async ({ page }, label, value) => {
-    await expectFieldValue(await fieldInput(page, label), value);
+    await expectFieldValue(await fieldInput(page, label), uniqueValue(page, value));
   },
 
   'Kiểm tra dòng': async ({ page, form }, target, value) => {
@@ -234,6 +254,25 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Đăng nhập với vai trò': async ({ page }, role) => new LoginPage(page).loginAs(role),
 };
 
+/** Phân bổ phân tích: ô thẻ mở bảng nhỏ có một cột cho mỗi kế hoạch phân tích. Gõ tên tài khoản vào cột có tài khoản đó (phần trăm tự điền 100), rồi đóng bảng. */
+async function pickAnalytic(page: Page, widget: Locator, account: string) {
+  await widget.click();
+  const popup = page.locator('.analytic_distribution_popup');
+  await popup.waitFor({ timeout: 10_000 });
+  const boxes = popup.locator('tbody tr').filter({ has: page.locator('input.o-autocomplete--input') }).last().locator('input.o-autocomplete--input'); // dòng cuối có ô nhập (dòng "Thêm một dòng" cũng là tr)
+  const hit = page.locator('.o-autocomplete--dropdown-item').filter({ hasText: new RegExp(`^\\s*${escapeRegex(account)}\\s*$`, 'i') }).first();
+  for (let i = 0, n = await boxes.count(); i < n; i++) {
+    await boxes.nth(i).fill(account);
+    if (await hit.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
+      await hit.click();
+      await popup.locator('.popupButtons .o_button').click();
+      return;
+    }
+    await boxes.nth(i).fill('');
+  }
+  throw new Error(`Không có tài khoản phân tích "${account}" ở kế hoạch phân tích nào của ô "Phân bổ phân tích"`);
+}
+
 /** Ngày ghi dạng 2026-01-15 → định dạng ngày của tài khoản (01/15/2026 ở English US, 15/01/2026 ở tiếng Việt), để kịch bản không phụ thuộc ngôn ngữ. Giá trị khác giữ nguyên. */
 async function localDate(page: Page, value: string): Promise<string> {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
@@ -259,7 +298,10 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
   if (quickName && /\/reconciliation/.test(page.url())) await quick.waitFor({ timeout: 10_000 }).catch(() => {}); // dòng này hiện sau khi bấm Mới một lúc
   if (quickName && (await quick.count())) return quick.locator(`.o_field_widget[name="${quickName}"] input`).first();
   const names = [label, ...(TEXT_ALIASES[label] ?? []), ...(await other(page, label)), ...(await fieldAliases(page.request, key, label))];
-  const labelEl = page.locator('.o_form_view label.o_form_label')
+  // hộp thoại đang mở (Điều chỉnh tài sản...): nhãn tìm trong hộp thoại, không phải form nằm sau lớp phủ
+  const dialog = page.locator('.modal:visible');
+  const scope = (await dialog.count()) ? dialog.last() : page;
+  const labelEl = scope.locator('.o_form_view label.o_form_label')
     .filter({ hasText: new RegExp(`^\\s*(${names.map(escapeRegex).join('|')})\\s*\\??\\s*$`, 'i') }).first();
   // ô tên ở đầu form (Liên hệ, Nhân viên...) là ô to có placeholder, không có nhãn: "Tên công ty", "Tên pháp lý" nhập vào đó
   if (/^(tên|name)\b/i.test(label) && !(await labelEl.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false))) {
@@ -274,7 +316,7 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
   }
   // field nằm ở tab khác của form (Chi Tiết Liên Hệ...): kịch bản của QC không có bước bấm tab nên mở lần lượt từng tab tới khi thấy nhãn
   if (!(await labelEl.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false))) {
-    const tabs = page.locator('.o_form_view .o_notebook .nav-link:visible');
+    const tabs = scope.locator('.o_form_view .o_notebook .nav-link:visible');
     for (let i = 0, n = await tabs.count(); i < n; i++) {
       await tabs.nth(i).click();
       if (await labelEl.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) break;
