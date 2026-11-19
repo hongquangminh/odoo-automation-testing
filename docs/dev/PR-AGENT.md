@@ -52,7 +52,7 @@ Mặc định chọn deepseek-v4-pro vì `/review` của nó ít nhiễu nhất,
 Workflow thêm ba thứ lấy từ `/ai-review`:
 - **Quy tắc review** đặt vào `pr_reviewer.extra_instructions` và `pr_code_suggestions.extra_instructions`, rút gọn từ prompt của `/ai-review` cũ (`.github/review/prompts.mjs`, đã gỡ). Ví dụ: đầu vào sai định dạng chỉ là bug khi caller tạo ra được; race cần một thứ tự xen kẽ khả thi; phải tìm guard/validation trước khi kết luận; cùng danh sách vùng nghiệp vụ cần ưu tiên. Các quy tắc đặt ở env của workflow nên PR không sửa được.
 - **`pr_code_suggestions.suggestions_score_threshold=7`**: bỏ các gợi ý `/improve` mà PR-Agent tự chấm dưới 7 điểm.
-- **Bỏ qua lệnh lặp và báo lỗi:** gõ lại `/review` hoặc `/improve` trần trên commit đã có kết quả thì bỏ qua, không tốn token (lệnh có tham số vẫn chạy). Run lỗi thì bot comment link tới run.
+- **Bỏ qua lệnh lặp và báo lỗi:** gõ lại `/review` hoặc `/improve` trần trên commit đã có kết quả thì bỏ qua, không tốn token (lệnh có tham số vẫn chạy). Nhận biết bằng marker ẩn `pr-agent:done cmd=… sha=<head> rev=<model>` mà workflow tự comment sau khi PR-Agent chạy xong thành công, nên push commit mới, đổi model, hoặc lần chạy trước bị lỗi đều chạy lại được. Chưa chặn hai lệnh trần gõ sát nhau (cả hai cùng chạy). Run lỗi thì bot comment link tới run.
 
 Benchmark trên cùng 6 case, mỗi model chạy 2 lần, so với lần chạy trước khi thêm quy tắc (cùng ngưỡng 100k):
 

@@ -34,22 +34,27 @@ jobs:
     steps:
       - name: Skip a repeated /review or /improve on an already reviewed commit
         id: dedupe
-        # Gõ lại đúng lệnh trần trên cùng commit không tốn token (giống marker của /ai-review cũ). Lệnh có tham số luôn chạy.
+        # Lệnh trần /review, /improve: bỏ qua nếu commit này (cùng model) đã chạy xong thành công, nhận biết bằng marker
+        # "pr-agent:done cmd + head SHA + model" do bước "Ghi marker" bên dưới ghi SAU khi PR-Agent chạy xong. Không dựa vào giờ sửa comment
+        # hay giờ commit (sửa comment cũ hoặc commit có giờ cũ làm bỏ sót review). Lần chạy lỗi không để marker nên gõ lại được. Lệnh có tham số luôn chạy.
+        # shortcut: chưa chặn hai lệnh trần gửi sát nhau (cùng vượt kiểm tra trước khi marker xuất hiện); cần khoá theo PR+lệnh nếu tốn token.
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.issue.number }}
           BODY: ${{ github.event.comment.body }}
+          MODEL: ${{ vars.PR_AGENT_MODEL || 'chib/deepseek-v4-pro-0813' }}
         run: |
           cmd=$(printf '%s' "$BODY" | tr -d '\r' | sed -e 's/[[:space:]]*$//')
           case "$cmd" in
-            /review) mark='PR Reviewer Guide' ;;
-            /improve) mark='PR Code Suggestions' ;;
+            /review) name=review ;;
+            /improve) name=improve ;;
             *) exit 0 ;;
           esac
           sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
-          since=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.committer.date)
+          marker="<!-- pr-agent:done cmd=$name sha=$sha rev=$MODEL -->"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
           newer=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
-            --jq ".[] | select(.user.type == \"Bot\" and (.body | contains(\"$mark\")) and .updated_at > \"$since\") | .html_url" | tail -1)
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .html_url" | tail -1)
           if [ -n "$newer" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --silent \
@@ -108,6 +113,16 @@ jobs:
             - Ưu tiên tìm: phân quyền theo vai trò (admin, admin dự án, user), dự án/môi trường đang chọn, trạng thái dirty/saved và mất thay đổi chưa lưu, request lỗi mạng/HTTP 4xx-5xx/chậm (UI bị khoá, ghi đè không hỏi, báo thành công sai), dữ liệu bị ghi đè hoặc xoá kèm dữ liệu liên quan mà không cảnh báo.
           # Self-reflection của PR-Agent chấm lại từng gợi ý 0-10; dưới 7 thì bỏ.
           pr_code_suggestions.suggestions_score_threshold: '7'
+      - name: Ghi marker đã chạy xong
+        # Chỉ khi PR-Agent chạy thành công và là lệnh trần; lần này bị dedupe thì không ghi trùng.
+        if: success() && steps.dedupe.outputs.marker != '' && steps.dedupe.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          MARKER: ${{ steps.dedupe.outputs.marker }}
+        run: |
+          body=$(printf '%s\nĐã chạy xong lệnh này cho commit này. Gõ lại đúng lệnh trần sẽ bị bỏ qua đến khi có commit mới.' "$MARKER")
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --silent -f body="$body"
       - name: Tell the requester PR-Agent failed
         if: failure()
         env:
