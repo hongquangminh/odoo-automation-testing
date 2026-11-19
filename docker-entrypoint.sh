@@ -7,13 +7,19 @@ set -eu
 [ "$(id -u)" = 0 ] || exec "$@"
 
 # runs/testcases/features: volume gắn vào, chưa gắn thì tạo rỗng; các thư mục sau do bddgen/Playwright tạo lúc chạy
-mkdir -p /app/runs /app/testcases /app/features /app/.auth /app/test-results /app/playwright-report /app/blob-report /app/.features-gen
-chown pwuser:pwuser /app /app/.auth /app/test-results /app/playwright-report /app/blob-report /app/.features-gen
+# Lỗi sửa quyền (file biến mất khi quét, volume lạ, chỉ đọc...) chỉ cảnh báo: thoát ở đây là container crash lặp sau deploy tự động.
+fix_perms() {
+  rc=0
+  mkdir -p /app/runs /app/testcases /app/features /app/.auth /app/test-results /app/playwright-report /app/blob-report /app/.features-gen || rc=1
+  chown pwuser:pwuser /app /app/.auth /app/test-results /app/playwright-report /app/blob-report /app/.features-gen || rc=1
 
-# Chỉ đổi file còn sai chủ, để lần khởi động sau không phải chown lại toàn bộ runs (có thể rất lớn).
-for d in runs testcases features; do
-  find "/app/$d" ! -user pwuser -exec chown -h pwuser:pwuser {} +
-done
+  # Chỉ đổi file còn sai chủ, để lần khởi động sau không phải chown lại toàn bộ runs (có thể rất lớn).
+  for d in runs testcases features; do
+    find "/app/$d" ! -user pwuser -exec chown -h pwuser:pwuser {} + || rc=1
+  done
+  return "$rc"
+}
+fix_perms || echo "cảnh báo: chưa sửa được hết quyền thư mục dữ liệu, vẫn khởi động" >&2
 
 # runuser tự đặt HOME=/home/pwuser và chuyển SIGTERM của docker stop xuống tiến trình con
 exec runuser -u pwuser -- "$@"

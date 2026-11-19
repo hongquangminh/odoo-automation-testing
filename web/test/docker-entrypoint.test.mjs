@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 const SCRIPT = resolve(import.meta.dirname, '..', '..', 'docker-entrypoint.sh');
 
 /** Chạy entrypoint với id/chown/find/mkdir/runuser giả; trả về dòng chạy cuối và log các lệnh đã gọi */
-const run = (uid) => {
+const run = (uid, override = {}) => {
   const bin = mkdtempSync(join(tmpdir(), 'entrypoint-fakes-'));
   const log = join(bin, 'calls.log');
   for (const [name, body] of [
@@ -21,7 +21,7 @@ const run = (uid) => {
     ['runuser', 'echo "runuser $*"'],
     ['node', 'echo "node $*"'],
   ]) {
-    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+    writeFileSync(join(bin, name), `#!/bin/sh\n${override[name] ?? body}\n`);
     chmodSync(join(bin, name), 0o755);
   }
   try {
@@ -48,4 +48,11 @@ test('#127 không phải root (chạy tay ngoài container) thì exec thẳng, k
   assert.equal(r.calls, '');
   assert.match(r.stdout, /node web\/server\.mjs/);
   assert.doesNotMatch(r.stdout, /runuser/);
+});
+
+test('#127 chown lỗi (file biến mất, volume lạ...) chỉ cảnh báo, container vẫn chạy pwuser', () => {
+  const r = run(0, { chown: 'exit 1' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /cảnh báo: /);
+  assert.match(r.stdout, /runuser -u pwuser -- node web\/server\.mjs/);
 });
