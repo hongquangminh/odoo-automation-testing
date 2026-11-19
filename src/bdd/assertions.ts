@@ -99,3 +99,13 @@ export async function expectLastSessionClosed(rpc: Pick<OdooRpc, 'call'>, shop: 
   if (!session) throw new Error(`Quầy "${shop}" chưa có phiên nào`);
   if (session.state !== 'closed') throw new Error(`Phiên ${session.name} của quầy "${shop}" đang ở trạng thái "${session.state}", chưa đóng và ghi sổ`);
 }
+
+/**
+ * Bản ghi account.move đang mở phải là bút toán đảo: có hóa đơn gốc (reversed_entry_id). Hóa đơn nháp bình thường cũng qua được kiểm
+ * Draft/khách hàng/số tiền chưa thuế nên các kiểm đó không chứng minh được điều này (#194). Đọc qua RPC vì "Reversal of: INV/…" nằm trong ô nhập.
+ */
+export async function expectReversalEntry(rpc: Pick<OdooRpc, 'call'>, id: number) {
+  const [move] = await rpc.call<{ move_type: string; reversed_entry_id: [number, string] | false }[]>('account.move', 'read', [[id], ['move_type', 'reversed_entry_id']]);
+  if (!move?.reversed_entry_id) throw new Error(`Bút toán #${id} (${move?.move_type ?? 'không đọc được'}) không phải bút toán đảo: không có hóa đơn gốc`);
+}
+
