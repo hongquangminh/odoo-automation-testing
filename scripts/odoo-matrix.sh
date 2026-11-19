@@ -75,6 +75,8 @@ for v in "${VERSIONS[@]}"; do
   rm -f "$JAR"
   [ -n "$KEEP" ] || docker rm -f "ci-o$v" >/dev/null 2>&1 # giải phóng RAM trước bản kế tiếp
 done
-echo "== Ma trận Odoo: yêu cầu ${#VERSIONS[@]} bản, đã chạy $ran"
+SUMMARY="== Ma trận Odoo: yêu cầu ${#VERSIONS[@]} bản, đã chạy $ran"
+echo "$SUMMARY"
+[ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "$SUMMARY (${VERSIONS[*]})" >> "$GITHUB_STEP_SUMMARY" # coverage hiện ngay trên trang chạy của GitHub
 [ "$ran" -gt 0 ] || rc=1
 exit $rc
