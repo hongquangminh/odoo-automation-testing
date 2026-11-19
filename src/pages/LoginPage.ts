@@ -16,7 +16,10 @@ export class LoginPage {
     await expect(form.or(another).filter({ visible: true }).first()).toBeVisible();
     if (await another.isVisible()) await another.click();
     await this.page.locator('input[name="login"]').fill(user);
-    await this.page.locator('input[name="password"]').fill(password);
+    // lỗi gốc của fill mang giá trị mật khẩu trong nhật ký thao tác nên không ném lại (#229)
+    await this.page.locator('input[name="password"]').fill(password).catch(() => {
+      throw new Error('Không điền được ô mật khẩu trên màn hình đăng nhập Odoo (ô không hiện hoặc bị vô hiệu hoá).');
+    });
     await this.page.locator('form.oe_login_form button[type="submit"]').click();
   }
 

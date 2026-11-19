@@ -7,6 +7,7 @@ import { bare, complete, ENGINE, salvage, scenarioBlocks } from './ai-review.mjs
 import { ROOT, RUNS } from './config.mjs';
 import { current, startRun, stopRun } from './runner.mjs';
 import { readMeta, withTests } from './runs.mjs';
+import { safeMsg } from './safe-error.mjs';
 
 export const ROUNDS = 4; // số lượt chạy thử tối đa (lượt cuối chỉ chạy, không sửa nữa)
 export const MAX_RUN = 30; // số kịch bản chạy thử tối đa mỗi lượt
@@ -164,7 +165,7 @@ export async function aiFixLoop({ original = '', start, name = 'kịch bản', r
       fixes = await fixer(fails.map((s) => ({ name: s.name, block: blockOf(cand, s.name), step: s.step, error: s.error, raw: s.raw, history: s.history })), cand);
     } catch (e) {
       if (stopped()) { ended = 'stop'; break; }
-      ended = 'error'; note = `AI không sửa được lỗi chạy thử: ${e.message}`; break;
+      ended = 'error'; note = `AI không sửa được lỗi chạy thử: ${safeMsg(e, `lỗi${e?.status ? ` HTTP ${e.status}` : ' từ nhà cung cấp AI'}`)}`; break;
     }
     const next = scenarioBlocks(cand), byName = new Map(fixes.map((f) => [f.name, f])), touched = [];
     for (const s of fails) {
