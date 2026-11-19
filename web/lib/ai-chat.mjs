@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkFeature } from '../../scripts/check-feature.mjs';
+import { logUsage } from './ai-usage.mjs';
 import { safeMsg } from './safe-error.mjs';
 import { RUNS } from './config.mjs';
 import { DEFAULT_MODEL, ENGINE, isModernModel, scenarioBlocks } from './ai-review.mjs';
@@ -219,11 +220,13 @@ export async function streamChat(ai, system, messages, onText, signal) {
     // model đời mới: trả lời nhanh hơn (effort low) và có fallback phía máy chủ
     const modern = isModernModel(model);
     const client = new Anthropic({ apiKey: ai.apiKey });
+    const t0 = Date.now();
     const stream = modern
       ? client.beta.messages.stream({ model, max_tokens: MAX_ANSWER_TOKENS, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low' }, system, messages }, { signal })
       : client.messages.stream({ model, max_tokens: MAX_ANSWER_TOKENS, system, messages }, { signal });
     stream.on('text', onText);
     const final = await stream.finalMessage();
+    logUsage('chat', model, final.usage, t0);
     if (final.stop_reason === 'refusal') throw new Error('AI từ chối trả lời câu hỏi này');
     const text = final.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
     if (final.stop_reason === 'max_tokens') {
