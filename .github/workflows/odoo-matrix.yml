@@ -51,7 +51,9 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
       - name: Chạy matrix Odoo ${{ matrix.odoo }}
+        # shell: bash bật -o pipefail; thiếu nó, mã thoát của `| tee` (0) che lỗi script, job đỏ báo xanh và `if: failure()` không chạy.
         run: bash scripts/odoo-matrix.sh ${{ matrix.odoo }} 2>&1 | tee "odoo-matrix-${{ matrix.odoo }}.log"
+        shell: bash
         env:
           TEMPLATES: '1'
       - name: Lưu chẩn đoán khi job đỏ
