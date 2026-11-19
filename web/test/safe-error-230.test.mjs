@@ -42,3 +42,31 @@ test('review theo phần: lỗi một phần không mang lỗi thô vào kết q
   assert.ok(err);
   assert.ok(!err.message.includes(LEAK));
 });
+
+const aiCfg = { provider: 'custom', baseUrl: 'http://ai.test/v1', model: 'm', apiKey: 'k' };
+const stubFetch = (f) => { const real = globalThis.fetch; globalThis.fetch = f; return () => { globalThis.fetch = real; }; };
+
+test('sinh theo phần: lỗi của nhà cung cấp không lọt vào lỗi tổng hợp', async () => {
+  const { aiGenerateAll, MAX_SOURCE } = await import('../lib/ai-generate.mjs');
+  const restore = stubFetch(async () => { throw bad(); });
+  try {
+    const source = Array.from({ length: 4000 }, (_, i) => `Test case ${i}: mở menu Sales và bấm nút New rồi lưu lại đơn hàng số ${i}`).join('\n');
+    assert.ok(source.length > MAX_SOURCE);
+    const err = await aiGenerateAll({ source, name: 'a.feature', ai: aiCfg, menus: [], roles: [], labels: async () => ({ warnings: [] }) }).then(() => null, (e) => e);
+    assert.ok(err, 'mọi phần lỗi thì phải ném lỗi');
+    assert.ok(!err.message.includes(LEAK));
+  } finally { restore(); }
+});
+
+test('thử kết nối Odoo: lỗi RPC từ xa không lọt vào message trả cho trình duyệt', async () => {
+  const { testOdoo } = await import('../routes/admin.mjs');
+  const env = { odooUrl: 'https://odoo.example.com', odooDb: 'd', odooUser: 'u', odooPassword: 'p' };
+  for (const error of [{ data: { message: `psycopg2 ${LEAK}` } }, { message: `database "x" ${LEAK}` }]) {
+    const restore = stubFetch(async () => new Response(JSON.stringify({ error }), { status: 200 }));
+    try {
+      const r = await testOdoo(env);
+      assert.equal(r.ok, false);
+      assert.ok(!r.message.includes(LEAK), r.message);
+    } finally { restore(); }
+  }
+});

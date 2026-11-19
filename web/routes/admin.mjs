@@ -11,6 +11,7 @@ import { Invalid, isSameAiTarget, normalizeAiInput, sameOrigin, slug } from '../
 import { current } from '../lib/runner.mjs';
 import { purge as purgeRuns } from '../lib/runs.mjs';
 import { CHANNEL_INFO, CHANNELS, dueSlot, nextRun, sendNotify } from '../lib/schedule.mjs';
+import { safeMsg } from '../lib/safe-error.mjs';
 import { aiOf, store } from '../lib/store.mjs';
 
 /** Xoá dữ liệu trên đĩa của dự án đã xoá, cả việc AI: id dự án (slug của tên) có thể được dùng lại cho dự án mới */
@@ -30,7 +31,7 @@ const adminView = async (p, listUsers) => ({
 // Bản Odoo hỗ trợ chính thức (nguồn duy nhất). 20 chưa có bản ổn định: giả định giống 18/19, sai thì sửa ở src/pages `OdooApp`/`FormView`.
 const SUPPORTED_ODOO = [17, 18, 19, 20];
 
-async function testOdoo(s) {
+export async function testOdoo(s) {
   if (!s.odooUrl || !s.odooUser || !s.odooPassword) return { ok: false, message: 'Điền đủ địa chỉ, tài khoản và mật khẩu' };
   try {
     const base = withScheme(s.odooUrl);
@@ -45,8 +46,9 @@ async function testOdoo(s) {
       const ver = !major ? '' : SUPPORTED_ODOO.includes(major) ? `, Odoo ${major}` : `, Odoo ${major} (CHƯA được hỗ trợ chính thức, hỗ trợ ${SUPPORTED_ODOO[0]}–${SUPPORTED_ODOO.at(-1)})`;
       return { ok: true, message: `Kết nối được, đăng nhập là "${d.result.name || s.odooUser}"${d.result.db ? `, database ${d.result.db}` : ''}${ver}` };
     }
-    const err = d ? d.error?.data?.message || d.error?.message || `HTTP ${r.status}` : notJson(r.status).message;
-    return { ok: false, message: /access denied|wrong login/i.test(err) ? 'Sai tài khoản hoặc mật khẩu' : /database/i.test(err) ? `Database không đúng: ${err}` : err };
+    const raw = d ? d.error?.data?.message || d.error?.message || `HTTP ${r.status}` : notJson(r.status).message;
+    const err = safeMsg({ message: raw }, `HTTP ${r.status}`); // lỗi RPC từ xa có thể mang bí mật
+    return { ok: false, message: /access denied|wrong login/i.test(raw) ? 'Sai tài khoản hoặc mật khẩu' : /database/i.test(raw) ? `Database không đúng: ${err}` : err };
   } catch (e) {
     return { ok: false, message: `Không kết nối được tới ${s.odooUrl}: ${e.cause?.code || e.message}` };
   }
@@ -215,7 +217,7 @@ export async function handle({ req, res, p, session, role, project }) {
         const models = await listModels(ai);
         return json(res, { ok: true, models, message: `Kết nối được, có ${models.length} model` });
       } catch (e) {
-        return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || e.message}` });
+        return json(res, { ok: false, message: e.status === 401 || e.status === 403 ? 'API key không đúng hoặc không có quyền' : `Không kết nối được: ${e.cause?.code || safeMsg(e, e.status ? `HTTP ${e.status}` : 'lỗi từ nhà cung cấp AI')}` });
       }
     }
     if (req.method === 'POST' && p === '/api/admin/project-users') return store.setProjectUsers(project.id, body.users ?? []), view();
