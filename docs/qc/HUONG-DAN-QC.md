@@ -41,6 +41,7 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Thanh toán** | Phương thức thanh toán | | `Cash`, `Card` |
 | **Đóng quầy** | | | |
 | **Kiểm tra phiên quầy** | Tên cửa hàng POS | | `Cửa Hàng POS` |
+| **Kiểm tra bút toán đảo** | | | |
 
 Ghi chú:
 - **Bấm nút** bấm được cả nút trên màn hình lẫn giai đoạn trên thanh trạng thái (vd CRM: `Qualified`, `Proposition`), và nút chuyển kiểu xem (`List View`). Hộp thoại xác nhận khi Hủy (Sales, Kho) thì bấm tiếp `Ok`.
@@ -49,6 +50,7 @@ Ghi chú:
 - **Sửa dòng** / **Kiểm tra dòng**: tìm dòng có chứa chữ ở bên trái dấu `>`, rồi lấy ô ở cột có tiêu đề bên phải dấu `>`. Vd sửa số lượng thực nhận trên phiếu nhập kho: `Mực in (hộp) > Quantity`.
 - **Mở quầy / Chọn sản phẩm / Thanh toán / Đóng quầy** chạy trên màn hình bán hàng tại quầy (Point of Sale > Open Register), theo đúng thứ tự: mở quầy → chọn sản phẩm (nhiều lần) → thanh toán (xong tự sang đơn mới, thanh toán được nhiều đơn) → đóng quầy. Phiên đang mở dở từ lần chạy lỗi trước sẽ được mở tiếp, không tạo thêm. Sản phẩm phải được bật **Available in POS**. Mỗi lần chạy tạo thật 1 phiên và đơn bán trên cửa hàng, nên chạy trên cửa hàng thử. Đóng quầy để trống ô đếm tiền, POS báo lệch tiền và test tự bấm *Proceed Anyway*.
 - **Kiểm tra phiên quầy** đặt sau **Đóng quầy**: đọc phiên đã bắt đầu gần nhất của quầy và báo lỗi nếu nó chưa ở trạng thái Closed & Posted. Dùng thay cho `kiểm tra thấy chữ "Closed & Posted"` trên danh sách Sessions, vì danh sách luôn có phiên cũ cùng trạng thái nên kiểm chữ luôn đúng.
+- **Kiểm tra bút toán đảo** đặt sau khi bấm `Reverse` trên hóa đơn: báo lỗi nếu bản ghi đang mở không có hóa đơn gốc. Kiểm Draft, khách hàng và số tiền không đủ vì hóa đơn nháp thường cũng qua.
 - **Kiểm tra tổng**: số tiền cuối form (đơn bán, đơn mua, hóa đơn). Dùng `Untaxed Amount` (chưa thuế) để kết quả không đổi theo thuế mặc định của công ty. Muốn kiểm số tiền đúng thì đặt giá trước bằng `sửa dòng "<sản phẩm> > Unit Price" là "500000"` (cột giá là `Price` trên hóa đơn), vì giá niêm yết ở mỗi môi trường mỗi khác.
 - **Ghi nhớ số tiền đã thanh toán** / **Kiểm tra số tiền đã thanh toán**: ghi nhớ trước khi bấm `Pay`, kiểm sau khi `Create Payment` rằng số đã trả **tăng** đúng mức (vd `100000`). Kiểm mức tăng thay vì số còn phải trả vì tổng tiền phụ thuộc thuế mặc định của công ty, và Odoo 19 chưa trừ khoản thanh toán đang xử lý khỏi số còn lại.
 - **Kiểm tra nút thống kê**: nút tròn đầu form kiểu `1 Delivery`, `2 Receipts`. Cũng bấm được bằng **Bấm nút** theo chữ nhãn (vd `bấm nút "Delivery"` để mở phiếu giao).

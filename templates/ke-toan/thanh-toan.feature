@@ -63,5 +63,6 @@ Tính năng: Thanh toán hóa đơn và credit note
     Và bấm nút "Credit Note"
     Và bấm nút "Reverse"
     Thì kiểm tra trạng thái là "Draft"
+    Và kiểm tra bút toán đảo
     Và kiểm tra trường "Customer" là "Công ty TNHH Demo An Phát"
     Và kiểm tra tổng "Untaxed Amount" là "250000"

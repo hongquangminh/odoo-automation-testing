@@ -2,7 +2,7 @@ import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
 import { expectPaidIncrease, rememberPaid } from './paid';
-import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectStat, expectTextAbsent, expectTotal } from './assertions';
+import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTextAbsent, expectTotal } from './assertions';
 import { expectStockChange, recalledCode, rememberCode, rememberStock } from './stock';
 import { escapeRegex, FormView } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
@@ -218,6 +218,9 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
 
   // đọc phiên mới nhất qua RPC (không phụ thuộc ngôn ngữ giao diện); kiểm chữ "Closed & Posted" trên danh sách Sessions luôn đúng vì có phiên cũ
   'Kiểm tra phiên quầy': async ({ page }, shop) => expectLastSessionClosed(new OdooRpc(page.request), shop),
+
+  // bản ghi đang mở (id lấy từ địa chỉ trang) phải có hóa đơn gốc; kiểm Draft/khách hàng/số tiền không phân biệt được với hóa đơn nháp thường
+  'Kiểm tra bút toán đảo': async ({ page, form }) => expectReversalEntry(new OdooRpc(page.request), await form.recordId()),
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
     await expect(textLocator(page, text, await other(page, text)).filter({ visible: true }).first()).toBeVisible();

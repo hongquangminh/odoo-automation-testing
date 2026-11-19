@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { expectPaidIncrease, rememberPaid } from '../src/bdd/paid';
-import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectStat, expectTotal } from '../src/bdd/assertions';
+import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTotal } from '../src/bdd/assertions';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -91,6 +91,21 @@ test.describe('expectLastSessionClosed (#194)', () => {
 
   test('quầy chưa có phiên nào thì lỗi rõ', async () => {
     await expect(expectLastSessionClosed(rpc([]) as never, 'Quầy lạ')).rejects.toThrow(/Quầy lạ/);
+  });
+});
+
+// #194: một hóa đơn nháp thường cũng qua được kiểm Draft/khách hàng/số tiền; bút toán đảo thì phải có hóa đơn gốc (reversed_entry_id)
+test.describe('expectReversalEntry (#194)', () => {
+  const rpc = (row: unknown) => ({ calls: [] as unknown[][], async call(...a: unknown[]) { this.calls.push(a); return [row]; } });
+
+  test('có hóa đơn gốc thì đạt, và đọc đúng bản ghi đang mở', async () => {
+    const r = rpc({ id: 19488, move_type: 'out_refund', reversed_entry_id: [19487, 'INV/2026/15736'] });
+    await expectReversalEntry(r as never, 19488);
+    expect(r.calls[0].slice(0, 3)).toEqual(['account.move', 'read', [[19488], ['move_type', 'reversed_entry_id']]]);
+  });
+
+  test('hóa đơn nháp thường (không có hóa đơn gốc) thì lỗi, nêu id và loại', async () => {
+    await expect(expectReversalEntry(rpc({ id: 7, move_type: 'out_invoice', reversed_entry_id: false }) as never, 7)).rejects.toThrow(/#7.*out_invoice.*hóa đơn gốc/);
   });
 });
 
