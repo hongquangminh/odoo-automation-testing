@@ -1,5 +1,5 @@
 # Chạy kịch bản smoke và toàn bộ bộ templates/ trên Odoo 17, 18, 19 (Docker, Community, không demo) để bắt lỗi lệch phiên bản trước khi QC gặp.
-# PR (khi sửa engine/templates) chỉ chạy Odoo 19 để có kết quả nhanh. Đủ 17, 18, 19 chạy mỗi đêm 01:00 giờ Việt Nam (Odoo cập nhật image mỗi đêm) và khi chạy tay (Actions > Odoo matrix > Run workflow). Cùng lệnh chạy được ở máy: npm run test:matrix
+# PR (khi sửa engine/templates) chỉ chạy Odoo 19 và chỉ smoke để có kết quả nhanh; bộ templates đầy đủ chạy mỗi đêm và khi chạy tay. Đủ 17, 18, 19 chạy mỗi đêm 01:00 giờ Việt Nam (Odoo cập nhật image mỗi đêm) và khi chạy tay (Actions > Odoo matrix > Run workflow). Cùng lệnh chạy được ở máy: npm run test:matrix
 # Nightly đỏ: GitHub gửi email "Run failed" cho người sửa lịch cron lần cuối (đọc tab Actions của repo).
 # Odoo 20: thêm "20" vào matrix khi image odoo:20.0 có trên Docker Hub (đặt MATRIX_OPTIONAL: '20' ở bước chạy cho đến khi bản đó được hỗ trợ chính thức; bản khác không dựng được thì job đỏ).
 name: Odoo matrix
@@ -55,7 +55,7 @@ jobs:
         run: bash scripts/odoo-matrix.sh ${{ matrix.odoo }} 2>&1 | tee "odoo-matrix-${{ matrix.odoo }}.log"
         shell: bash
         env:
-          TEMPLATES: '1'
+          TEMPLATES: ${{ github.event_name != 'pull_request' && '1' || '' }} # PR chỉ smoke (nhanh); đủ bộ templates chạy hằng đêm và khi chạy tay
       - name: Lưu chẩn đoán khi job đỏ
         # Chỉ log của script và kết quả Playwright (screenshot/video); trace đang tắt, không đưa .env/.auth/runs/data vào artifact.
         if: failure()
