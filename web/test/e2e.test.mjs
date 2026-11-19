@@ -41,9 +41,9 @@ before(async () => {
     let b = ''; for await (const c of req) b += c;
     lastChat = JSON.parse(b);
     const q = lastChat.messages.at(-1).content;
-    const answer = /chậm/.test(q) ? 'Đang trả lời rất chậm '.repeat(50) : /sửa TC-10002/.test(q) ? 'Sửa như sau:\n```gherkin\n@tc-10002\nKịch bản: TC-10002 Tạo mục số 10002\n  Biết mở menu "CRM > Pipeline"\n```\n' : /viết/.test(q) ? 'Đề xuất:\n```gherkin\n# language: vi\nTính năng: Mới\n\n  Kịch bản: Mới\n    Biết mở menu "Sales > Orders"\n```\n' : 'Có **2 file** kịch bản.\n- Bán hàng\n- Kho';
+    const answer = /bền/.test(q) ? 'Câu trả lời bền vững '.repeat(8) : /chậm/.test(q) ? 'Đang trả lời rất chậm '.repeat(50) : /sửa TC-10002/.test(q) ? 'Sửa như sau:\n```gherkin\n@tc-10002\nKịch bản: TC-10002 Tạo mục số 10002\n  Biết mở menu "CRM > Pipeline"\n```\n' : /viết/.test(q) ? 'Đề xuất:\n```gherkin\n# language: vi\nTính năng: Mới\n\n  Kịch bản: Mới\n    Biết mở menu "Sales > Orders"\n```\n' : 'Có **2 file** kịch bản.\n- Bán hàng\n- Kho';
     res.writeHead(200, { 'content-type': 'text/event-stream' });
-    for (const w of answer.match(/\S+\s*|\n/g)) { if (res.destroyed) return; res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`); await new Promise((r) => setTimeout(r, /chậm/.test(q) ? 300 : 5)); }
+    for (const w of answer.match(/\S+\s*|\n/g)) { if (res.destroyed) return; res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n\n`); await new Promise((r) => setTimeout(r, /chậm/.test(q) ? 300 : /bền/.test(q) ? 150 : 5)); }
     res.end('data: [DONE]\n\n');
   }).listen(0);
   await new Promise((r) => gateway.on('listening', r));
@@ -1807,8 +1807,68 @@ test('Chat AI: file .feature dài (300 kịch bản) không báo "quá dài": AI
     assert.equal((text.match(/Kịch bản:/g) ?? []).length, 300); // ghép vào file đầy đủ, không mất 299 kịch bản còn lại
     assert.match(text, /TC-10002 Tạo mục số 10002\n\s+Biết mở menu "CRM > Pipeline"/);
     assert.match(text, /# ===== TC-10002 ghi chú/);
+    // không đính kèm, hỏi theo mã: hệ thống tự tìm kịch bản trong file của dự án
+    await (await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ message: 'Vì sao TC-10150 lỗi?' }) })).text();
+    assert.match(lastChat.messages[0].content, /Kịch bản: TC-10150 Tạo mục số 10150/);
+    assert.ok(!lastChat.messages[0].content.includes('Kịch bản: TC-10151 '));
     assert.equal((await fetch(`${BASE}/api/chat/merge`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ file: rel, text: 'x' }) })).status, 400);
   } finally { rmSync(join(root, 'features/default/lon'), { recursive: true, force: true }); await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } }); }
+}));
+
+test('Chat AI: đóng trang giữa chừng thì AI vẫn trả lời xong trên máy chủ, mở lại thấy đủ; nút Dừng mới ngắt', () => withGatewayAi(async () => {
+  const ctl = new AbortController();
+  const r = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ message: 'trả lời bền vững' }), signal: ctl.signal });
+  await r.body.getReader().read(); // đã nhận đoạn đầu
+  ctl.abort(); // QC đóng trang
+  assert.equal((await get('/api/chat')).body.busy, true);
+  assert.equal((await get('/api/chat')).body.pending.text, 'trả lời bền vững');
+  for (let i = 0; i < 50 && (await get('/api/chat')).body.busy; i++) await new Promise((ok) => setTimeout(ok, 200));
+  const last = (await get('/api/chat')).body.messages.at(-1);
+  assert.equal(last.content.match(/bền vững/g).length, 8);
+  assert.ok(!last.stopped && !last.error);
+  await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } });
+  // bấm Dừng (API) khi AI đang trả lời chậm: ngắt thật, giữ phần đã có
+  const slow = fetch(`${BASE}/api/chat`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ message: 'trả lời chậm' }) }).then((x) => x.text());
+  for (let i = 0; i < 50 && !(await get('/api/chat')).body.busy; i++) await new Promise((ok) => setTimeout(ok, 100));
+  await new Promise((ok) => setTimeout(ok, 800));
+  await fetch(`${BASE}/api/chat/stop`, { method: 'POST', headers: { cookie } });
+  assert.match(await slow, /"stopped":true/);
+  assert.equal((await get('/api/chat')).body.messages.at(-1).stopped, true);
+  await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } });
+}));
+
+test('Chat AI nổi: nút ở mọi trang (trừ /chat), mở cửa sổ nhỏ chat được, đổi trang vẫn mở và giữ hội thoại; 390px không tràn', () => withGatewayAi(async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/chat');
+  await page.waitForSelector('#chips');
+  assert.equal(await page.locator('.qc-fab').count(), 0); // trang Chat AI không cần nút nổi
+  await page.goto(BASE + '/results');
+  await page.waitForSelector('.qc-fab');
+  assert.equal(await page.locator('.qc-pop').isVisible(), false);
+  await page.click('.qc-fab');
+  const f = page.frameLocator('.qc-pop iframe');
+  await f.locator('#q').fill('Có bao nhiêu file?');
+  await f.locator('#send').click();
+  await f.locator('.msg.assistant b').waitFor();
+  assert.match(await f.locator('.msg.assistant').innerText(), /Có 2 file kịch bản/);
+  assert.equal(await f.locator('.qc-nav').count(), 0); // khung nhúng không có thanh điều hướng
+  if (process.env.QC_SHOT_DIR) await page.screenshot({ path: join(process.env.QC_SHOT_DIR, 'pop-desktop.png') });
+  await f.locator('#q').fill('câu đang gõ dở');
+  await page.goto(BASE + '/dashboard'); // đổi trang: cửa sổ vẫn mở, hội thoại và câu gõ dở còn
+  await page.waitForSelector('.qc-pop iframe');
+  const g = page.frameLocator('.qc-pop iframe');
+  await g.locator('.msg.assistant b').waitFor();
+  assert.equal(await g.locator('#q').inputValue(), 'câu đang gõ dở');
+  await page.click('.qc-pop-h button'); // thu nhỏ
+  assert.equal(await page.locator('.qc-pop').isVisible(), false);
+  assert.equal(await page.locator('.qc-fab').isVisible(), true);
+  // điện thoại 390px
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.click('.qc-fab');
+  await page.frameLocator('.qc-pop iframe').locator('#send').waitFor();
+  if (process.env.QC_SHOT_DIR) await page.screenshot({ path: join(process.env.QC_SHOT_DIR, 'pop-390.png') });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } });
 }));
 
 test('Chat AI: API từ chối câu hỏi rỗng, kịch bản lạ; điện thoại 390px không tràn ngang', () => withGatewayAi(async () => {

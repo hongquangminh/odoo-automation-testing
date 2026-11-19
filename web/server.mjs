@@ -35,8 +35,8 @@ const server = createServer(async (req, res) => {
   }
   const q = (k) => url.searchParams.get(k);
   res.setHeader('x-content-type-options', 'nosniff');
-  res.setHeader('x-frame-options', 'DENY'); // không trang nào nhúng iframe cùng origin
-  res.setHeader('content-security-policy', "frame-ancestors 'none'"); // shortcut: chưa có CSP script/style vì các trang còn script inline; làm khi bỏ inline
+  res.setHeader('x-frame-options', 'SAMEORIGIN'); // chỉ trang của chính web này được nhúng (cửa sổ Chat AI nổi); trang web khác không nhúng được
+  res.setHeader('content-security-policy', "frame-ancestors 'self'"); // shortcut: chưa có CSP script/style vì các trang còn script inline; làm khi bỏ inline
   res.setHeader('referrer-policy', 'same-origin');
   if (!sameOriginWrite(req)) return json(res, { errors: ['Yêu cầu đến từ trang khác nên bị từ chối'] }, 403);
   try {

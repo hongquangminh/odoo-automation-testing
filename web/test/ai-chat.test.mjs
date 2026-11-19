@@ -9,7 +9,7 @@ import { join } from 'node:path';
 process.env.WEB_PASSWORD ??= 'x';
 process.env.QC_CHAT_DIR = mkdtempSync(join(tmpdir(), 'qc-chat-'));
 const { checkFeature } = await import('../../scripts/check-feature.mjs');
-const { mergeScenarios, chatSystem, checkBlocks, clearChat, readChat, streamChat, toModel, writeChat } = await import('../lib/ai-chat.mjs');
+const { findScenarios, mergeScenarios, chatSystem, checkBlocks, clearChat, readChat, streamChat, toModel, writeChat } = await import('../lib/ai-chat.mjs');
 
 const GOOD = '# language: vi\nTính năng: A\n\n  Kịch bản: B\n    Biết mở menu "Sales > Orders"\n';
 
@@ -62,6 +62,21 @@ test('chatSystem: lỗi của kịch bản được hỏi luôn được kể, d
   const runs = [{ startedAt: '2026-11-15T01:00:00Z', envName: 'UAT', status: 'failed', stats: { passed: 0, failed: 40 }, tests }];
   assert.ok(!chatSystem({ project: { name: 'X' }, cases: [], runs, question: 'sao lỗi?' }).includes('lỗi số 10040'));
   assert.ok(chatSystem({ project: { name: 'X' }, cases: [], runs, question: 'Vì sao TC-10040 lỗi?' }).includes('lỗi số 10040'));
+});
+
+test('hỏi theo mã kịch bản mà không đính kèm: tự tìm trong các file; không có thì báo không tìm thấy; lỗi ở lần chạy cũ vẫn được kể', () => {
+  const files = [{ path: 'features/p/a.feature', text: bigFeature(3) }, { path: 'features/p/b.feature', text: bigFeature(0) }];
+  const base = { project: { name: 'X' }, cases: [], runs: [] };
+  assert.equal(findScenarios('có bao nhiêu test case?', files).length, 0);
+  const found = findScenarios('Vì sao TC-10002 lỗi?', files);
+  assert.deepEqual(found.map((f) => f.path), ['features/p/a.feature']);
+  assert.ok(chatSystem({ ...base, question: 'Vì sao TC-10002 lỗi?', found }).includes('Kịch bản: TC-10002 Tạo mục số 10002'));
+  assert.match(chatSystem({ ...base, question: 'Vì sao TC-10099 lỗi?', found: findScenarios('Vì sao TC-10099 lỗi?', files) }), /không thấy kịch bản nào có mã hoặc tiêu đề đó/);
+  assert.ok(!chatSystem({ ...base, question: 'hỏi chung', found: null }).includes('hệ thống tự tìm'));
+  const run = (day, ok) => ({ startedAt: `2026-11-${day}T01:00:00Z`, envName: 'UAT', status: ok ? 'passed' : 'failed', stats: {}, tests: ok ? [] : [{ status: 'failed', title: 'TC-10002 Tạo mục số 10002', file: 'f', step: 'bấm nút "New"', error: 'lỗi cũ xyz' }] });
+  const runs = [...Array.from({ length: 5 }, (_, i) => run(20 - i, true)), run(10, false)]; // lỗi nằm ở lần chạy thứ 6
+  assert.ok(chatSystem({ ...base, runs, question: 'Vì sao TC-10002 lỗi?' }).includes('lỗi cũ xyz'));
+  assert.ok(!chatSystem({ ...base, runs, question: 'hỏi chung' }).includes('lỗi cũ xyz'));
 });
 
 test('mergeScenarios: thay đúng kịch bản theo mã, giữ ghi chú #, thêm kịch bản mới ở cuối, các kịch bản khác nguyên vẹn', () => {

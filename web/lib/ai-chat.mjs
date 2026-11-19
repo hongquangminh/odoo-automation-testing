@@ -79,8 +79,11 @@ export function mentions(question, title, tags = '') {
 
 /** Kết quả vài lần chạy gần nhất của môi trường: số đạt/lỗi, và từng kịch bản lỗi (file, bước lỗi, lỗi); lần cũ hơn chỉ ghi số liệu */
 function runsText(runs, question = '') {
-  const done = runs.filter((m) => m.status !== 'running').slice(0, 5);
+  const all = runs.filter((m) => m.status !== 'running'), done = all.slice(0, 5);
   if (!done.length) return 'Chưa có lần chạy nào.';
+  // QC hỏi về một kịch bản cụ thể: lỗi của nó ở các lần chạy cũ hơn 5 lần gần nhất cũng được kể (mới nhất trước, tối đa 8)
+  const older = !question ? [] : all.slice(5).flatMap((m) => (m.tests ?? []).filter((t) => t.status === 'failed' && mentions(question, t.title)).map((t) => `- ${when(m.startedAt)} · ${m.envName || ''} · ✘ "${t.title}" (${t.file}) · bước: ${t.step || '?'} · ${clip(t.error, 300)}`)).slice(0, 8);
+  const tail = older.length ? `\nLỗi của kịch bản được hỏi ở các lần chạy cũ hơn:\n${older.join('\n')}` : '';
   return done.map((m, i) => {
     const s = m.stats ?? {};
     const head = `- ${when(m.startedAt)} · ${m.envName || ''} · ${m.status === 'passed' ? 'đạt' : m.status === 'stopped' ? 'đã dừng' : 'có lỗi'}${s.passed !== undefined ? ` (đạt ${s.passed}, lỗi ${s.failed}${s.skipped ? `, bỏ qua ${s.skipped}` : ''})` : ''}${m.note ? ` · ${clip(m.note, 200)}` : ''}`;
@@ -88,7 +91,7 @@ function runsText(runs, question = '') {
     const asked = failed.filter((t) => question && mentions(question, t.title)); // kịch bản QC đang hỏi luôn được kể, kể cả khi nằm ngoài 15 lỗi đầu hoặc ở lần chạy cũ
     const bad = [...asked, ...(i < 3 ? failed.filter((t) => !asked.includes(t)) : [])];
     return [head, ...bad.slice(0, Math.max(15, asked.length)).map((t) => `    ✘ "${t.title}" (${t.file}) · bước: ${t.step || '?'} · ${clip(t.error, 300)}${t.raw ? ` · gốc: ${clip(t.raw.replace(/\s+/g, ' '), 300)}` : ''}`), ...(bad.length > Math.max(15, asked.length) ? [`    … và ${bad.length - Math.max(15, asked.length)} kịch bản lỗi khác`] : [])].join('\n');
-  }).join('\n');
+  }).join('\n') + tail;
 }
 
 /** Tiêu đề và tag của một khối kịch bản (khối từ scenarioBlocks) */
@@ -99,6 +102,22 @@ const blockInfo = (blk) => {
     tags: lines.filter((l) => l.trim().startsWith('@')).flatMap((l) => l.match(/@[^\s@]+/g) ?? []),
   };
 };
+
+const MAX_FOUND = 6, MAX_FOUND_CHARS = 8000;
+/**
+ * QC không đính kèm file mà hỏi về mã kịch bản (vd TC-10001): tìm kịch bản đó trong các file của dự án.
+ * @param {{path: string, text: string}[]} files
+ * @returns {{ path: string, blk: string }[]}
+ */
+export function findScenarios(question, files) {
+  if (!codesOf(question).size) return [];
+  let used = 0;
+  return files.flatMap(({ path, text }) => (scenarioBlocks(text) ?? []).slice(1).map((blk) => ({ path, blk, ...blockInfo(blk) })).filter((x) => mentions(question, x.title, x.tags.join(' ')))).filter((x) => {
+    if (used + x.blk.length > MAX_FOUND_CHARS) return false;
+    used += x.blk.length;
+    return true;
+  }).slice(0, MAX_FOUND).map(({ path, blk }) => ({ path, blk }));
+}
 
 /** File đính kèm quá dài để gửi nguyên: AI chỉ nhận mục lục cả file + các kịch bản liên quan tới câu hỏi */
 export const isPartial = (attached) => !!attached && attached.text.length > MAX_ATTACHMENT;
@@ -140,9 +159,9 @@ ${picked.length ? `Nội dung đầy đủ ${picked.length} kịch bản liên q
 
 /**
  * Câu lệnh hệ thống cho 1 lượt chat. attached = { path, text, warnings } khi QC đính kèm 1 kịch bản; question là câu hỏi của lượt này (chọn kịch bản liên quan khi file dài).
- * @param {{ project: {name: string}, envName?: string, version?: string, cases: {path: string, app: string, suite: string, tags: string[], count?: number}[], runs: object[], attached?: {path: string, text: string, warnings: string[]}, question?: string }} c
+ * @param {{ project: {name: string}, envName?: string, version?: string, cases: {path: string, app: string, suite: string, tags: string[], count?: number}[], runs: object[], attached?: {path: string, text: string, warnings: string[]}, question?: string, found?: {path: string, blk: string}[] | null }} c
  */
-export function chatSystem({ project, envName, version, cases, runs, attached, question = '' }) {
+export function chatSystem({ project, envName, version, cases, runs, attached, question = '', found = null }) {
   const partial = isPartial(attached);
   const total = cases.reduce((n, c) => n + (c.count ?? 0), 0);
   const list = cases.slice(0, 80).map((c) => `- ${c.path} · ${c.app}${c.suite ? ` · ${c.suite}` : ''}${c.count !== undefined ? ` · ${c.count} kịch bản` : ''}${c.tags.filter((t) => !/\d{2,}/.test(t)).length ? ` · @${c.tags.filter((t) => !/\d{2,}/.test(t)).slice(0, 5).join(' @')}` : ''}`).join('\n');
@@ -158,8 +177,13 @@ ${list || '(chưa có kịch bản)'}${cases.length > 80 ? `\n… và ${cases.le
 
 Các lần chạy gần nhất ở môi trường này (mới nhất trước):
 ${runsText(runs, question)}
-${attached ? (partial ? partialAttachment(attached, question, runs) : `\nKịch bản QC đang đính kèm: ${attached.path}\nKiểm tra cú pháp bằng máy: ${attached.warnings.length ? attached.warnings.join(' | ') : 'hợp lệ'}\n\`\`\`gherkin\n${attached.text}\n\`\`\``) : ''}`;
+${attached ? (partial ? partialAttachment(attached, question, runs) : `\nKịch bản QC đang đính kèm: ${attached.path}\nKiểm tra cú pháp bằng máy: ${attached.warnings.length ? attached.warnings.join(' | ') : 'hợp lệ'}\n\`\`\`gherkin\n${attached.text}\n\`\`\``) : ''}${!attached && found ? foundText(found, question) : ''}`;
 }
+
+/** Phần "kịch bản tìm thấy theo mã" của câu lệnh hệ thống (khi QC không đính kèm file) */
+const foundText = (found, question) => (found.length
+  ? `\nKịch bản trong dự án khớp mã/tiêu đề QC hỏi (QC chưa đính kèm file, hệ thống tự tìm):\n${found.map((f) => `Trong ${f.path}:\n\`\`\`gherkin\n${f.blk.trimEnd()}\n\`\`\``).join('\n')}`
+  : `\nQC hỏi về mã kịch bản (${[...codesOf(question)].join(', ')}) nhưng hệ thống đã tìm trong tất cả file của dự án mà không thấy kịch bản nào có mã hoặc tiêu đề đó: nói rõ là không tìm thấy, đừng đoán nội dung.`);
 
 /**
  * Ghép các kịch bản AI đề xuất (khối gherkin) vào file đầy đủ: kịch bản trùng mã hoặc tiêu đề thì thay tại chỗ (giữ dòng ghi chú # phía trên nếu bản mới bỏ mất), chưa có thì thêm cuối file.

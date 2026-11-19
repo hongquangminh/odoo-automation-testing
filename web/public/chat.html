@@ -144,6 +144,7 @@ async function ask(text, file) {
     if (d.t) { a.content += d.t; }
     if (d.done) { a.checks = d.checks; if (d.partial) a.partial = true; }
     if (d.error) a.error = d.error;
+    if (d.stopped) a.stopped = true;
   };
   var feed = function (chunk) {
     buf += chunk;
@@ -176,7 +177,7 @@ async function ask(text, file) {
   }
 }
 function note(t) { var n = $('#off'); n.textContent = t; n.hidden = false; }
-$('#stop').onclick = function () { if (ctl) ctl.abort(); };
+$('#stop').onclick = function () { fetch('api/chat/stop', { method: 'POST' }).catch(function () { if (ctl) ctl.abort(); }); }; // máy chủ ngắt AI rồi kết thúc luồng; đóng trang thì AI vẫn chạy tiếp
 $('#ask').onsubmit = function (e) {
   e.preventDefault();
   var t = $('#q').value.trim();
@@ -201,6 +202,7 @@ async function load() {
   (st.cases || []).forEach(function (c) { sel.insertAdjacentHTML('beforeend', '<option value="' + esc(c.path) + '">' + esc(shortName(c.path)) + '</option>'); });
   var h = await fetch('api/chat').then(function (r) { return r.json(); });
   msgs = h.messages || [];
+  if (h.busy && h.pending) msgs.push({ role: 'user', content: h.pending.text, file: h.pending.file }, { role: 'assistant', content: '' }); // AI vẫn đang trả lời câu hỏi lúc trước (QC đã đóng trang rồi mở lại)
   setBusy(false); render();
   if (h.busy) waitBusy();
   var qs = new URLSearchParams(location.search);
@@ -210,12 +212,19 @@ async function load() {
 }
 /** Tải lại trang lúc AI đang trả lời câu trước: chờ xong rồi hiện đủ lịch sử */
 function waitBusy() {
-  setBusy(true); $('#stop').hidden = true;
+  setBusy(true);
   var t = setInterval(async function () {
     var h = await fetch('api/chat').then(function (r) { return r.json(); }).catch(function () { return { busy: true }; });
     if (h.busy) return;
     clearInterval(t); msgs = h.messages || []; setBusy(false); render();
   }, 3000);
+}
+// trong cửa sổ nổi: đổi trang là khung chat tải lại, nên nhớ câu đang gõ dở trong tab
+var embedded = /[?&]embed=1(&|$)/.test(location.search);
+if (embedded) {
+  try { $('#q').value = sessionStorage.getItem('qc-chat-draft') || ''; } catch (x) { /* không nhớ được: bỏ qua */ }
+  $('#q').addEventListener('input', function () { try { sessionStorage.setItem('qc-chat-draft', $('#q').value); } catch (x) { /* bỏ qua */ } });
+  $('#ask').addEventListener('submit', function () { try { sessionStorage.removeItem('qc-chat-draft'); } catch (x) { /* bỏ qua */ } });
 }
 load().catch(function () { note('Không tải được dữ liệu, tải lại trang.'); });
 </script>
