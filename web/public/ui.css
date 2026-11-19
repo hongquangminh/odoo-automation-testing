@@ -330,6 +330,7 @@ th { white-space: nowrap; }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 0 0 18px; }
 .filters > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .filters select, .filters input { font-size: 14px; font-weight: 400; color: var(--text); min-width: 150px; }
+.filters input[type=date] { padding: 6px 10px; } /* không padding thì ô ngày cao 21px, dưới vùng chạm tối thiểu 24px (WCAG 2.5.8); khớp padding của select cùng hàng */
 .export-row { margin: 0; align-items: flex-end; }
 .export-row .muted { align-self: center; }
 .cmp-bar { justify-content: flex-start; align-items: center; gap: 8px 14px; }
