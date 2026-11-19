@@ -1,6 +1,7 @@
 import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
+import { expectPaidIncrease, rememberPaid } from './paid';
 import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTextAbsent, expectTotal } from './assertions';
 import { expectStockChange, recalledCode, rememberCode, rememberStock } from './stock';
 import { escapeRegex, FormView } from '../pages/FormView';
@@ -191,6 +192,11 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra nút thống kê': async ({ page }, label, value) => expectStat(page, [label, ...(await other(page, label))], value),
 
   'Kiểm tra thanh toán': async ({ page }, status) => expectPayment(page, [status, ...(await other(page, status))]),
+
+  // hóa đơn/bill đang mở (id từ địa chỉ trang); kiểm mức tăng để không phụ thuộc thuế mặc định của công ty
+  'Ghi nhớ số tiền đã thanh toán': async ({ page, form }) => rememberPaid(new OdooRpc(page.request), page, await form.recordId()),
+
+  'Kiểm tra số tiền đã thanh toán': async ({ page, form }, increase) => expectPaidIncrease(new OdooRpc(page.request), page, await form.recordId(), increase),
 
   'Ghi nhớ tồn kho': async ({ page }, product) => rememberStock(page, product),
 

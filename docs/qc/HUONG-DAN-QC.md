@@ -26,6 +26,8 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Kiểm tra tổng** | Nhãn dòng tổng cuối form | Số tiền mong đợi (không ghi ký hiệu tiền) | `Untaxed Amount` / `500000`; `Total` |
 | **Kiểm tra nút thống kê** | Nhãn nút thống kê trên đầu form | Số hiện trên nút | `Delivery` / `1`; `Receipt` / `2` |
 | **Kiểm tra thanh toán** | | `Not Paid`, `Partial`, `In Payment` hoặc `Paid` (dấu trên hóa đơn) | `Partial` |
+| **Ghi nhớ số tiền đã thanh toán** | | | |
+| **Kiểm tra số tiền đã thanh toán** | Mức tăng | | `100000` |
 | **Ghi nhớ tồn kho** | Tên sản phẩm (phải theo dõi tồn kho) | | `Mực in (hộp)` |
 | **Kiểm tra tồn kho** | Tên sản phẩm | Tồn kho thay đổi so với lúc ghi nhớ (`10`, `+10` hoặc `-4`) | `Mực in (hộp)` / `-4` |
 | **Ghi nhớ mã chứng từ hiện tại** | | | (nhớ mã đơn đang mở, vd `P00008`) |
@@ -50,6 +52,7 @@ Ghi chú:
 - **Kiểm tra phiên quầy** đặt sau **Đóng quầy**: đọc phiên đã bắt đầu gần nhất của quầy và báo lỗi nếu nó chưa ở trạng thái Closed & Posted. Dùng thay cho `kiểm tra thấy chữ "Closed & Posted"` trên danh sách Sessions, vì danh sách luôn có phiên cũ cùng trạng thái nên kiểm chữ luôn đúng.
 - **Kiểm tra bút toán đảo** đặt sau khi bấm `Reverse` trên hóa đơn: báo lỗi nếu bản ghi đang mở không có hóa đơn gốc. Kiểm Draft, khách hàng và số tiền không đủ vì hóa đơn nháp thường cũng qua.
 - **Kiểm tra tổng**: số tiền cuối form (đơn bán, đơn mua, hóa đơn). Dùng `Untaxed Amount` (chưa thuế) để kết quả không đổi theo thuế mặc định của công ty. Muốn kiểm số tiền đúng thì đặt giá trước bằng `sửa dòng "<sản phẩm> > Unit Price" là "500000"` (cột giá là `Price` trên hóa đơn), vì giá niêm yết ở mỗi môi trường mỗi khác.
+- **Ghi nhớ số tiền đã thanh toán** / **Kiểm tra số tiền đã thanh toán**: ghi nhớ trước khi bấm `Pay`, kiểm sau khi `Create Payment` rằng số đã trả **tăng** đúng mức (vd `100000`). Kiểm mức tăng thay vì số còn phải trả vì tổng tiền phụ thuộc thuế mặc định của công ty, và Odoo 19 chưa trừ khoản thanh toán đang xử lý khỏi số còn lại.
 - **Kiểm tra nút thống kê**: nút tròn đầu form kiểu `1 Delivery`, `2 Receipts`. Cũng bấm được bằng **Bấm nút** theo chữ nhãn (vd `bấm nút "Delivery"` để mở phiếu giao).
 - **Kiểm tra thanh toán**: đọc dấu Paid / Partial / In Payment trên hóa đơn; `Not Paid` nghĩa là chưa có dấu nào. `Paid` và `Partial` chấp nhận cả `In Payment` (Odoo Enterprise chỉ đổi sang Paid sau khi khớp sao kê ngân hàng, và hóa đơn mới trả một phần vẫn hiện In Payment cho tới lúc đó).
 - **Ghi nhớ tồn kho / Kiểm tra tồn kho**: so tồn kho (On Hand) trước và sau thao tác. Sản phẩm phải **theo dõi tồn kho** (Track Inventory), nếu không Odoo luôn tính tồn bằng 0 và test báo rõ lý do.
