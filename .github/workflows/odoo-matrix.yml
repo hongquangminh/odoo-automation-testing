@@ -35,7 +35,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Đọc phiên bản Playwright từ lockfile
+        id: playwright
+        # Khoá cache theo đúng bản trong package-lock.json: nâng Playwright là cache tự đổi.
+        run: node -p "'version=' + require('./package-lock.json').packages['node_modules/@playwright/test'].version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Cài Chromium (cache trượt)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Cài gói OS cho Chromium (cache trúng)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - run: bash scripts/odoo-matrix.sh ${{ matrix.odoo }}
         env:
           TEMPLATES: '1'
