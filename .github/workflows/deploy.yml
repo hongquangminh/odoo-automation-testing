@@ -20,9 +20,35 @@ env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
+  changes:
+    # PR chỉ sửa file .md thì bỏ qua test và build thử image (#197). Fail-open: không phải PR, lỗi gọi API hay không có danh sách file
+    # thì docs_only không phải 'true' nên test vẫn chạy. Trang hướng dẫn docs/qc/huong-dan/index.html là .html do server phục vụ nên không tính là tài liệu.
+    # Job bị bỏ qua bằng `if` báo 'Skipped' và required check coi là đạt, nên chỉ được bỏ qua khi chắc chắn mọi file đổi đều là .md.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - name: Đọc danh sách file của PR
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' 2>/dev/null) || files=""
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qv '\.md$'; then docs_only=true; else docs_only=false; fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only"
+
   test:
+    needs: changes
     # Runner tự host chạy code của nhánh: PR từ fork không được chạy (repo private nên thường không có)
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # always(): changes bị bỏ qua (push/chạy tay) hoặc lỗi thì vẫn chạy test
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30 # treo (vd. cài trình duyệt) thì dừng sớm thay vì chạy tới 6 giờ mặc định
     steps:
@@ -88,9 +114,10 @@ jobs:
           cache-to: type=gha,mode=max,ignore-error=true # lỗi xuất cache không được chặn deploy khi image đã build xong
 
   build-pr:
+    needs: changes
     # PR cùng repo: chỉ build thử để bắt lỗi Dockerfile trước khi merge. Không push, không login GHCR, không deploy.
     # PR từ fork không chạy (runner không tin code lạ). PR đọc được cache từ nhánh đích (main) và từ chính PR; job này chỉ cấu hình đọc cache, không ghi.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
