@@ -44,7 +44,10 @@ async function api(url, opts) {
 const use = async (ids) => {
   const done = [], warn = [];
   for (const id of ids) {
-    const { path, warnings, replaced } = await api(`api/template/use?id=${encodeURIComponent(id)}`, { method: 'POST' });
+    let r;
+    try { r = await api(`api/template/use?id=${encodeURIComponent(id)}`, { method: 'POST' }); }
+    catch (err) { throw new Error(err.message + (done.length ? `\nĐã chép trước khi lỗi: ${done.join(', ')}.` : '')); } // chép nhiều bộ: nói rõ bộ nào đã vào dự án
+    const { path, warnings, replaced } = r;
     done.push(path + (replaced ? ` (đã đổi ${replaced} chỗ theo dữ liệu môi trường)` : '')); warn.push(...warnings);
   }
   return { done, warn };
