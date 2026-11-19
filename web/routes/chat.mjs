@@ -1,6 +1,6 @@
 // Chat AI trong dự án: lịch sử theo dự án + người dùng, câu trả lời chảy về trình duyệt dạng SSE (data: {"t": "chữ"}), kết thúc bằng {"done": true}.
 import { existsSync } from 'node:fs';
-import { checkBlocks, chatError, chatSystem, clearChat, isPartial, mergeScenarios, odooVersion, readChat, streamChat, toModel, writeChat } from '../lib/ai-chat.mjs';
+import { checkBlocks, chatError, chatSystem, clearChat, findScenarios, isPartial, mergeScenarios, odooVersion, readChat, streamChat, toModel, writeChat } from '../lib/ai-chat.mjs';
 import { aiReady } from '../lib/ai-review.mjs';
 import { asGherkin, listCases } from '../lib/cases.mjs';
 import { ROOT } from '../lib/config.mjs';
@@ -60,9 +60,12 @@ export async function handle({ req, res, p, project, env, session, conn, qc }) {
       const labels = await Promise.race([labelWarnings(conn, t, path).catch(() => []), new Promise((ok) => setTimeout(() => ok([]), 8000))]);
       attached = { path, text: t, warnings: [...warnings, ...labels.filter((w) => !/^Không kiểm tra được/.test(w))].slice(0, 15) };
     }
+    const cases = await listCases(project.id);
+    // không đính kèm mà hỏi theo mã kịch bản (TC-10001): tự tìm trong các file của dự án
+    const found = path ? null : findScenarios(text, (await Promise.all(cases.slice(0, 40).map(async (c) => { try { return { path: c.path, text: await asGherkin(c.path) }; } catch { return null; } }))).filter(Boolean));
     const system = chatSystem({
-      project, envName: env?.name, version: await odooVersion(conn), attached, question: text,
-      cases: await listCases(project.id), runs: listRuns(project.id, 200).filter((m) => !env || m.envId === env.id).slice(0, 5),
+      project, envName: env?.name, version: await odooVersion(conn), attached, question: text, found,
+      cases, runs: listRuns(project.id, 200).filter((m) => !env || m.envId === env.id),
     });
     answer = await streamChat(ai, system, toModel(history, text), (t) => { partial += t; send({ t }); }, abort.signal);
     const checks = checkBlocks(answer, isPartial(attached));

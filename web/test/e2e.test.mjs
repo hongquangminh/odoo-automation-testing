@@ -1807,6 +1807,10 @@ test('Chat AI: file .feature dài (300 kịch bản) không báo "quá dài": AI
     assert.equal((text.match(/Kịch bản:/g) ?? []).length, 300); // ghép vào file đầy đủ, không mất 299 kịch bản còn lại
     assert.match(text, /TC-10002 Tạo mục số 10002\n\s+Biết mở menu "CRM > Pipeline"/);
     assert.match(text, /# ===== TC-10002 ghi chú/);
+    // không đính kèm, hỏi theo mã: hệ thống tự tìm kịch bản trong file của dự án
+    await (await fetch(`${BASE}/api/chat`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ message: 'Vì sao TC-10150 lỗi?' }) })).text();
+    assert.match(lastChat.messages[0].content, /Kịch bản: TC-10150 Tạo mục số 10150/);
+    assert.ok(!lastChat.messages[0].content.includes('Kịch bản: TC-10151 '));
     assert.equal((await fetch(`${BASE}/api/chat/merge`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ file: rel, text: 'x' }) })).status, 400);
   } finally { rmSync(join(root, 'features/default/lon'), { recursive: true, force: true }); await fetch(`${BASE}/api/chat/clear`, { method: 'POST', headers: { cookie } }); }
 }));
