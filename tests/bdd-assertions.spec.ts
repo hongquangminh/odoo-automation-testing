@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { uniqueValue } from '../src/bdd/unique';
 import { expectPaidIncrease, rememberPaid } from '../src/bdd/paid';
 import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTotal } from '../src/bdd/assertions';
 
@@ -156,4 +157,22 @@ test.describe('số tiền đã thanh toán (#194)', () => {
     await rememberPaid(r as never, p, 1);
     await expectPaidIncrease(r as never, p, 1, '2,5');
   });
+});
+
+test('ô tích chọn so với true/false, không phải "on"', async ({ page }) => {
+  await page.setContent('<input id="on" type="checkbox" checked><input id="off" type="checkbox"><div id="w"><input type="checkbox" checked></div>');
+  await expectFieldValue(page.locator('#on'), 'true');
+  await expectFieldValue(page.locator('#off'), 'false');
+  await expectFieldValue(page.locator('#w'), 'True');
+  await expect(expectFieldValue(page.locator('#off'), 'true', 100)).rejects.toThrow();
+});
+
+test('{mã duy nhất}: cùng một chuỗi trong một kịch bản, khác nhau giữa hai lần chạy', async ({ page, browser }) => {
+  const a = uniqueValue(page, 'Thuế {mã duy nhất}');
+  expect(a).toMatch(/^Thuế [0-9A-Z]{6}$/);
+  expect(uniqueValue(page, 'Thuế {mã duy nhất}')).toBe(a);
+  expect(uniqueValue(page, 'không có mã')).toBe('không có mã');
+  const other = await (await browser.newContext()).newPage();
+  await new Promise((r) => setTimeout(r, 5));
+  expect(uniqueValue(other, 'Thuế {mã duy nhất}')).not.toBe(a);
 });
