@@ -9,6 +9,8 @@ Workflow `.github/workflows/deploy.yml`:
 
 VPS **không build**, chỉ kéo image. File `.env` và thư mục dữ liệu `data/` (gồm `projects.json`) trên VPS **không bị đụng tới**. Lần deploy đầu sau khi chuyển sang `data/`, script `migrate-data.sh` sao lưu rồi chép 3 volume cũ vào đó ([SAO-LUU.md](SAO-LUU.md)).
 
+Container chạy server và test bằng user `pwuser` (uid 1001), không phải root. Entrypoint `/app/docker-entrypoint.sh` khởi động bằng root, tự `chown` `data/{testcases,features,runs}` cùng các thư mục ghi lúc chạy trong `/app` về `pwuser` (chỉ file còn sai chủ, nên lần sau không quét lại) rồi hạ quyền. Vì vậy deploy và **rollback đều không cần chown tay trên VPS**: dữ liệu do image cũ (chạy root) tạo được sửa quyền ngay lần khởi động đầu, còn image cũ chạy root vẫn đọc/ghi được dữ liệu do `pwuser` tạo.
+
 `scripts/odoo-matrix.sh` xác minh Odoo 17/18/19; bản 20 vẫn là thử nghiệm, chỉ chạy khi thêm vào `MATRIX_OPTIONAL`.
 
 ## Anh cần làm 1 lần
