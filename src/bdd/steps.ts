@@ -3,7 +3,7 @@ import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
 import { expectFieldValue, expectLineValue, expectPayment, expectStat, expectTextAbsent, expectTotal } from './assertions';
 import { expectStockChange, recalledCode, rememberCode, rememberStock } from './stock';
-import { escapeRegex } from '../pages/FormView';
+import { escapeRegex, FormView } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
 import { PosTerminal } from '../pages/PosTerminal';
 import keywords from './keywords.json';
@@ -154,8 +154,8 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     await form.addProduct(product, qty ? parseQty(qty) : undefined);
   },
 
-  'Sửa dòng': async ({ form }, target, value) => {
-    const cell = await form.lineCell(...lineTarget(target));
+  'Sửa dòng': async ({ page, form }, target, value) => {
+    const cell = await lineCell(page, form, target);
     await cell.click();
     const input = cell.locator('input, select').first();
     // cột lựa chọn (vd Phương thức tách của Chi phí nhập kho) là ô <select>: chọn theo chữ hiển thị
@@ -182,8 +182,8 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
     await expectFieldValue(await fieldInput(page, label), value);
   },
 
-  'Kiểm tra dòng': async ({ form }, target, value) => {
-    await expectLineValue(await form.lineCell(...lineTarget(target)), value);
+  'Kiểm tra dòng': async ({ page, form }, target, value) => {
+    await expectLineValue(await lineCell(page, form, target), value);
   },
 
   'Kiểm tra tổng': async ({ page }, label, value) => expectTotal(page, [label, ...(await other(page, label))], value),
@@ -273,6 +273,12 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
   // field chỉ đọc không có input: lấy cả ô widget
   const target = page.locator(`[id="${id}"]`);
   return (await target.count()) ? target : page.locator(`.o_field_widget[name="${id?.replace(/_\d+$/, '')}"]`).first();
+}
+
+/** Ô của dòng theo "chữ trên dòng > tên cột"; tên cột ghi tiếng Anh vẫn khớp tiêu đề đã dịch của giao diện. */
+async function lineCell(page: Page, form: FormView, target: string) {
+  const [row, column] = lineTarget(target);
+  return form.lineCell(row, column, await other(page, column));
 }
 
 /** "Mực in (hộp) > Quantity" → dòng có chữ "Mực in (hộp)", cột "Quantity". */

@@ -157,6 +157,13 @@ test.describe('FormView.lineCell theo tên kỹ thuật (#195)', () => {
     await expect(await form.lineCell('Mực in (hộp)', 'Số lượng')).toHaveText('2');
   });
 
+  test('cột ghi bằng chữ tiếng Anh tìm được qua alias dịch (Quantity → Số lượng)', async ({ page }) => {
+    await page.setContent(VI_LIST_HTML);
+    const form = new FormView(page);
+    await expect(await form.lineCell('Mực in (hộp)', 'Quantity', ['Số lượng'])).toHaveText('2');
+    await expect(form.lineCell('Mực in (hộp)', 'Quantity')).rejects.toThrow(/Không thấy cột "Quantity"/);
+  });
+
   test('báo lỗi kèm danh sách tiêu đề đang thấy khi không có cột', async ({ page }) => {
     await page.setContent(VI_LIST_HTML);
     const form = new FormView(page);

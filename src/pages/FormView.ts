@@ -101,15 +101,15 @@ export class FormView {
     await this.page.keyboard.press('Escape');
   }
 
-  /** Ô trong bảng dòng: dòng chứa chữ `rowText`, cột có tiêu đề `column` (vd "Quantity"). */
-  async lineCell(rowText: string, column: string): Promise<Locator> {
+  /** Ô trong bảng dòng: dòng chứa chữ `rowText`, cột có tiêu đề `column` (vd "Quantity") hoặc một trong `aliases` (bản dịch của giao diện). */
+  async lineCell(rowText: string, column: string, aliases: string[] = []): Promise<Locator> {
     // vừa bấm nút/nút thống kê sang màn hình khác thì bảng dòng cũ còn hiện thêm vài trăm ms: thử lại tới khi thấy bảng mới
     let cell!: Locator;
-    await expect(async () => { cell = await this.findCell(rowText, column); }).toPass({ timeout: 10_000, intervals: [250, 500, 1_000] });
+    await expect(async () => { cell = await this.findCell(rowText, column, aliases); }).toPass({ timeout: 10_000, intervals: [250, 500, 1_000] });
     return cell;
   }
 
-  private async findCell(rowText: string, column: string): Promise<Locator> {
+  private async findCell(rowText: string, column: string, aliases: string[]): Promise<Locator> {
     const lists = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true });
     // chọn bảng và dòng theo số thứ tự: dòng đang sửa (đơn bán) có ô sản phẩm là ô nhập nên chữ nằm trong value của input, không có trong innerText
     const target = rowText.trim().toLowerCase();
@@ -129,11 +129,11 @@ export class FormView {
     const { list, row } = matches[0];
     const headers = list.locator('thead th');
     const titles = await headers.allInnerTexts();
-    const want = column.trim().toLowerCase();
+    const wants = [column, ...aliases].map((c) => c.trim().toLowerCase());
     // ưu tiên tiêu đề hiển thị; không khớp thì nhận tên field (th[data-name]) để chạy được trên giao diện đã dịch ("Số lượng")
     const names = await headers.evaluateAll((els) => els.map((el) => (el.getAttribute('data-name') ?? '').toLowerCase()));
-    const col = titles.findIndex((h) => h.trim().toLowerCase() === want);
-    const at = col < 0 ? names.findIndex((name) => name === want) : col;
+    const col = titles.findIndex((h) => wants.includes(h.trim().toLowerCase()));
+    const at = col < 0 ? names.findIndex((name) => wants.includes(name)) : col;
     if (at < 0) throw new Error(`Không thấy cột "${column}". Các cột: ${titles.map((h) => h.trim()).filter(Boolean).join(', ')}`);
     return row.locator('td').nth(at);
   }
