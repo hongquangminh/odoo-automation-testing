@@ -1,5 +1,5 @@
 # language: vi
-Tính năng: Báo giá bán hàng
+Tính năng: Báo giá
 
   @smoke
   Kịch bản: Tạo báo giá mới và lưu nháp
