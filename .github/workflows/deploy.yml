@@ -8,8 +8,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# PR: mỗi nhánh một nhóm, commit mới huỷ lần chạy cũ. Push/chạy tay: mỗi lần chạy một nhóm riêng (run_id), vì nhóm chung theo nhánh làm
+# lần merge sau nằm "pending" (chưa test, chưa build) suốt lúc lần trước chờ duyệt deploy, và lần merge thứ ba huỷ luôn lần đang chờ.
+# Thứ tự deploy do job deploy lo: nhóm deploy-production + bỏ qua nếu main đã có commit mới hơn.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Mặc định chỉ đọc; job build/deploy tự xin thêm quyền packages của mình.
@@ -51,13 +54,19 @@ jobs:
     # always(): changes bị bỏ qua (push/chạy tay) hoặc lỗi thì vẫn chạy test
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # treo (vd. cài trình duyệt) thì dừng sớm thay vì chạy tới 6 giờ mặc định
+    timeout-minutes: 30 # treo thì dừng sớm thay vì chạy tới 6 giờ mặc định
+    # Chạy trong đúng image của Dockerfile (Node, Chromium và gói OS giống production): không phải cài Chromium/gói OS mỗi lần.
+    # Tag phải trùng FROM của Dockerfile và @playwright/test trong package-lock.json (web/test/workflows-ci-speed.test.mjs kiểm).
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host # Chromium dùng /dev/shm, mặc định 64MB của Docker dễ làm trình duyệt crash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          node-version: 22
-          cache: npm
+          path: ~/.npm
+          key: npm-${{ runner.os }}-pw-noble-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-pw-noble-
       - run: npm ci
       - run: npm run typecheck
       - name: Sinh kịch bản từ Excel + Gherkin (bddgen)
@@ -67,27 +76,26 @@ jobs:
           ODOO_URL: http://odoo.invalid
           ODOO_USER: ci
           ODOO_PASSWORD: ci
-      - name: Đọc phiên bản Playwright từ lockfile
-        id: playwright
-        # Khoá cache theo đúng bản trong package-lock.json: nâng Playwright là cache tự đổi.
-        run: node -p "'version=' + require('./package-lock.json').packages['node_modules/@playwright/test'].version" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: playwright-cache
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Cài Chromium (cache trượt)
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Cài gói OS cho Chromium (cache trúng)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
       - run: npm run test:web
-      - run: npx playwright test tests/form-view.spec.ts tests/bdd-assertions.spec.ts tests/odoo-selection.spec.ts --project=chromium --no-deps
+      - name: Regression DOM Playwright (song song)
+        # Các file này dùng DOM giả, không gọi Odoo nên chạy song song an toàn (4 vCPU: ~60 giây còn ~25 giây).
+        # Chạy Odoo thật vẫn 1 worker theo playwright.config.ts.
+        run: npx playwright test tests/form-view.spec.ts tests/bdd-assertions.spec.ts tests/odoo-selection.spec.ts --project=chromium --no-deps --workers=4 --fully-parallel
         env:
           ODOO_URL: http://odoo.invalid
           ODOO_USER: ci
           ODOO_PASSWORD: ci
+      - name: Lưu báo cáo khi test đỏ
+        # Chỉ báo cáo/screenshot/video của test DOM giả; trace đang tắt, không có .env/.auth/runs/data.
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-test-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   build:
     needs: test
@@ -144,8 +152,23 @@ jobs:
     env:
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || 'qc-web' }}
     steps:
+      - name: Bỏ qua nếu main đã có commit mới hơn
+        id: fresh
+        # Các lần merge chạy song song: lần cũ xong sau không được ghi đè bản mới hơn trên VPS. Lần chạy của commit mới sẽ deploy.
+        # Re-run (run_attempt > 1) là quay về bản cũ có chủ đích (docs/admin/CI-CD.md) nên không kiểm. Lỗi gọi API thì vẫn deploy như trước.
+        if: github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha 2>/dev/null) || head=""
+          if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::main đã ở ${head:0:7}, bỏ qua deploy ${GITHUB_SHA:0:7}; lần chạy của commit mới sẽ deploy"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.fresh.outputs.stale != 'true'
       - name: Chuẩn bị SSH
+        if: steps.fresh.outputs.stale != 'true'
         # Bắt buộc có VPS_KNOWN_HOSTS: chỉ tin đúng host key đã khai báo, thiếu thì dừng deploy thay vì tin máy trả lời.
         env:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
@@ -171,6 +194,7 @@ jobs:
             StrictHostKeyChecking yes
           CFG
       - name: Chép docker-compose.yml và script migrate lên VPS (ghim image theo mã commit)
+        if: steps.fresh.outputs.stale != 'true'
         # VPS chạy đúng image của commit này thay vì :latest; Re-run job deploy của lần chạy cũ là quay về bản đó.
         run: |
           sed "s|^\(    image: $IMAGE\):latest$|\1:$GITHUB_SHA|" docker-compose.yml > "$RUNNER_TEMP/docker-compose.yml"
@@ -181,6 +205,7 @@ jobs:
           scp "$RUNNER_TEMP/docker-compose.yml" "vps:$DEPLOY_PATH/docker-compose.yml"
           scp scripts/migrate-data.sh "vps:$DEPLOY_PATH/migrate-data.sh"
       - name: Kéo image mới và khởi động lại
+        if: steps.fresh.outputs.stale != 'true'
         # GITHUB_TOKEN chỉ dùng để pull image lúc này, hết hạn khi job xong; .env và dữ liệu (./data) trên VPS giữ nguyên.
         # migrate-data.sh: lần đầu chuyển 3 volume cũ sang ./data (có sao lưu trước), các lần sau không làm gì.
         # trap: luôn docker logout, kể cả khi pull/up lỗi. Image cũ chưa xoá ở đây: còn để quay về nếu kiểm tra bên dưới đỏ; dọn ở bước cuối.
@@ -195,6 +220,7 @@ jobs:
             docker compose up -d --no-build --remove-orphans"
       - name: Kiểm tra trang web đã chạy
         id: health
+        if: steps.fresh.outputs.stale != 'true'
         # Cổng thật lấy từ docker compose (theo QC_PORT trong .env trên VPS), không giả định 8080.
         # Trang đăng nhập không cần mật khẩu, trả 200 là server đã sống.
         # Tuỳ chọn: có đủ secret SMOKE_USER và SMOKE_PASSWORD (tài khoản QC quyền thấp, không phải admin) thì còn đăng nhập thử và gọi /api/state,
@@ -255,7 +281,7 @@ jobs:
           exit 1
       - name: Dọn image cũ
         # Chỉ chạy khi kiểm tra đã xanh. Chỉ xoá image cũ của qc-web, không đụng image khác trên VPS; việc phụ nên lỗi ở đây không làm đỏ deploy.
-        if: success()
+        if: success() && steps.fresh.outputs.stale != 'true'
         run: |
           ssh vps "docker images '$IMAGE' --format '{{.Repository}}:{{.Tag}}' | grep -vx '$IMAGE:$GITHUB_SHA' | xargs -r docker rmi >/dev/null 2>&1 || true
             docker image prune -f >/dev/null || true"

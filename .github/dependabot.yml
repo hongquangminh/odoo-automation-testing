@@ -1,0 +1,33 @@
+# Cập nhật phụ thuộc hằng tuần, gom nhóm để ít PR. Mọi PR vẫn qua CI như PR thường.
+# @playwright/test KHÔNG tự nâng: phải nâng cùng lúc 3 chỗ (package-lock.json, FROM của Dockerfile, container của job test trong deploy.yml),
+# web/test/workflows-ci-speed.test.mjs đỏ nếu lệch. Image Docker vì thế cũng không theo dõi ở đây.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'CI'
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Ho_Chi_Minh
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: '@playwright/test'
+      - dependency-name: playwright
+      - dependency-name: playwright-core
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'Phụ thuộc'

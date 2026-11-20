@@ -4,7 +4,7 @@ Workflow `.github/workflows/deploy.yml`:
 
 | Khi nào | Làm gì |
 |---------|--------|
-| Mở / cập nhật PR | `typecheck` + sinh kịch bản (`excel-to-feature` + `bddgen`, bắt feature/step lệch nhau) + `test:web` + regression DOM Playwright (`tests/form-view`, `bdd-assertions`, `odoo-selection`, không cần Odoo thật). Không deploy. |
+| Mở / cập nhật PR | `typecheck` + sinh kịch bản (`excel-to-feature` + `bddgen`, bắt feature/step lệch nhau) + `test:web` + regression DOM Playwright (`tests/form-view`, `bdd-assertions`, `odoo-selection`, không cần Odoo thật, chạy 4 worker song song). Job test chạy trong image `mcr.microsoft.com/playwright` cùng bản với `Dockerfile` (Node, Chromium giống production, không cài trình duyệt mỗi lần). Đỏ thì tải `playwright-report/` và `test-results/` ở mục Artifacts của lần chạy. Không deploy. |
 | Merge vào `main` (hoặc bấm **Run workflow** trên `main`) | Test → build Docker image, đẩy lên `ghcr.io/m4x-solutions/odoo-automation-testing` (tag `latest` và mã commit) → SSH vào VPS, chép `docker-compose.yml` (dòng `image:` ghim theo mã commit thay cho `latest`), `docker compose pull` + `up -d` → đợi trang web trả lời trong 60 giây. Đỏ: in log rồi **quay về bản trước** (chỉ đổi lại image và `docker-compose.yml`, giữ trong `docker-compose.prev.yml` trên VPS; không đụng dữ liệu `data/` hay migration), job vẫn báo đỏ. Xanh: xoá image qc-web cũ. |
 
 VPS **không build**, chỉ kéo image. File `.env` và thư mục dữ liệu `data/` (gồm `projects.json`) trên VPS **không bị đụng tới**. Lần deploy đầu sau khi chuyển sang `data/`, script `migrate-data.sh` sao lưu rồi chép 3 volume cũ vào đó ([SAO-LUU.md](SAO-LUU.md)).
@@ -63,7 +63,12 @@ Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lầ
 - Chỉ nhánh `main` build image và deploy. Bấm **Run workflow** ở nhánh khác chỉ chạy test, không đổi production.
 - Environment `production` bật **Required reviewers** và chỉ cho nhánh `main` deploy (**Deployment branches**): mỗi lần merge, job deploy chờ anh bấm **Approve**.
 - Mỗi lúc chỉ một deploy vào VPS (`concurrency: deploy-production`, không huỷ lần đang chạy); lần sau xếp hàng.
+- Mỗi lần merge chạy test và build ngay, không chờ lần deploy trước được duyệt. Lúc tới lượt deploy, nếu `main` đã có commit mới hơn thì job deploy **bỏ qua** (xanh, có ghi chú) để bản cũ không ghi đè bản mới; lần chạy của commit mới sẽ deploy. Vì vậy khi nhiều PR merge sát nhau, chỉ cần duyệt lần deploy của commit mới nhất. Re-run job deploy (quay về bản cũ) không bị kiểm tra này chặn.
 - Chỉ SSH vào đúng VPS có host key trong `VPS_KNOWN_HOSTS`; thiếu secret này job deploy dừng ngay.
+
+## Nâng phiên bản Playwright
+
+Dependabot (`.github/dependabot.yml`) mở PR hằng tuần cho GitHub Actions và gói npm, nhưng **không** tự nâng Playwright. Khi nâng, đổi cùng lúc 3 chỗ cho cùng một phiên bản: `@playwright/test` trong `package.json`/`package-lock.json`, dòng `FROM` của `Dockerfile`, và `container.image` của job `test` trong `deploy.yml`. Lệch nhau thì `npm run test:web` đỏ (`web/test/workflows-ci-speed.test.mjs`).
 
 ## Khi có sự cố
 
