@@ -92,8 +92,13 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   // mở một bản ghi có sẵn trong danh sách đang hiện (hóa đơn, tài sản...) theo chữ trên dòng
   'Mở bản ghi': async ({ page, form }, text) => {
     form.clearPicked();
-    const rows = page.locator('.o_list_renderer .o_data_row').filter({ hasText: text });
+    let rows = page.locator('.o_list_renderer .o_data_row').filter({ hasText: text });
     await expect(rows.first(), `Không thấy dòng có chữ "${text}" trong danh sách`).toBeVisible();
+    // nhiều dòng chứa chữ ("Thuế GTGT" nằm trong "Thuế GTGT phải nộp 10%") thì lấy dòng có ô đầu tiên đúng bằng chữ đó
+    if ((await rows.count()) > 1) {
+      const exact = rows.filter({ has: page.locator('td:not(.o_list_record_selector):not(.o_handle_cell)').first().filter({ hasText: new RegExp(`^\\s*${escapeRegex(text.trim())}\\s*$`, 'i') }) });
+      if ((await exact.count()) === 1) rows = exact;
+    }
     if ((await rows.count()) > 1) throw new Error(`Có ${await rows.count()} dòng khớp "${text}". Ghi đầy đủ hơn để chọn đúng một dòng.`);
     await rows.first().locator('td:not(.o_list_record_selector):not(.o_handle_cell)').first().click();
     await expect(page.locator('.o_form_view').first()).toBeVisible();
@@ -165,6 +170,14 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
       }
     }
     await field.press('Tab');
+  },
+
+  // menu bánh răng cạnh tên màn hình (Nhân bản, Lưu trữ, Xoá...)
+  'Bấm menu tác vụ': async ({ page, form }, item) => {
+    form.clearPicked();
+    await page.locator('.o_cp_action_menus .dropdown-toggle, .o_cp_action_menus > button').filter({ visible: true }).first().click();
+    const names = [item, ...(await other(page, item))].map(escapeRegex).join('|');
+    await page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: new RegExp(`^\\s*(${names})\\s*$`, 'i') }).first().click();
   },
 
   'Ghi nhớ mã': async ({ page }) => rememberCode(page),
@@ -243,7 +256,7 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra bút toán đảo': async ({ page, form }) => expectReversalEntry(new OdooRpc(page.request), await form.recordId()),
 
   'Kiểm tra thấy chữ': async ({ page }, text) => {
-    await expect(textLocator(page, text, await other(page, text)).filter({ visible: true }).first()).toBeVisible();
+    await expect(textLocator(page, uniqueValue(page, text), await other(page, text)).filter({ visible: true }).first()).toBeVisible();
   },
 
   // test phân quyền: vai trò này không được thấy menu/nút/ô đó
@@ -298,6 +311,17 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
   if (quickName && /\/reconciliation/.test(page.url())) await quick.waitFor({ timeout: 10_000 }).catch(() => {}); // dòng này hiện sau khi bấm Mới một lúc
   if (quickName && (await quick.count())) return quick.locator(`.o_field_widget[name="${quickName}"] input`).first();
   const names = [label, ...(TEXT_ALIASES[label] ?? []), ...(await other(page, label)), ...(await fieldAliases(page.request, key, label))];
+  // danh sách sửa ngay trên dòng (Mô hình phân bổ phân tích...) không có form: ô của dòng đang sửa ở cột có tiêu đề trùng nhãn
+  const editing = page.locator('.o_list_renderer .o_selected_row');
+  if (!(await page.locator('.o_form_view').filter({ visible: true }).count()) && (await editing.count())) {
+    const heads = (await page.locator('.o_list_renderer thead th').allInnerTexts()).map((h) => h.trim().toLowerCase());
+    const at = heads.findIndex((h) => names.some((n) => n.toLowerCase() === h));
+    if (at >= 0) {
+      const cell = editing.locator('td').nth(at);
+      const analytic = cell.locator('.o_field_analytic_distribution');
+      return (await analytic.count()) ? analytic : cell.locator('input').first();
+    }
+  }
   // hộp thoại đang mở (Điều chỉnh tài sản...): nhãn tìm trong hộp thoại, không phải form nằm sau lớp phủ
   const dialog = page.locator('.modal:visible');
   const scope = (await dialog.count()) ? dialog.last() : page;
