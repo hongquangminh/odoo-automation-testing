@@ -73,6 +73,12 @@ test('autocomplete matches regardless of letter case and names the missing recor
   await expect(form.pickAutocomplete(page.locator('input'), 'Customers', 'Vị trí nhận')).rejects.toThrow(/Customers.*Vị trí nhận.*Khác/);
 });
 
+test('autocomplete accepts "[code] name" when the UI shows the name followed by the code', async ({ page }) => {
+  const form = await autocomplete(page, ['XE ĐẠP RAPTOR 2B (26 INCH)6918068024026', 'XE ĐẠP RAPTOR 2B (26 INCH)6918068024099']);
+  await form.pickAutocomplete(page.locator('input'), '[6918068024026] XE ĐẠP RAPTOR 2B (26 INCH)');
+  await expect(page.locator('input')).toHaveValue('XE ĐẠP RAPTOR 2B (26 INCH)6918068024026');
+});
+
 test('line selection prefers an exact product label and rejects ambiguous partial rows', async ({ page }) => {
   await page.setContent(`<div class="o_form_view"><div class="o_field_x2many"><div class="o_list_renderer"><table>
     <thead><tr><th>Product</th><th>Quantity</th></tr></thead><tbody>
