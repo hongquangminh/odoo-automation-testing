@@ -129,6 +129,26 @@ test('Thanh trên điện thoại gọn 1 hàng; Tạo dự án nằm trong ngă
   assert.equal(await page.evaluate(() => document.activeElement.tagName), 'H1');
 });
 
+test('Mở trang mượt: /api/state chỉ tải 1 lần, khung điều hướng vẽ ngay từ bản nhớ (kể cả khi /api/state chậm), nav.js/ui.css được trình duyệt giữ lại', async () => {
+  const page = await newPage();
+  let calls = 0;
+  await page.route('**/api/state', async (r) => { calls++; await new Promise((ok) => setTimeout(ok, 800)); r.continue(); });
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.qc-nav:not(.qc-cached)'); // bản thật thay bản nhớ
+  await page.waitForSelector('#cases input[data-name]');
+  assert.equal(calls, 1, 'nav.js và trang dùng chung 1 lời gọi /api/state');
+  await page.goto(BASE + '/results');
+  assert.ok(await page.locator('.qc-nav.qc-cached').count(), 'bản nhớ có ngay trước khi /api/state về');
+  assert.equal(await page.locator('.qc-cached a[aria-current=page]').getAttribute('href'), '/results', 'mục đang mở theo trang hiện tại');
+  await page.waitForSelector('.qc-nav:not(.qc-cached)');
+  assert.equal(await page.locator('.qc-nav').count(), 1);
+  const nav = await page.request.get(BASE + '/nav.js?v=1', { headers: { cookie } });
+  assert.match(nav.headers()['cache-control'], /max-age=31536000/);
+  assert.equal((await page.request.get(BASE + '/nav.js', { headers: { cookie } })).headers()['cache-control'], 'no-store');
+  assert.match((await page.request.get(BASE + '/ui.css?v=1')).headers()['cache-control'], /immutable/);
+  await page.close();
+});
+
 test('Đăng nhập: sai mật khẩu hiện lỗi và mở khoá lại nút; "Hiện mật khẩu" đổi kiểu ô; đúng thì vào trang chính', async () => {
   browser ??= await chromium.launch();
   const page = await (await browser.newContext()).newPage();
@@ -1849,7 +1869,7 @@ test('Chat AI nổi: nút ở mọi trang (trừ /chat), mở cửa sổ nhỏ c
   const f = page.frameLocator('.qc-pop iframe');
   await f.locator('#q').fill('Có bao nhiêu file?');
   await f.locator('#send').click();
-  await f.locator('.msg.assistant b').waitFor();
+  await f.locator('.msg.assistant', { hasText: 'Có 2 file kịch bản' }).waitFor(); // đợi câu trả lời đủ chữ (chữ đậm hiện từ giữa luồng)
   assert.match(await f.locator('.msg.assistant').innerText(), /Có 2 file kịch bản/);
   assert.equal(await f.locator('.qc-nav').count(), 0); // khung nhúng không có thanh điều hướng
   if (process.env.QC_SHOT_DIR) await page.screenshot({ path: join(process.env.QC_SHOT_DIR, 'pop-desktop.png') });

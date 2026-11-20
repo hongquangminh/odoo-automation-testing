@@ -25,6 +25,7 @@
   <div id="msg" role="alert"></div>
 </form>
 <script>
+try { localStorage.removeItem("qc_nav"); } catch (e) {} // khung điều hướng nhớ của nav.js thuộc phiên trước
 document.querySelector('#showpw').onchange = (e) => { document.querySelector('#password').type = e.target.checked ? 'text' : 'password'; };
 document.querySelector('#f').onsubmit = async (e) => {
   e.preventDefault();

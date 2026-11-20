@@ -8,7 +8,7 @@ import { clientIp, lockedFor, recordFail, recordOk } from '../lib/login-limit.mj
 import { json, MIME, readJson, withUi } from '../lib/http.mjs';
 
 export async function handle({ req, res, p, session }) {
-  if (req.method === 'GET' && p === '/ui.css') return res.writeHead(200, { 'content-type': MIME['.css'], 'cache-control': 'no-store' }).end(readFileSync(join(ROOT, 'web', 'public', 'ui.css')));
+  if (req.method === 'GET' && p === '/ui.css') return res.writeHead(200, { 'content-type': MIME['.css'], 'cache-control': /[?&]v=/.test(req.url) ? 'private, max-age=31536000, immutable' : 'no-store' }).end(readFileSync(join(ROOT, 'web', 'public', 'ui.css')));
   if (req.method === 'GET' && p === '/login') return res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }).end(withUi(readFileSync(join(ROOT, 'web', 'public', 'login.html'), 'utf8')));
   if (req.method === 'POST' && p === '/api/login') {
     const { user = '', password = '' } = await readJson(req);
