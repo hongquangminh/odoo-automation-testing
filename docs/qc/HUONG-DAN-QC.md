@@ -33,6 +33,7 @@ Mọi thứ được tìm theo **chữ đang hiển thị trên màn hình Odoo*
 | **Ghi nhớ mã chứng từ hiện tại** | | | (nhớ mã đơn đang mở, vd `P00008`) |
 | **Nhập mã đã ghi nhớ** | Nhãn ô nhập | | `Auto-Complete` |
 | **Mở bản ghi** | Chữ có trên đúng 1 dòng của danh sách đang mở | | `Phần mềm ERP` (mở tài sản/hóa đơn có sẵn) |
+| **Chọn các dòng** | Chữ có trên các dòng cần chọn trong danh sách đang mở | | `Nháp` (tích mọi dòng Nháp rồi `bấm menu tác vụ` `Phát hành hóa đơn hàng loạt`) |
 | **Bấm menu tác vụ** | Tên mục trong menu bánh răng (Actions) trên đầu form | | `Nhân bản` (Duplicate), `Lưu trữ` |
 | **Kiểm tra thấy chữ** | Đoạn chữ phải xuất hiện | | `Quotation sent` |
 | **Kiểm tra không thấy chữ** | Đoạn chữ không được xuất hiện (test phân quyền) | | `Quotations` |
@@ -58,6 +59,7 @@ Ghi chú:
 - **Kiểm tra thanh toán**: đọc dấu Paid / Partial / In Payment trên hóa đơn; `Not Paid` nghĩa là chưa có dấu nào. `Paid` và `Partial` chấp nhận cả `In Payment` (Odoo Enterprise chỉ đổi sang Paid sau khi khớp sao kê ngân hàng, và hóa đơn mới trả một phần vẫn hiện In Payment cho tới lúc đó).
 - **Ghi nhớ tồn kho / Kiểm tra tồn kho**: so tồn kho (On Hand) trước và sau thao tác. Sản phẩm phải **theo dõi tồn kho** (Track Inventory), nếu không Odoo luôn tính tồn bằng 0 và test báo rõ lý do.
 - **Ghi nhớ mã chứng từ hiện tại / Nhập mã đã ghi nhớ**: chọn đúng chứng từ vừa tạo (vd tạo hóa đơn từ đơn mua vừa nhận hàng) thay vì đoán tên. Đặt ngay sau một bước kiểm tra để chắc chắn đã sang màn hình mới.
+- **Kiểm tra trường** `{có giá trị}`: chỉ cần ô có chữ, dùng cho giá trị hệ thống tự sinh không biết trước (Số HĐ, Mã CQT của hóa đơn điện tử).
 - **Mở bản ghi**: nếu chữ trùng với nhiều dòng thì ưu tiên dòng có **ô đầu tiên đúng bằng** chữ đó (vd `Thuế GTGT hàng nhập khẩu 10%` không bị lẫn với bản `... (bản sao)`).
 - **Bấm menu tác vụ** `Nhân bản`: Odoo tạo ngay bản sao tên `<tên cũ> (bản sao)` và mở nó. Đặt `kiểm tra trường "Tên" là "<tên cũ> (bản sao)"` trước khi `nhập` tên mới để chắc chắn đang ở bản sao, không sửa nhầm bản gốc.
 - **Bấm nút** bấm được cả tab của form (vd `Phân bổ phân tích`). **Nhập** / **Bấm nút** `lưu` trên bảng sửa trực tiếp (dòng mới của danh sách, như Mô hình phân bổ phân tích): sau `bấm nút "Mới"`, các ô nhập vào dòng đang sửa; `lưu` lưu dòng đó.

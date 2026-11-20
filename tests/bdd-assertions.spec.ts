@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { uniqueValue } from '../src/bdd/unique';
 import { expectPaidIncrease, rememberPaid } from '../src/bdd/paid';
-import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTotal } from '../src/bdd/assertions';
+import { expectFieldFilled, expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTotal } from '../src/bdd/assertions';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -12,6 +12,14 @@ test('field assertions: reject longer input and readonly values; verify an empty
   await expectFieldValue(page.locator('#empty'), '');
   await expectFieldValue(page.locator('.widget'), 'Company A');
   await expectFieldValue(page.locator('.widget'), 'company a'); // hoa/thường không tính
+});
+
+test('field filled assertion accepts any text and rejects an empty field', async ({ page }) => {
+  await page.setContent('<input id="a" value="M1-26-ABC"><input id="b" value=""><div id="c" class="ro">00000024</div><div id="d" class="ro"></div>');
+  await expectFieldFilled(page.locator('#a'));
+  await expectFieldFilled(page.locator('#c'));
+  await expect(expectFieldFilled(page.locator('#b'), 100)).rejects.toThrow();
+  await expect(expectFieldFilled(page.locator('#d'), 100)).rejects.toThrow();
 });
 
 test('field assertion accepts a partner name followed by its address on later lines (Odoo 19 Enterprise)', async ({ page }) => {

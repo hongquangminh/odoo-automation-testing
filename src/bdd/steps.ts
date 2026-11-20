@@ -2,7 +2,7 @@ import { createBdd, test as bddBase } from 'playwright-bdd';
 import { Locator, Page } from '@playwright/test';
 import { expect, fixtures, Fixtures as OdooFixtures } from '../fixtures';
 import { expectPaidIncrease, rememberPaid } from './paid';
-import { expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTextAbsent, expectTotal } from './assertions';
+import { expectFieldFilled, expectFieldValue, expectLastSessionClosed, expectLineValue, expectPayment, expectReversalEntry, expectStat, expectTextAbsent, expectTotal } from './assertions';
 import { expectStockChange, recalledCode, rememberCode, rememberStock } from './stock';
 import { escapeRegex, FormView } from '../pages/FormView';
 import { LoginPage } from '../pages/LoginPage';
@@ -99,9 +99,19 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
       const exact = rows.filter({ has: page.locator('td:not(.o_list_record_selector):not(.o_handle_cell)').first().filter({ hasText: new RegExp(`^\\s*${escapeRegex(text.trim())}\\s*$`, 'i') }) });
       if ((await exact.count()) === 1) rows = exact;
     }
+    // vừa tìm kiếm xong thì danh sách cũ còn hiện vài trăm ms: đợi danh sách thu về một dòng trước khi báo trùng
+    if ((await rows.count()) > 1) await expect.poll(() => rows.count(), { timeout: 8_000 }).toBe(1).catch(() => {}); // shortcut: không về 1 dòng thì báo lỗi bên dưới
     if ((await rows.count()) > 1) throw new Error(`Có ${await rows.count()} dòng khớp "${text}". Ghi đầy đủ hơn để chọn đúng một dòng.`);
     await rows.first().locator('td:not(.o_list_record_selector):not(.o_handle_cell)').first().click();
     await expect(page.locator('.o_form_view').first()).toBeVisible();
+  },
+
+  // tích ô chọn đầu dòng của mọi dòng có chữ đó (rồi dùng "bấm menu tác vụ" cho thao tác hàng loạt như Phát hành hóa đơn hàng loạt)
+  'Chọn các dòng': async ({ page, form }, text) => {
+    form.clearPicked();
+    const rows = page.locator('.o_list_renderer .o_data_row').filter({ hasText: uniqueValue(page, text) });
+    await expect(rows.first(), `Không thấy dòng có chữ "${text}" trong danh sách`).toBeVisible();
+    for (let i = 0, n = await rows.count(); i < n; i++) await rows.nth(i).locator('.o_list_record_selector input').check();
   },
 
   'Nhập': async ({ page, form }, label, value) => {
@@ -213,7 +223,9 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra trạng thái': async ({ form }, status) => form.expectStatus(status),
 
   'Kiểm tra trường': async ({ page }, label, value) => {
-    await expectFieldValue(await fieldInput(page, label), uniqueValue(page, value));
+    const field = await fieldInput(page, label);
+    if (value.trim().toLowerCase() === '{có giá trị}') return expectFieldFilled(field); // số hóa đơn, mã cơ quan thuế... do hệ thống sinh
+    await expectFieldValue(field, uniqueValue(page, value));
   },
 
   'Kiểm tra dòng': async ({ page, form }, target, value) => {
