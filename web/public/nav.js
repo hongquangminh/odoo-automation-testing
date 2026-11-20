@@ -167,7 +167,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   const role = st.role === 'admin' ? QC_ROLE.admin : st.canConfig ? QC_ROLE.own : QC_ROLE.user;
   const bar = document.createElement('nav');
   bar.className = 'qc-nav'; bar.id = 'qcNav'; bar.setAttribute('aria-label', 'Menu chính');
-  bar.innerHTML = `<a class="qc-brand" href="/">Odoo QC</a><div class="qc-sub">Test management</div>
+  bar.innerHTML = `<a class="qc-brand" href="/">Automation Test Management</a><div class="qc-sub">by A1 Consulting</div>
     <div class="qc-links">${groups.map(([g, ls]) => `<div class="qc-group">${g}</div>${ls.map(([href, name, d]) => `<a href="${href}" ${location.pathname === href ? 'aria-current="page"' : ''}>${icon(d)}${name}</a>`).join('')}`).join('')}</div>
     ${st.canConfig ? `<button type="button" class="qc-new-side alt">${qcIcon('plus')} Tạo dự án</button>` : ''}
     <div class="qc-user"><span class="qc-avatar" aria-hidden="true"></span><span class="qc-who"><b></b><small>${role}</small></span><button type="button">Đăng xuất</button></div>`;
