@@ -225,6 +225,14 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
   'Kiểm tra trường': async ({ page }, label, value) => {
     const field = await fieldInput(page, label);
     if (value.trim().toLowerCase() === '{có giá trị}') return expectFieldFilled(field); // số hóa đơn, mã cơ quan thuế... do hệ thống sinh
+    // ô tích chọn: kiểm bật/tắt, kịch bản ghi "Bật"/"Tắt" (hoặc có/không)
+    const box = (await field.evaluate((el) => el.matches('input[type="checkbox"]'))) ? field : field.locator('input[type="checkbox"]').first();
+    if (await box.count()) {
+      const on = /^(true|yes|có|bật|tích)$/i.test(value.trim());
+      if (!on && !/^(false|no|không|tắt|bỏ tích)$/i.test(value.trim())) throw new Error(`"${label}" là ô tích chọn: ghi "Bật" hoặc "Tắt", không ghi "${value}"`);
+      await expect(box).toBeChecked({ checked: on });
+      return;
+    }
     await expectFieldValue(field, uniqueValue(page, value));
   },
 
@@ -357,6 +365,12 @@ async function fieldInput(page: Page, label: string): Promise<Locator> {
       await tabs.nth(i).click();
       if (await labelEl.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) break;
     }
+  }
+  // ô địa chỉ (Đường..., Phường/Xã...) chỉ có chữ mờ trong ô, không có nhãn
+  if (!(await labelEl.isVisible())) {
+    const bare = new RegExp(`^\\s*${escapeRegex(label.replace(/\.{3}$|…$/, '').trim())}(\\.{3}|…)?\\s*$`, 'i');
+    const box = page.locator('.o_form_view input, .o_form_view textarea').and(page.getByPlaceholder(bare)).filter({ visible: true }).first();
+    if (await box.count()) return box;
   }
   await expect(labelEl, `Không thấy field có nhãn "${label}" trên màn hình`).toBeVisible({ timeout: 20_000 });
   const id =await labelEl.getAttribute('for');

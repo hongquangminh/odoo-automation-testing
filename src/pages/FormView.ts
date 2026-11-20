@@ -31,7 +31,11 @@ export class FormView {
   /** Gõ vào ô có gợi ý (many2one) và click gợi ý khớp, chờ Odoo nhận giá trị. */
   async pickAutocomplete(input: Locator, text: string, key?: string, clears = false) {
     const menu = this.page.locator('.o-autocomplete--dropdown-menu');
-    const matches = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: text });
+    // "[mã] Tên" (cách Odoo 17 hiện sản phẩm): giao diện khác hiện "Tên" rồi mã ở cuối, nên so theo tên và mã riêng
+    const coded = /^\[([^\]]+)\]\s*(.+)$/.exec(text);
+    const name = coded ? coded[2] : text;
+    let matches = menu.locator('.o-autocomplete--dropdown-item:not(.o_m2o_dropdown_option)').filter({ hasText: name });
+    if (coded) matches = matches.filter({ hasText: coded[1] });
     // Enterprise đôi khi trả danh sách rỗng (chỉ dòng Create) khi gõ lúc đang "Searching Autocomplete...": gõ lại tới khi có gợi ý
     await expect(async () => {
       await input.fill('');
@@ -44,7 +48,7 @@ export class FormView {
       throw new Error(`Không có gợi ý nào khớp "${text}"${key ? ` ở ô "${key}"` : ''}: bản ghi này chưa có trong Odoo hoặc tên khác${shown.length ? `. Gợi ý đang hiện: ${shown.slice(0, 5).join(', ')}` : ''}`);
     });
     // hasText không phân biệt hoa/thường nên so khớp chính xác và kiểm tra giá trị cũng vậy (kịch bản ghi "ncc công ty", Odoo hiện "NCC Công Ty")
-    const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(text)}\\s*$`, 'i') });
+    const exact = matches.filter({ hasText: new RegExp(`^\\s*${escapeRegex(name)}\\s*$`, 'i') });
     // không có dòng trùng hẳn thì thử theo mã sản phẩm đứng trước (trong ngoặc vuông) hoặc cuối dòng gợi ý: "XD-DV-BTD" không chọn nhầm "XD-DV-BTD2"
     const byCode = matches.filter({ hasText: new RegExp(`^\\s*((.*[^\\w-])?${escapeRegex(text)}|\\[${escapeRegex(text)}\\].*)\\s*$`, 'is') });
     const candidates = await exact.count() ? exact : (await byCode.count()) ? byCode : matches;
@@ -56,7 +60,7 @@ export class FormView {
     // ô nhiều giá trị (Lệnh chuyển hàng của Chi phí nhập kho...): chọn xong ô nhập trống và giá trị hiện thành thẻ bên cạnh
     const tags = input.locator('xpath=ancestor::*[contains(@class,"o_field_many2many_tags")][1]');
     if (await tags.count()) await expect(tags.locator('.o_tag').filter({ hasText: new RegExp(escapeRegex(text), 'i') }).first()).toBeVisible();
-    else if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(text), 'i'));
+    else if (!clears) await expect(input).toHaveValue(new RegExp(escapeRegex(name), 'i'));
     if (key) this.picked.set(key, { input, text });
   }
 
