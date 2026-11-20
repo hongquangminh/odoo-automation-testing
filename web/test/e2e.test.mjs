@@ -1859,7 +1859,7 @@ test('Chat AI nổi: nút ở mọi trang (trừ /chat), mở cửa sổ nhỏ c
   await f.locator('#q').fill('Có bao nhiêu file?');
   await f.locator('#send').click();
   await f.locator('.msg.assistant b').waitFor();
-  assert.match(await f.locator('.msg.assistant').innerText(), /Có 2 file kịch bản/);
+  await f.locator('.msg.assistant', { hasText: 'Có 2 file kịch bản' }).waitFor(); // câu trả lời stream từng đoạn: chờ đủ chữ, không đọc ngay khi <b> đầu tiên xuất hiện
   assert.equal(await f.locator('.qc-nav').count(), 0); // khung nhúng không có thanh điều hướng
   if (process.env.QC_SHOT_DIR) await page.screenshot({ path: join(process.env.QC_SHOT_DIR, 'pop-desktop.png') });
   await f.locator('#q').fill('câu đang gõ dở');

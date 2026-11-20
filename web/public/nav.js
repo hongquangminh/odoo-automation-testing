@@ -178,9 +178,9 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   const top = document.createElement('header');
   top.className = 'qc-top';
   top.innerHTML = `<button type="button" class="qc-menu alt" aria-label="Mở menu" aria-expanded="false" aria-controls="qcNav">${qcIcon('menu')}</button>
-    <label>Dự án <select id="navProject"></select></label>${st.project ? `<span class="qc-badge ${priv ? 'own' : ''}">${priv ? 'Riêng tư' : 'Dự án chung'}</span>` : ''}
-    <label>Môi trường <select id="navEnv"></select></label>
-    ${st.canConfig ? `<span class="qc-sep"></span><button type="button" class="qc-new alt" aria-label="Tạo dự án">${qcIcon('plus')}<span class="qc-new-t"> Tạo dự án</span></button>` : ''}`;
+    <div class="qc-grp"><label>Dự án <select id="navProject"></select></label>${st.project ? `<span class="qc-badge ${priv ? 'own' : ''}">${priv ? 'Riêng tư' : 'Dự án chung'}</span>` : ''}</div>
+    <div class="qc-grp"><label>Môi trường <select id="navEnv"></select></label></div>
+    ${st.canConfig ? `<button type="button" class="qc-new alt" aria-label="Tạo dự án">${qcIcon('plus')}<span class="qc-new-t"> Tạo dự án</span></button>` : ''}`;
   const fill = (id, list, cur, empty, aria) => {
     const sel = top.querySelector(id);
     sel.setAttribute('aria-label', aria);
