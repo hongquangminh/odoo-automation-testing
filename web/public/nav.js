@@ -5,6 +5,7 @@ const qcEmbed = window.top !== window && /[?&]embed=1(&|$)/.test(location.search
 if (qcEmbed) document.documentElement.classList.add('qc-embed');
 const toLogin = () => { store(NAVC, ''); location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search)); };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+const NAVV = (document.currentScript?.src || '').split('v=')[1] || ''; // bản nhớ chỉ dùng cho đúng bản nav.js đã dựng ra nó (sau deploy menu đổi thì không hiện bản cũ)
 const NAVC = 'qc_nav'; // khung điều hướng lần trước (thanh bên + thanh trên): vẽ ngay từ khung hình đầu, khỏi chờ /api/state rồi mới bật ra
 const ctx = { project: store('qc_project') || '', env: store('qc_env') || '' };
 const headers = (h) => { const x = new Headers(h); x.set('x-project', ctx.project); x.set('x-env', ctx.env); return x; };
@@ -12,7 +13,7 @@ const rawFetch = window.fetch;
 // vẽ lại khung điều hướng lần trước ngay khi trang bắt đầu (chỉ để nhìn; bản thật thay vào khi /api/state về), mục đang mở lấy theo địa chỉ trang này
 if (!qcEmbed) try {
   const c = JSON.parse(store(NAVC) || 'null');
-  if (c) {
+  if (c && c.v === NAVV) {
     document.body.insertAdjacentHTML('afterbegin', c.bar + c.top);
     document.querySelectorAll('.qc-nav a[aria-current]').forEach((a) => a.removeAttribute('aria-current'));
     document.querySelectorAll('.qc-nav .qc-links a').forEach((a) => { if (a.getAttribute('href') === location.pathname) a.setAttribute('aria-current', 'page'); });
@@ -252,7 +253,7 @@ stateReq.then((x) => x.clone()).catch((e) => { loaded(); qcNet(false); throw e; 
   skip.onclick = (e) => { e.preventDefault(); h1?.focus(); };
   document.querySelectorAll('.qc-cached').forEach((e) => e.remove());
   document.body.prepend(skip, bar, top, scrim);
-  store(NAVC, JSON.stringify({ bar: bar.outerHTML, top: top.outerHTML })); // bar/top chưa có lớp .open nên bản nhớ luôn ở trạng thái đóng
+  store(NAVC, JSON.stringify({ v: NAVV, bar: bar.outerHTML, top: top.outerHTML })); // bar/top chưa có lớp .open nên bản nhớ luôn ở trạng thái đóng
   if (st.project && st.aiEnabled && location.pathname !== '/chat') qcChatPop();
   if (!st.project) { // chưa được giao dự án nào: trạng thái trống rõ ràng thay vì để từng trang tự báo lỗi
     const b = Object.assign(document.createElement('div'), { className: 'banner qc-noproject', role: 'status', textContent: st.canConfig ? 'Bạn chưa có dự án nào. Bấm Tạo dự án ở thanh trên để bắt đầu.' : 'Tài khoản này chưa được giao dự án nào. Nhờ admin hệ thống thêm bạn vào dự án (Cấu hình → Quyền truy cập) rồi tải lại trang.' });
