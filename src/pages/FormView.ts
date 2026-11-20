@@ -145,6 +145,14 @@ export class FormView {
 
   async save() {
     await this.restorePicked();
+    // danh sách sửa ngay trên dòng: nút lưu dòng nằm trên thanh công cụ, không phải ở form
+    const rowSave = this.page.locator('.o_list_button_save');
+    if (await rowSave.isVisible()) {
+      await rowSave.click();
+      await expect(rowSave).toBeHidden();
+      this.clearPicked();
+      return;
+    }
     const save = this.page.locator('.o_form_status_indicator .o_form_button_save');
     // click có thể bị bỏ qua khi Odoo còn đang xử lý onchange của dòng vừa nhập: bấm lại tới khi lưu xong
     await expect(async () => {
