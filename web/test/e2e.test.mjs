@@ -107,6 +107,15 @@ test('Danh sách kịch bản: file có hàng trăm tag chỉ hiện vài tag + 
   await fetch(`${BASE}/api/delete?path=${path}`, { method: 'POST', headers: { cookie } }); // không làm lệch số file của test khác
 });
 
+test('Menu trái chia nhóm theo luồng việc, đủ 8 trang cũ với đường dẫn không đổi', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.qc-links');
+  assert.deepEqual(await page.locator('.qc-group').allTextContents(), ['Chạy & theo dõi', 'Tạo kịch bản', 'Trợ lý AI', 'Quản trị & trợ giúp']);
+  const hrefs = await page.locator('.qc-links a').evaluateAll((a) => a.map((x) => x.getAttribute('href')));
+  assert.deepEqual(hrefs.slice(0, 8), ['/dashboard', '/', '/results', '/editor', '/templates', '/generate', '/chat', '/ai-jobs']);
+});
+
 test('Thanh trên điện thoại gọn 1 hàng; Tạo dự án nằm trong ngăn kéo; liên kết bỏ qua menu đưa focus vào tiêu đề', async () => {
   const page = await newPage();
   await page.setViewportSize({ width: 390, height: 800 });
