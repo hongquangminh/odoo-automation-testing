@@ -4,7 +4,9 @@ import { extname } from 'node:path';
 import { BOOT } from './config.mjs';
 import { COMPAT, ICONS, lowerHtml } from './legacy.mjs';
 
-export const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.feature': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+// Biểu tượng tab: link tuyệt đối vì trang con (vd /huong-dan) cũng dùng; .ico (sizes cụ thể, không 'any' kẻo Chrome chọn nhầm .ico thay svg) cho trình duyệt cũ như Safari 12, svg cho trình duyệt mới, apple-touch-icon cho iPad/iPhone; favicon-32.png chỉ để ai/công cụ gọi trực tiếp
+const FAVICON = `<link rel="icon" href="/favicon.ico?v=${BOOT}" sizes="32x32">\n<link rel="icon" href="/favicon.svg?v=${BOOT}" type="image/svg+xml">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${BOOT}">`;
+export const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.feature': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 export const send = (res, code, body, type = 'text/plain; charset=utf-8', download) => res.writeHead(code, { 'content-type': type, ...(download && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(download)}` }) }).end(body);
 export const json = (res, data, code = 200) => send(res, code, JSON.stringify(data), 'application/json');
 export const sendFile = (res, file, download) => {
@@ -32,7 +34,7 @@ export const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const busy = (res) => json(res, { errors: ['Đang chạy test, đợi chạy xong rồi thử lại'] }, 409);
 
 /** Chèn compat.js + icons.js + giao diện chung (ui.css) sau <style> của trang để đè lên kiểu riêng; ?v= để Cloudflare không giữ bản CSS cũ. Script inline được hạ cú pháp cho Safari cũ (legacy.mjs) */
-export const withUi = (html) => lowerHtml(html).replace('</head>', () => `${COMPAT}\n${ICONS}\n<link rel="stylesheet" href="ui.css?v=${BOOT}">\n</head>`);
+export const withUi = (html) => lowerHtml(html).replace('</head>', () => `${COMPAT}\n${ICONS}\n${FAVICON}\n<link rel="stylesheet" href="ui.css?v=${BOOT}">\n</head>`);
 
 /** Request ghi (không phải GET/HEAD) có header Origin thì phải cùng host với trang này (hoặc nằm trong ALLOWED_ORIGINS, cách nhau dấu phẩy): chặn trang khác gửi form chéo (CSRF) dù cùng domain gốc. Không có Origin (curl, test) thì cho qua. */
 export const sameOriginWrite = (req) => {
