@@ -1,4 +1,4 @@
-// Khung điều hướng: sidebar trái (nhóm Kiểm thử/Quản trị, tài khoản + Đăng xuất) và thanh trên (Dự án → Môi trường, nút Tạo dự án); bố cục do ui.css quyết định, ngăn kéo trên mobile. Hết phiên (API trả 401) thì chuyển về trang đăng nhập.
+// Khung điều hướng: sidebar trái (nhóm Chạy & theo dõi / Tạo kịch bản / Trợ lý AI / Quản trị, tài khoản + Đăng xuất) và thanh trên (Dự án → Môi trường, nút Tạo dự án); bố cục do ui.css quyết định, ngăn kéo trên mobile. Hết phiên (API trả 401) thì chuyển về trang đăng nhập.
 // Dự án/môi trường đang chọn nhớ trong trình duyệt và gửi kèm mọi lời gọi API qua header x-project, x-env.
 // Chat AI nhúng trong cửa sổ nổi (iframe /chat?embed=1): bỏ khung điều hướng, ui.css gọn lại theo html.qc-embed
 const qcEmbed = window.top !== window && /[?&]embed=1(&|$)/.test(location.search);
@@ -185,8 +185,10 @@ stateReq.then((x) => x.clone()).catch((e) => { loaded(); qcNet(false); throw e; 
   store('qc_project', ctx.project); store('qc_env', ctx.env);
   if (qcEmbed) return;
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const groups = [['Kiểm thử', [['/dashboard', 'Tổng quan', '<path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-8"/>'], ['/', 'Kịch bản kiểm thử', '<polygon points="6 3 20 12 6 21"/>'], ['/results', 'Kết quả chạy', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
-    ['/templates', 'Bộ test mẫu', '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'], ['/generate', 'Sinh bằng AI', '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>'], ['/chat', 'Chat AI', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/>'], ['/editor', 'Soạn kịch bản', '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'], ['/ai-jobs', 'Việc AI', '<path d="M4 6h16M4 12h8M4 18h6"/><circle cx="17" cy="16" r="4"/><path d="M17 14v2l1 1"/>']]],
+  // Nhóm theo luồng việc của QC: xem và chạy → tạo kịch bản mới (3 cách) → hỏi AI. Đường dẫn trang giữ nguyên.
+  const groups = [['Chạy & theo dõi', [['/dashboard', 'Tổng quan', '<path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-8"/>'], ['/', 'Kịch bản kiểm thử', '<polygon points="6 3 20 12 6 21"/>'], ['/results', 'Kết quả chạy', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>']]],
+    ['Tạo kịch bản', [['/editor', 'Soạn kịch bản', '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'], ['/templates', 'Bộ test mẫu', '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'], ['/generate', 'Sinh bằng AI', '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>']]],
+    ['Trợ lý AI', [['/chat', 'Chat AI', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/>'], ['/ai-jobs', 'Việc AI', '<path d="M4 6h16M4 12h8M4 18h6"/><circle cx="17" cy="16" r="4"/><path d="M17 14v2l1 1"/>']]],
     ['Quản trị & trợ giúp', [...(st.canConfig ? [['/settings', 'Cấu hình', '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>']] : []),
       ...(st.role === 'admin' ? [['/accounts', 'Tài khoản hệ thống', '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>']] : []),
       ['/huong-dan', 'Hướng dẫn', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h0"/>']]]];
@@ -204,9 +206,9 @@ stateReq.then((x) => x.clone()).catch((e) => { loaded(); qcNet(false); throw e; 
   const top = document.createElement('header');
   top.className = 'qc-top';
   top.innerHTML = `<button type="button" class="qc-menu alt" aria-label="Mở menu" aria-expanded="false" aria-controls="qcNav">${qcIcon('menu')}</button>
-    <label>Dự án <select id="navProject"></select></label>${st.project ? `<span class="qc-badge ${priv ? 'own' : ''}">${priv ? 'Riêng tư' : 'Dự án chung'}</span>` : ''}
-    <label>Môi trường <select id="navEnv"></select></label>
-    ${st.canConfig ? `<span class="qc-sep"></span><button type="button" class="qc-new alt" aria-label="Tạo dự án">${qcIcon('plus')}<span class="qc-new-t"> Tạo dự án</span></button>` : ''}`;
+    <div class="qc-grp"><label>Dự án <select id="navProject"></select></label>${st.project ? `<span class="qc-badge ${priv ? 'own' : ''}">${priv ? 'Riêng tư' : 'Dự án chung'}</span>` : ''}</div>
+    <div class="qc-grp"><label>Môi trường <select id="navEnv"></select></label></div>
+    ${st.canConfig ? `<button type="button" class="qc-new alt" aria-label="Tạo dự án">${qcIcon('plus')}<span class="qc-new-t"> Tạo dự án</span></button>` : ''}`;
   const fill = (id, list, cur, empty, aria) => {
     const sel = top.querySelector(id);
     sel.setAttribute('aria-label', aria);

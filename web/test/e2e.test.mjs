@@ -107,6 +107,15 @@ test('Danh sách kịch bản: file có hàng trăm tag chỉ hiện vài tag + 
   await fetch(`${BASE}/api/delete?path=${path}`, { method: 'POST', headers: { cookie } }); // không làm lệch số file của test khác
 });
 
+test('Menu trái chia nhóm theo luồng việc, đủ 8 trang cũ với đường dẫn không đổi', async () => {
+  const page = await newPage();
+  await page.goto(BASE + '/');
+  await page.waitForSelector('.qc-links');
+  assert.deepEqual(await page.locator('.qc-group').allTextContents(), ['Chạy & theo dõi', 'Tạo kịch bản', 'Trợ lý AI', 'Quản trị & trợ giúp']);
+  const hrefs = await page.locator('.qc-links a').evaluateAll((a) => a.map((x) => x.getAttribute('href')));
+  assert.deepEqual(hrefs.slice(0, 8), ['/dashboard', '/', '/results', '/editor', '/templates', '/generate', '/chat', '/ai-jobs']);
+});
+
 test('Thanh trên điện thoại gọn 1 hàng; Tạo dự án nằm trong ngăn kéo; liên kết bỏ qua menu đưa focus vào tiêu đề', async () => {
   const page = await newPage();
   await page.setViewportSize({ width: 390, height: 800 });
@@ -1869,8 +1878,8 @@ test('Chat AI nổi: nút ở mọi trang (trừ /chat), mở cửa sổ nhỏ c
   const f = page.frameLocator('.qc-pop iframe');
   await f.locator('#q').fill('Có bao nhiêu file?');
   await f.locator('#send').click();
-  await f.locator('.msg.assistant', { hasText: 'Có 2 file kịch bản' }).waitFor(); // đợi câu trả lời đủ chữ (chữ đậm hiện từ giữa luồng)
-  assert.match(await f.locator('.msg.assistant').innerText(), /Có 2 file kịch bản/);
+  await f.locator('.msg.assistant b').waitFor();
+  await f.locator('.msg.assistant', { hasText: 'Có 2 file kịch bản' }).waitFor(); // câu trả lời stream từng đoạn: chờ đủ chữ, không đọc ngay khi <b> đầu tiên xuất hiện
   assert.equal(await f.locator('.qc-nav').count(), 0); // khung nhúng không có thanh điều hướng
   if (process.env.QC_SHOT_DIR) await page.screenshot({ path: join(process.env.QC_SHOT_DIR, 'pop-desktop.png') });
   await f.locator('#q').fill('câu đang gõ dở');
