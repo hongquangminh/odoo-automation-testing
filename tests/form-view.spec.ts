@@ -188,6 +188,8 @@ test.describe('parseQty (#195)', () => {
   });
 });
 
+test.use({ storageState: { cookies: [], origins: [] } });
+
 test('form trong hộp thoại: trạng thái đọc ở hộp thoại, Lưu ở chân hộp thoại (Hóa đơn thuế sau "Tạo hóa đơn thuế")', async ({ page }) => {
   await page.setContent(`
     <div class="o_form_view"><div class="o_statusbar_status"><button class="o_arrow_button_current">Đã vào sổ</button></div></div>
