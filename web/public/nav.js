@@ -3,11 +3,23 @@
 // Chat AI nhúng trong cửa sổ nổi (iframe /chat?embed=1): bỏ khung điều hướng, ui.css gọn lại theo html.qc-embed
 const qcEmbed = window.top !== window && /[?&]embed=1(&|$)/.test(location.search);
 if (qcEmbed) document.documentElement.classList.add('qc-embed');
-const toLogin = () => location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search));
+const toLogin = () => { store(NAVC, ''); location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search)); };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+const NAVV = (document.currentScript?.src || '').split('v=')[1] || ''; // bản nhớ chỉ dùng cho đúng bản nav.js đã dựng ra nó (sau deploy menu đổi thì không hiện bản cũ)
+const NAVC = 'qc_nav'; // khung điều hướng lần trước (thanh bên + thanh trên): vẽ ngay từ khung hình đầu, khỏi chờ /api/state rồi mới bật ra
 const ctx = { project: store('qc_project') || '', env: store('qc_env') || '' };
 const headers = (h) => { const x = new Headers(h); x.set('x-project', ctx.project); x.set('x-env', ctx.env); return x; };
 const rawFetch = window.fetch;
+// vẽ lại khung điều hướng lần trước ngay khi trang bắt đầu (chỉ để nhìn; bản thật thay vào khi /api/state về), mục đang mở lấy theo địa chỉ trang này
+if (!qcEmbed) try {
+  const c = JSON.parse(store(NAVC) || 'null');
+  if (c && c.v === NAVV) {
+    document.body.insertAdjacentHTML('afterbegin', c.bar + c.top);
+    document.querySelectorAll('.qc-nav a[aria-current]').forEach((a) => a.removeAttribute('aria-current'));
+    document.querySelectorAll('.qc-nav .qc-links a').forEach((a) => { if (a.getAttribute('href') === location.pathname) a.setAttribute('aria-current', 'page'); });
+    document.querySelectorAll('.qc-nav, .qc-top').forEach((e) => e.classList.add('qc-cached'));
+  }
+} catch { store(NAVC, ''); }
 let qcUser = ''; // tài khoản đang đăng nhập (biết sau khi /api/state trả lời), để đăng nhập lại đúng tài khoản khi hết phiên
 // Mất mạng: báo bằng dải đỏ ngay dưới thanh trên; nội dung đang nhập vẫn nằm trên trang, có mạng lại là tự ẩn
 let netBar;
@@ -42,9 +54,17 @@ function sessionExpired() {
   d.showModal();
   d.querySelector(qcUser ? '#qcLp' : '#qcLu').focus();
 }
+// /api/state là lời gọi nặng nhất và mọi trang đều gọi ngay khi mở (nav.js một lần, trang một lần): lời gọi đầu của trang dùng lại kết quả nav.js đã tải
+const stateReq = rawFetch('/api/state', { headers: headers() });
+let spare = stateReq;
+const expire = () => setTimeout(() => { spare = null; }, 0); // chỉ dùng lại khi lời gọi của trang đến trước lúc nav.js nhận xong, về sau luôn tải mới
+stateReq.then(expire, expire);
 window.fetch = async (url, opts = {}) => {
   let r;
-  try { r = await rawFetch(url, { ...opts, headers: headers(opts.headers) }); } catch (e) { qcNet(false); throw e; }
+  const isState = !opts.method && /^\/?api\/state$/.test(String(url));
+  const reuse = isState && spare, first = spare;
+  if (isState) spare = null;
+  try { r = reuse ? await first.then((x) => x.clone()) : await rawFetch(url, { ...opts, headers: headers(opts.headers) }); } catch (e) { qcNet(false); throw e; }
   qcNet(true);
   if (r.status === 401) sessionExpired();
   return r;
@@ -146,9 +166,18 @@ window.qcConfirm = ({ title, text, ok, danger }) => new Promise((done) => {
 const leaveOk = async () => (window.qcGuard ? window.qcGuard() : true);
 const QC_ROLE = { admin: 'Admin hệ thống', own: 'Admin dự án', user: 'User' };
 // trong lúc chờ /api/state (quá 0,25 giây) làm mờ và khoá nội dung trang để không thao tác nhầm khi chưa biết dự án/môi trường
+document.documentElement.classList.add('qc-skel');
 const loadingTimer = setTimeout(() => document.documentElement.classList.add('qc-loading'), 250);
-const loaded = () => { clearTimeout(loadingTimer); document.documentElement.classList.remove('qc-loading'); };
-rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(false); throw e; }).then((r) => (r.status === 401 ? toLogin() : r.json())).then((st) => {
+// khung chờ (qc-skel) ở lại tới khi trang vẽ xong dữ liệu thật: hết thay đổi nội dung 150ms thì gỡ, chậm nhất 4 giây (máy yếu/dữ liệu lớn vẽ lâu hơn 1 nhịp)
+const skelOff = () => {
+  let t;
+  const done = () => { mo.disconnect(); clearTimeout(t); document.documentElement.classList.remove('qc-skel'); };
+  const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 150); });
+  mo.observe(document.body, { childList: true, subtree: true });
+  t = setTimeout(done, 400); setTimeout(done, 4000);
+};
+const loaded = () => { clearTimeout(loadingTimer); document.documentElement.classList.remove('qc-loading'); skelOff(); };
+stateReq.then((x) => x.clone()).catch((e) => { loaded(); qcNet(false); throw e; }).then((r) => (r.status === 401 ? toLogin() : r.json())).then((st) => {
   loaded();
   if (!st) return;
   qcUser = st.user;
@@ -197,6 +226,7 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   bar.querySelector('.qc-new-side')?.addEventListener('click', () => { toggle(false); qcNewProject(); }); // màn hình hẹp: nút nằm trong ngăn kéo
   bar.querySelector('.qc-user button').onclick = async () => {
     if (!await leaveOk()) return;
+    store(NAVC, '');
     await rawFetch('/api/logout', { method: 'POST' });
     location.assign('/login');
   };
@@ -221,7 +251,9 @@ rawFetch('/api/state', { headers: headers() }).catch((e) => { loaded(); qcNet(fa
   const skip = Object.assign(document.createElement('a'), { className: 'qc-skip', href: '#' + (h1?.id || ''), textContent: 'Bỏ qua menu, tới nội dung' });
   skip.hidden = !h1;
   skip.onclick = (e) => { e.preventDefault(); h1?.focus(); };
+  document.querySelectorAll('.qc-cached').forEach((e) => e.remove());
   document.body.prepend(skip, bar, top, scrim);
+  store(NAVC, JSON.stringify({ v: NAVV, bar: bar.outerHTML, top: top.outerHTML })); // bar/top chưa có lớp .open nên bản nhớ luôn ở trạng thái đóng
   if (st.project && st.aiEnabled && location.pathname !== '/chat') qcChatPop();
   if (!st.project) { // chưa được giao dự án nào: trạng thái trống rõ ràng thay vì để từng trang tự báo lỗi
     const b = Object.assign(document.createElement('div'), { className: 'banner qc-noproject', role: 'status', textContent: st.canConfig ? 'Bạn chưa có dự án nào. Bấm Tạo dự án ở thanh trên để bắt đầu.' : 'Tài khoản này chưa được giao dự án nào. Nhờ admin hệ thống thêm bạn vào dự án (Cấu hình → Quyền truy cập) rồi tải lại trang.' });

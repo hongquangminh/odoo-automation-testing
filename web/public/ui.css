@@ -125,7 +125,10 @@ html body.login { margin: 0 auto; padding: 12vh 20px 40px; }
 /* Trạng thái toàn trang (nav.js): mất mạng, đang tải, hộp đăng nhập lại khi hết phiên, hộp 3 lựa chọn cho nội dung chưa lưu */
 .qc-net { position: fixed; z-index: 40; left: var(--side-w); right: 0; top: 64px; background: #fff0f0; color: var(--bad); border-bottom: 1px solid #f0b4b4; padding: 8px 40px; font-weight: 600; font-size: 14px; }
 .qc-net[hidden] { display: none; }
-html.qc-loading body > :not(.qc-nav, .qc-top, .qc-scrim, script, dialog) { opacity: .5; pointer-events: none; }
+/* chờ /api/state: không làm mờ nội dung (làm nhấp nháy), chỉ khoá thao tác và chạy vạch tiến trình mảnh trên đầu trang */
+html.qc-loading body > :not(.qc-nav, .qc-top, .qc-scrim, script, dialog) { pointer-events: none; }
+html.qc-loading::after { content: ''; position: fixed; top: 0; left: 0; z-index: 60; width: 35%; height: 3px; background: var(--brand); animation: qc-bar 1s ease-in-out infinite; }
+@keyframes qc-bar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .qc-dlg p { margin: 10px 0 0; overflow-wrap: anywhere; }
 .qc-dlg .acts { flex-wrap: wrap; }
 dialog .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
@@ -153,6 +156,7 @@ dialog { box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto;
 
 /* Bố cục trang chung (handoff): tiêu đề + nút hành động, số liệu, chip lọc, thẻ bảng, trạng thái, menu thả xuống, thẻ lần chạy */
 .pg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 20px; }
+.pg-head > :first-child { flex: 1 1 280px; min-width: 0; } /* dòng mô tả (nạp sau) tự xuống dòng trong cột trái, không làm cụm nút bị đẩy xuống hàng dưới */
 .pg-head h1 { margin: 4px 0 6px; font-size: 28px; letter-spacing: -.02em; }
 .pg-head p { margin: 0; }
 .pg-eyebrow { font-size: 11px !important; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -433,3 +437,20 @@ html.qc-embed #clear { padding: 4px 10px; font-size: 12px; }
 html.qc-embed body { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
 html.qc-embed #log { flex: 1 0 auto; }
 html.qc-embed #ask { margin-top: auto; }
+
+/* Mượt khi mở trang và chuyển trang (nav.js dựng khung từ bản nhớ, chuyển trang cùng nguồn mờ dần thay vì chớp trắng) */
+@keyframes qc-shim { to { background-position: -200% 0; } }
+/* khung chờ giữ đúng chỗ của khối sẽ vẽ sau khi có dữ liệu để nội dung bên dưới không bị đẩy xuống; chỉ hiện lúc html.qc-skel (nav.js), khối rỗng thật thì không bị kẹt */
+html.qc-skel .stats:empty::before, html.qc-skel .chips:empty::before, html.qc-skel tbody:empty::before { content: ''; display: block; flex: 1 1 100%; border-radius: 10px; background: linear-gradient(90deg, #ececec 30%, #f7f7f7 50%, #ececec 70%) 0 0 / 200% 100%; animation: qc-shim 1.3s linear infinite; }
+html.qc-skel .stats:empty::before { height: 59px; }
+html.qc-skel .chips:empty::before { height: 76px; }
+html.qc-skel tbody:empty::before { display: table-cell; width: 100vw; height: 300px; border-radius: 0; }
+html.qc-skel .selection { opacity: 0; } /* thanh chạy ở cuối bảng: bảng còn khung chờ thì nó nằm giữa trang rồi nhảy xuống đáy, nên ẩn tới khi có dữ liệu */
+#ctx:empty { min-height: 1.5em; }
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .14s; }
+@media (min-width: 861px) { .qc-nav { view-transition-name: qc-nav; } }
+.qc-top { view-transition-name: qc-top; }
+@media (max-width: 860px) { #ctx.ctx2:empty { min-height: 3em; } }
+@media (max-width: 640px) { html.qc-skel .stats:empty::before { height: 134px; } html.qc-skel .chips:empty::before { height: 148px; } html.qc-skel tbody:empty::before { display: block; width: auto; height: 240px; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
