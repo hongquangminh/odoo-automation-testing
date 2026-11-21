@@ -187,3 +187,18 @@ test.describe('parseQty (#195)', () => {
     expect(() => parseQty('NaN')).toThrow(/NaN/);
   });
 });
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+test('form trong hộp thoại: trạng thái đọc ở hộp thoại, Lưu ở chân hộp thoại (Hóa đơn thuế sau "Tạo hóa đơn thuế")', async ({ page }) => {
+  await page.setContent(`
+    <div class="o_form_view"><div class="o_statusbar_status"><button class="o_arrow_button_current">Đã vào sổ</button></div></div>
+    <div class="modal" style="display:block"><div class="o_form_view"><div class="o_statusbar_status"><button class="o_arrow_button_current">Nháp</button></div></div>
+      <footer><button class="o_form_button_save" onclick="this.style.display='none'">Lưu</button></footer></div>`);
+  const form = new FormView(page);
+  await form.expectStatus('Nháp'); // hộp thoại, không phải form phía sau
+  await form.save();
+  await expect(page.locator('.o_form_button_save')).toBeHidden();
+  await page.locator('.modal').evaluate((el) => el.remove());
+  await form.expectStatus('Đã vào sổ'); // hộp thoại đóng thì về form chính
+});

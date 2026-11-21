@@ -22,6 +22,11 @@ export async function expectFieldValue(field: Locator, value: string, timeout = 
   }, { timeout }).toBe(want);
 }
 
+/** Giá trị do hệ thống sinh ra (số hóa đơn, mã cơ quan thuế...) không biết trước: chỉ cần ô có chữ. */
+export async function expectFieldFilled(field: Locator, timeout = 10_000) {
+  await expect.poll(async () => (await shownValue(field)).trim().length, { timeout }).toBeGreaterThan(0);
+}
+
 /** So sánh số đầy đủ, chấp nhận dấu phân nhóm en-US và số 0 thập phân mà Odoo hiển thị. */
 function comparable(value: string): string {
   const text = value.replace(/\s+/g, ' ').trim().toLowerCase(); // chữ hoa/thường không tính: kịch bản ghi "NCC công ty", Odoo hiện "NCC Công Ty"

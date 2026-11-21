@@ -149,6 +149,16 @@ export class FormView {
 
   async save() {
     await this.restorePicked();
+    // form mở trong hộp thoại (Hóa đơn thuế sau "Tạo hóa đơn thuế"): nút Lưu nằm ở chân hộp thoại
+    const dialogSave = this.page.locator('.modal:visible footer .o_form_button_save');
+    if (await dialogSave.count()) {
+      await expect(async () => {
+        if (await dialogSave.isVisible()) await dialogSave.click({ timeout: 3_000 });
+        await expect(dialogSave).toBeHidden({ timeout: 3_000 });
+      }).toPass({ timeout: 20_000 });
+      this.clearPicked();
+      return;
+    }
     // danh sách sửa ngay trên dòng: nút lưu dòng nằm trên thanh công cụ, không phải ở form
     const rowSave = this.page.locator('.o_list_button_save');
     if (await rowSave.isVisible()) {
@@ -168,7 +178,12 @@ export class FormView {
 
   async expectStatus(text: string | RegExp) {
     // 30s: sau nút Confirm/Validate/Reverse, Odoo Enterprise chậm có khi xử lý hơn 10s mới đổi trạng thái
-    await expect(this.root.locator('.o_statusbar_status .o_arrow_button_current')).toHaveText(text, { timeout: 30_000 });
+    // form trong hộp thoại thì thanh trạng thái của nó, không phải của form nằm sau lớp phủ; hộp thoại hiện chậm sau khi bấm nút nên chọn lại ở mỗi lần thử
+    await expect(async () => {
+      const dialog = this.page.locator('.modal:visible .o_form_view');
+      const form = (await dialog.count()) ? dialog.last() : this.root;
+      await expect(form.locator('.o_statusbar_status .o_arrow_button_current')).toHaveText(text, { timeout: 1_000 });
+    }).toPass({ timeout: 30_000, intervals: [250, 500, 1_000] });
   }
 
   /** ID bản ghi lấy từ URL: 18+ là /odoo/action-sale.action_quotations/42, 17 là /web#id=42&... → 42. */
