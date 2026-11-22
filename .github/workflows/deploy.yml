@@ -138,8 +138,35 @@ jobs:
           push: false
           cache-from: type=gha
 
-  deploy:
+  fresh:
+    # Kiểm tra commit cũ TRƯỚC khi vào hàng deploy-production. GitHub chỉ giữ MỘT job chờ mỗi nhóm concurrency: job đến sau thay chỗ job đang chờ.
+    # Nếu chỉ kiểm trong job deploy, deploy của commit cũ (build xong muộn) vào hàng sau, đẩy deploy của commit mới ra (bị huỷ) rồi tự bỏ qua
+    # vì đã cũ, kết quả không bản nào lên VPS (run #541/#542). Kiểm ở đây thì commit cũ không vào hàng.
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      stale: ${{ steps.check.outputs.stale }}
+    steps:
+      - name: Bỏ qua nếu main đã có commit mới hơn
+        id: check
+        # Re-run (run_attempt > 1) là quay về bản cũ có chủ đích (docs/admin/CI-CD.md) nên không kiểm. Lỗi gọi API thì vẫn deploy (fail-open).
+        if: github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha 2>/dev/null) || head=""
+          if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::main đã ở ${head:0:7}, bỏ qua deploy ${GITHUB_SHA:0:7}; lần chạy của commit mới sẽ deploy"
+          fi
+
+  deploy:
+    needs: [build, fresh]
+    # Commit cũ không vào hàng deploy-production (xem job fresh). Bước fresh trong job vẫn kiểm lại sau khi được duyệt, vì có thể đã có merge mới lúc chờ duyệt.
+    if: needs.fresh.outputs.stale != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -154,7 +181,7 @@ jobs:
     steps:
       - name: Bỏ qua nếu main đã có commit mới hơn
         id: fresh
-        # Các lần merge chạy song song: lần cũ xong sau không được ghi đè bản mới hơn trên VPS. Lần chạy của commit mới sẽ deploy.
+        # Kiểm lại sau khi được duyệt (lúc chờ duyệt có thể đã có merge mới): bản cũ không được ghi đè bản mới hơn trên VPS.
         # Re-run (run_attempt > 1) là quay về bản cũ có chủ đích (docs/admin/CI-CD.md) nên không kiểm. Lỗi gọi API thì vẫn deploy như trước.
         if: github.run_attempt == 1
         env:

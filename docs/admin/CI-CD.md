@@ -63,7 +63,7 @@ Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lầ
 - Chỉ nhánh `main` build image và deploy. Bấm **Run workflow** ở nhánh khác chỉ chạy test, không đổi production.
 - Environment `production` bật **Required reviewers** và chỉ cho nhánh `main` deploy (**Deployment branches**): mỗi lần merge, job deploy chờ anh bấm **Approve**.
 - Mỗi lúc chỉ một deploy vào VPS (`concurrency: deploy-production`, không huỷ lần đang chạy); lần sau xếp hàng.
-- Mỗi lần merge chạy test và build ngay, không chờ lần deploy trước được duyệt. Lúc tới lượt deploy, nếu `main` đã có commit mới hơn thì job deploy **bỏ qua** (xanh, có ghi chú) để bản cũ không ghi đè bản mới; lần chạy của commit mới sẽ deploy. Vì vậy khi nhiều PR merge sát nhau, chỉ cần duyệt lần deploy của commit mới nhất. Re-run job deploy (quay về bản cũ) không bị kiểm tra này chặn.
+- Mỗi lần merge chạy test và build ngay, không chờ lần deploy trước được duyệt. Sau khi build, job `fresh` kiểm tra: nếu `main` đã có commit mới hơn thì job deploy của lần chạy này **bị bỏ qua** ngay, không vào hàng chờ duyệt, để không chiếm chỗ deploy của commit mới (GitHub chỉ giữ một job chờ trong hàng). Sau khi được duyệt, job deploy kiểm lại một lần nữa (có thể đã có merge mới lúc chờ duyệt). Bản cũ không bao giờ ghi đè bản mới; lần chạy của commit mới sẽ deploy. Vì vậy khi nhiều PR merge sát nhau, chỉ cần duyệt lần deploy của commit mới nhất. Re-run job deploy (quay về bản cũ) không bị kiểm tra này chặn.
 - Chỉ SSH vào đúng VPS có host key trong `VPS_KNOWN_HOSTS`; thiếu secret này job deploy dừng ngay.
 
 ## Nâng phiên bản Playwright
