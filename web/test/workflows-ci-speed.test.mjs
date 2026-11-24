@@ -64,6 +64,21 @@ test('deploy: mọi bước đụng VPS đều bị bỏ qua khi main đã có c
   }
 });
 
+// #541/#542: GitHub chỉ giữ một job chờ mỗi nhóm concurrency, job đến sau thay chỗ job đang chờ. Kiểm "đã cũ" chỉ trong job deploy thì deploy
+// của commit cũ vào hàng sau, đẩy deploy của commit mới ra rồi tự bỏ qua: không bản nào lên VPS. Phải kiểm ở job riêng, trước khi vào hàng.
+test('deploy: commit cũ bị loại ở job fresh, trước khi vào hàng deploy-production', () => {
+  const f = job('fresh');
+  assert.match(f, /needs: build/);
+  assert.doesNotMatch(f, /\n    concurrency:/, 'job fresh không được vào hàng deploy');
+  assert.doesNotMatch(f, /\n    environment:/, 'job fresh không chờ duyệt');
+  assert.match(f, /stale: \$\{\{ steps\.check\.outputs\.stale \}\}/);
+  assert.match(f, /if: github\.run_attempt == 1/, 're-run để quay về bản cũ không bị chặn');
+  const head = job('deploy').split('\n    steps:')[0];
+  assert.match(head, /needs: \[build, fresh\]/);
+  assert.match(head, /\n    if: needs\.fresh\.outputs\.stale != 'true'/, 'deploy của commit cũ phải bị bỏ qua ở cấp job');
+  assert.equal(steps('fresh')[0].script.trim(), steps('deploy')[0].script.trim(), 'hai chỗ kiểm phải cùng một logic');
+});
+
 const fresh = (head, { fail = false } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'fresh-'));
   try {

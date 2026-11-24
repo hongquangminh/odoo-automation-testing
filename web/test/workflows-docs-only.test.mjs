@@ -64,5 +64,6 @@ test('không phải PR (push, chạy tay): docs_only=false, không gọi API, jo
 test('chuỗi test → build → deploy không phụ thuộc job nào có thể bị bỏ qua trên push', () => {
   assert.doesNotMatch(job('build').split('\n    steps:')[0], /needs: \[?[^\n]*changes/);
   assert.match(job('build'), /needs: test/);
-  assert.match(job('deploy'), /needs: build/);
+  assert.match(job('deploy'), /needs: \[build, fresh\]/);
+  assert.match(job('fresh'), /needs: build/);
 });
