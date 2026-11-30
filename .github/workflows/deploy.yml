@@ -222,9 +222,10 @@ jobs:
           CFG
       - name: Chép docker-compose.yml và script migrate lên VPS (ghim image theo mã commit)
         if: steps.fresh.outputs.stale != 'true'
-        # VPS chạy đúng image của commit này thay vì :latest; Re-run job deploy của lần chạy cũ là quay về bản đó.
+        # VPS chạy đúng image của commit này thay vì :latest. Tên image lấy từ repo đang chạy (như bước build đẩy lên), không phụ thuộc tên ghi cứng trong compose: repo đổi chủ không làm bước ghim đỏ.
+        # Re-run job deploy của lần chạy cũ là quay về bản đó.
         run: |
-          sed "s|^\(    image: $IMAGE\):latest$|\1:$GITHUB_SHA|" docker-compose.yml > "$RUNNER_TEMP/docker-compose.yml"
+          sed "s|^\(    image: \)ghcr\.io/[^:]*:latest$|\1$IMAGE:$GITHUB_SHA|" docker-compose.yml > "$RUNNER_TEMP/docker-compose.yml"
           grep -qx "    image: $IMAGE:$GITHUB_SHA" "$RUNNER_TEMP/docker-compose.yml" || { echo "::error::Không ghim được image trong docker-compose.yml"; exit 1; }
           ssh vps "mkdir -p '$DEPLOY_PATH'"
           # giữ compose của lần deploy trước để quay về nếu kiểm tra sau deploy đỏ; chưa có (deploy đầu tiên) thì bỏ qua
