@@ -12,7 +12,7 @@ Mỗi lần test chạy 1 trình duyệt Chromium thật trong vài phút, nên 
 ## 1. Chạy bằng Docker Compose
 
 ```bash
-git clone https://github.com/m4x-solutions/odoo-automation-testing.git
+git clone https://github.com/hongquangminh/odoo-automation-testing.git
 cd odoo-automation-testing
 cp .env.example .env     # điền WEB_PASSWORD, ADMIN_PASSWORD (+ ODOO_* làm mặc định nếu muốn)
 docker compose up -d --build
