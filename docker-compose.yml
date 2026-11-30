@@ -2,7 +2,7 @@
 # CI/CD (docs/admin/CI-CD.md) chỉ pull image từ GHCR, không build trên VPS.
 services:
   qc-web:
-    image: ghcr.io/m4x-solutions/odoo-automation-testing:latest
+    image: ghcr.io/hongquangminh/odoo-automation-testing:latest
     build: .
     restart: unless-stopped
     env_file: .env # WEB_PASSWORD, ADMIN_PASSWORD (+ giá trị mặc định ODOO_*, ANTHROPIC_API_KEY; sửa được trên trang Cấu hình)
