@@ -50,9 +50,9 @@ jobs:
 
   test:
     needs: changes
-    # Runner tự host chạy code của nhánh: PR từ fork không được chạy (repo private nên thường không có)
-    # always(): changes bị bỏ qua (push/chạy tay) hoặc lỗi thì vẫn chạy test
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.changes.outputs.docs_only != 'true'
+    # PR từ fork cũng chạy: test là check bắt buộc của ruleset main, job bị bỏ qua tính là đạt. An toàn vì sự kiện pull_request
+    # (token chỉ đọc, không có secrets) trên runner GitHub. always(): changes bị bỏ qua (push/chạy tay) hoặc lỗi thì vẫn chạy test
+    if: always() && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30 # treo thì dừng sớm thay vì chạy tới 6 giờ mặc định
     # Chạy trong đúng image của Dockerfile (Node, Chromium và gói OS giống production): không phải cài Chromium/gói OS mỗi lần.
@@ -125,8 +125,8 @@ jobs:
   build-pr:
     needs: changes
     # PR cùng repo: chỉ build thử để bắt lỗi Dockerfile trước khi merge. Không push, không login GHCR, không deploy.
-    # PR từ fork không chạy (runner không tin code lạ). PR đọc được cache từ nhánh đích (main) và từ chính PR; job này chỉ cấu hình đọc cache, không ghi.
-    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.docs_only != 'true'
+    # PR từ fork cũng chạy (check bắt buộc, xem job test). PR đọc được cache từ nhánh đích (main) và từ chính PR; job này chỉ cấu hình đọc cache, không ghi.
+    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
