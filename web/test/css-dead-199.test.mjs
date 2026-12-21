@@ -23,8 +23,9 @@ test('trên trình duyệt: biến màu của mọi trang (đã chèn ui.css sau
   browser ??= await chromium.launch();
   const bad = [];
   for (const f of pages) {
-    const page = await browser.newPage();
-    const html = pub(f).replace('</head>', () => '</head>').replace(/<script[\s\S]*?<\/script>/g, '').replace('</head>', () => `<style>${pub('ui.css')}</style></head>`);
+    // Tắt JavaScript thay vì lọc thẻ <script> bằng regex (CodeQL: lọc HTML bằng regex không đủ); test chỉ cần CSS
+    const page = await browser.newPage({ javaScriptEnabled: false });
+    const html = pub(f).replace('</head>', () => `<style>${pub('ui.css')}</style></head>`);
     await page.setContent(html);
     const got = await page.evaluate((names) => Object.fromEntries(names.map((n) => [n, getComputedStyle(document.documentElement).getPropertyValue(n).trim()])), Object.keys(uiVars));
     for (const [k, v] of Object.entries(uiVars)) if (got[k] !== v) bad.push(`${f}:${k} ${got[k]} ≠ ${v}`);
