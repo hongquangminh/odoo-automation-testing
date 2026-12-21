@@ -103,3 +103,15 @@ test('dependabot không tự nâng Playwright (phải nâng cùng Dockerfile và
   for (const eco of ['github-actions', 'npm']) assert.match(d, new RegExp(`package-ecosystem: ${eco}`));
   assert.match(d, /dependency-name: '@playwright\/test'/);
 });
+
+// Repo public + ruleset bắt buộc check test/build-pr: job bị bỏ qua tính là đạt, nên PR từ fork phải chạy thật, không thì merge được khi chưa test.
+// An toàn vì sự kiện là pull_request (không phải pull_request_target): token chỉ đọc, không có secrets, runner GitHub (không còn runner tự host).
+test('PR từ fork vẫn chạy test và build-pr (check bắt buộc không được đạt nhờ bị bỏ qua)', () => {
+  assert.doesNotMatch(src, /\n  pull_request_target:/, 'không dùng pull_request_target (lộ secrets cho code fork)');
+  for (const name of ['test', 'build-pr']) {
+    const cond = /\n    if: (.*)/.exec(job(name))[1];
+    assert.doesNotMatch(cond, /head\.repo\.full_name/, `job ${name} không được bỏ qua PR từ fork`);
+    assert.doesNotMatch(job(name), /secrets\./, `job ${name} chạy cả code fork nên không được đọc secrets`);
+    assert.doesNotMatch(job(name), /runs-on: (?!ubuntu-latest)/, `job ${name} chạy code fork trên runner GitHub`);
+  }
+});

@@ -1,4 +1,4 @@
-# CI/CD: merge vào `main` là tự deploy
+# CI/CD: merge vào `main` là test, build rồi deploy (sau khi duyệt)
 
 Workflow `.github/workflows/deploy.yml`:
 
@@ -65,6 +65,26 @@ Không cần token GHCR: workflow dùng `GITHUB_TOKEN` tự cấp cho mỗi lầ
 - Mỗi lúc chỉ một deploy vào VPS (`concurrency: deploy-production`, không huỷ lần đang chạy); lần sau xếp hàng.
 - Mỗi lần merge chạy test và build ngay, không chờ lần deploy trước xong. Sau khi build, job `fresh` kiểm tra: nếu `main` đã có commit mới hơn thì job deploy của lần chạy này **bị bỏ qua** ngay, không vào hàng chờ, để không chiếm chỗ deploy của commit mới (GitHub chỉ giữ một job chờ trong hàng). Khi job deploy bắt đầu chạy, nó kiểm lại một lần nữa (có thể đã có merge mới lúc chờ trong hàng, hoặc lúc chờ người duyệt). Bản cũ không bao giờ ghi đè bản mới; lần chạy của commit mới sẽ deploy. Vì vậy khi nhiều PR merge sát nhau, chỉ lần deploy của commit mới nhất chạy. Re-run job deploy (quay về bản cũ) không bị kiểm tra này chặn.
 - Chỉ SSH vào đúng VPS có host key trong `VPS_KNOWN_HOSTS`; thiếu secret này job deploy dừng ngay.
+
+## Bảo vệ nhánh `main` và bảo mật repo
+
+Repo public nên các mục dưới đây dùng miễn phí. Cài một lần, ở Settings của repo.
+
+**Ruleset cho `main`** (Settings → Rules → Rulesets → New ruleset → New branch ruleset):
+- Tên: `Bảo vệ main: PR và CI xanh`. Enforcement: **Active**. Target branches: **Include default branch**.
+- Bật **Require a pull request before merging**, *Required approvals* = 0 (một người tự merge được).
+- Bật **Require status checks to pass**, thêm 3 check của GitHub Actions: `changes`, `test`, `build-pr`.
+  - Không thêm `smoke (19)` (Odoo matrix): workflow đó chỉ chạy khi PR sửa engine/templates, PR khác sẽ kẹt chờ check không bao giờ có.
+  - PR chỉ sửa `.md` bỏ qua `test`/`build-pr`; GitHub tính job bị bỏ qua là đạt nên vẫn merge được.
+- Để trống *Bypass list*: kể cả admin cũng phải qua PR, không push thẳng lên `main`.
+- Ruleset `Copilot review for default branch` đang có giữ nguyên (chặn xoá nhánh, force-push).
+
+PR từ fork cũng chạy `test` và `build-pr` (không thì check bắt buộc đạt nhờ bị bỏ qua). An toàn vì sự kiện là `pull_request`: token chỉ đọc, không có secrets, chạy trên runner của GitHub. Lần đầu một người lạ mở PR, GitHub chờ anh bấm **Approve and run** mới chạy workflow. Không đổi sang `pull_request_target` (lộ secrets cho code fork); `web/test/workflows-ci-speed.test.mjs` chặn việc này.
+
+**Quét bảo mật** (Settings → Advanced Security):
+- **Dependabot alerts**: bật. Cảnh báo không áp dụng thì *Dismiss* kèm lý do, không tắt cả mục.
+- **Secret scanning** và **Push protection**: bật. Push chứa key/mật khẩu bị chặn ngay lúc push.
+- **Code scanning → CodeQL analysis → Set up → Default**: quét JavaScript/TypeScript và workflow Actions mỗi lần push/PR vào `main` và hằng tuần. Kết quả ở tab *Security → Code scanning*.
 
 ## Nâng phiên bản Playwright
 
