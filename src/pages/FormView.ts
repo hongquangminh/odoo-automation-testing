@@ -101,7 +101,11 @@ export class FormView {
     const toggle = list.locator('.o_optional_columns_dropdown_toggle, .o_optional_columns_dropdown button').first();
     if (!(await toggle.count())) return;
     await toggle.click();
-    await this.page.locator('.o-dropdown--menu .dropdown-item').filter({ hasText: /^\s*(Product|Sản phẩm)\s*$/ }).first().click();
+    // Product không phải cột tuỳ chọn (đơn bán: cột luôn hiện, chỉ chưa vẽ xong lúc kiểm tra ở trên) thì menu không có mục này: đóng menu, không chờ
+    const items = this.page.locator('.o-dropdown--menu .dropdown-item');
+    await items.first().waitFor();
+    const product = items.filter({ hasText: /^\s*(Product|Sản phẩm)\s*$/ }).first();
+    if (await product.count()) await product.click();
     await this.page.keyboard.press('Escape');
   }
 

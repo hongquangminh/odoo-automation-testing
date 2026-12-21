@@ -57,6 +57,44 @@ test('product column shown under a translated header is not looked up in the opt
   await expect(page.locator('.o_optional_columns_dropdown_toggle')).not.toHaveAttribute('data-clicked', '1');
 });
 
+// Menu cột tuỳ chọn mở ra khi bấm nút; `items` là các cột tuỳ chọn Odoo liệt kê trong đó
+async function optionalColumns(page: import('@playwright/test').Page, items: string[]) {
+  await page.setContent(`<div class="o_form_view"><div class="o_field_x2many"><div class="o_list_renderer"><table>
+    <thead><tr><th>Description</th><th><button class="o_optional_columns_dropdown_toggle"></button></th></tr></thead>
+    <tbody></tbody></table></div></div></div>`);
+  await page.evaluate((items) => {
+    document.querySelector<HTMLElement>('.o_optional_columns_dropdown_toggle')!.onclick = () => {
+      const menu = document.createElement('div');
+      menu.className = 'o-dropdown--menu';
+      for (const name of items) {
+        const item = document.createElement('span');
+        item.className = 'dropdown-item';
+        item.textContent = name;
+        item.onclick = () => (document.body.dataset.picked = name);
+        menu.append(item);
+      }
+      document.body.append(menu);
+      document.addEventListener('keydown', (e) => e.key === 'Escape' && menu.remove(), { once: true });
+    };
+  }, items);
+  return new FormView(page);
+}
+
+test('optional Product column hidden: turned on from the column menu', async ({ page }) => {
+  const form = await optionalColumns(page, ['Product Variant', 'Product']);
+  await (form as any).showProductColumn(page.locator('.o_list_renderer'));
+  await expect(page.locator('body')).toHaveAttribute('data-picked', 'Product');
+});
+
+// Odoo 17, báo giá mở từ cơ hội CRM: bảng dòng chưa vẽ xong cột Product lúc kiểm tra, menu chỉ có "Product Variant" (matrix #77 chờ 30s rồi đỏ)
+test('Product is not an optional column: no wait for a menu item that does not exist, Product Variant untouched', async ({ page }) => {
+  test.setTimeout(10_000);
+  const form = await optionalColumns(page, ['Product Variant', 'Discount']);
+  await (form as any).showProductColumn(page.locator('.o_list_renderer'));
+  await expect(page.locator('body')).not.toHaveAttribute('data-picked', /.*/);
+  await expect(page.locator('.o-dropdown--menu')).toHaveCount(0);
+});
+
 test('menu item prefers the exact name over a preceding item containing it', async ({ page }) => {
   await page.setContent(`<div class="o_menu_sections"><button>Configuration</button></div>
     <div class="o-dropdown--menu"><a class="dropdown-item" onclick="location.hash='putaway'">Putaway Rules</a><a class="dropdown-item" onclick="location.hash='rules'">Rules</a></div>
