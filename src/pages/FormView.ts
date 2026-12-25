@@ -118,7 +118,10 @@ export class FormView {
   }
 
   private async findCell(rowText: string, column: string, aliases: string[]): Promise<Locator> {
-    const lists = this.root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true });
+    // hộp thoại đang mở (Create RFQ...): bảng dòng trong hộp thoại, không phải bảng của form nằm sau lớp phủ
+    const dialog = this.page.locator('.modal:visible .o_form_view');
+    const root = (await dialog.count()) ? dialog.last() : this.root;
+    const lists = root.locator('.o_field_x2many .o_list_renderer').filter({ visible: true });
     // chọn bảng và dòng theo số thứ tự: dòng đang sửa (đơn bán) có ô sản phẩm là ô nhập nên chữ nằm trong value của input, không có trong innerText
     const target = rowText.trim().toLowerCase();
     const productCells = 'td[name="product_id"], td[name="product_template_id"], .o_field_widget[name="product_id"], .o_field_widget[name="product_template_id"]';

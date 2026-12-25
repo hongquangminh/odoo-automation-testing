@@ -52,7 +52,7 @@ const { Step } = createBdd(test);
 type Keyword = keyof typeof keywords;
 type Fixtures = Pick<OdooFixtures, 'odoo' | 'form' | 'saleOrder'> & { page: Page };
 
-const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>> = {
+export const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>> = {
   'Mở menu': async ({ page, odoo, form }, path) => {
     form.clearPicked();
     const [app, section, item] = await menuPath(page.request, key, path.split('>').map((s) => s.trim()));
@@ -208,6 +208,8 @@ const actions: Record<Keyword, (f: Fixtures, ...args: string[]) => Promise<void>
       await input.selectOption({ label: value });
       return input.press('Tab');
     }
+    // ô chọn bản ghi (Product, Mold 1...): phải bấm gợi ý khớp; để trống thì xóa giá trị
+    if (value && (await input.evaluate((el) => el.matches('.o-autocomplete--input')))) return form.pickAutocomplete(input, uniqueValue(page, value));
     await input.fill(value);
     await input.press('Tab');
   },

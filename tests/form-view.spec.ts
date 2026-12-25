@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { FormView } from '../src/pages/FormView';
 import { parseQty } from '../src/bdd/quantity';
+import { actions } from '../src/bdd/steps';
 
 const MOCK_HTML = `<!DOCTYPE html>
 <html>
@@ -201,4 +202,24 @@ test('form trong hộp thoại: trạng thái đọc ở hộp thoại, Lưu ở
   await expect(page.locator('.o_form_button_save')).toBeHidden();
   await page.locator('.modal').evaluate((el) => el.remove());
   await form.expectStatus('Đã vào sổ'); // hộp thoại đóng thì về form chính
+});
+
+test('Sửa dòng khi hộp thoại đang mở: sửa bảng trong hộp thoại, ô chọn bản ghi thì bấm gợi ý khớp', async ({ page }) => {
+  const table = (id: string) => `<div class="o_form_view"><div class="o_field_x2many"><div class="o_list_renderer"><table>
+    <thead><tr><th data-name="name">Description</th><th data-name="product_id">Product</th></tr></thead><tbody>
+    <tr class="o_data_row"><td>Vật tư</td><td><input id="${id}" class="o-autocomplete--input"></td></tr></tbody></table></div></div></div>`;
+  await page.setContent(`${table('behind')}<div class="modal" style="display:block">${table('dialog')}</div>
+    <div class="o-autocomplete--dropdown-menu"><div class="o-autocomplete--dropdown-item">Hộp mực A3</div><div class="o-autocomplete--dropdown-item">Hộp mực</div></div>`);
+  await page.evaluate(() => {
+    const menu = document.querySelector<HTMLElement>('.o-autocomplete--dropdown-menu')!;
+    let input: HTMLInputElement;
+    menu.style.display = 'none';
+    document.addEventListener('input', (e) => { input = e.target as HTMLInputElement; menu.style.display = input.value ? 'block' : 'none'; });
+    menu.addEventListener('click', (e) => { input.value = (e.target as HTMLElement).textContent!; input.dataset.picked = 'yes'; menu.style.display = 'none'; });
+  });
+  const fixtures = { page, form: new FormView(page) } as Parameters<(typeof actions)['Sửa dòng']>[0];
+  await actions['Sửa dòng'](fixtures, 'Vật tư > Product', 'Hộp mực');
+  await expect(page.locator('#dialog')).toHaveValue('Hộp mực');
+  await expect(page.locator('#dialog')).toHaveAttribute('data-picked', 'yes'); // đã bấm gợi ý, không chỉ gõ chữ
+  await expect(page.locator('#behind')).toHaveValue('');
 });
