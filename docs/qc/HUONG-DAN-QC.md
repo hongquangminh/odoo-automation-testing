@@ -152,7 +152,7 @@ kiểm tra thấy chữ "..."
 
 **Mẹo khi tài khoản để tiếng Việt (UAT):** ghi nhãn, tên menu, trạng thái đúng chữ đang hiện trên màn hình (vd `Hoá đơn` có dấu "oá", `Mới`, `Xác nhận`, `Đã vào sổ`). Tên sản phẩm cũng theo tiếng Việt đang hiện (vd sản phẩm mã CCDC-MAYIN hiện là "Máy in").
 - `bấm nút "SHOPEE > Giao dịch"`: bấm nút nằm trong thẻ có chữ SHOPEE (bảng điều khiển Kế toán có mỗi sổ nhật ký một thẻ, nút cùng nhãn lặp ở mọi thẻ).
-- `sửa dòng "<dòng> > <cột>" là "<chữ>"` chọn được cả cột dạng danh sách chọn (vd `Phương thức tách` là `Theo số tiền` ở Chi phí nhập kho).
+- `sửa dòng "<dòng> > <cột>" là "<chữ>"` chọn được cả cột dạng danh sách chọn (vd `Phương thức tách` là `Theo số tiền` ở Chi phí nhập kho). Cột chọn bản ghi (vd `Product`) thì test tự gõ và chọn dòng gợi ý khớp. Đang mở hộp thoại có form thì sửa bảng dòng trong hộp thoại.
 - Màn hình Khớp ngân hàng: sau `bấm nút "Mới"` nhập các ô bằng nhãn `Số tiền`, `Diễn giải`, `Đối tượng công nợ`, rồi `bấm nút "Thêm & Đóng"`.
 - Ô nhập nhiều giá trị (vd `Lệnh chuyển hàng`): nhập tên đầy đủ của một bản ghi (`HCM-KCL/IN/00151`, không chỉ `HCM-KCL/IN`).
 
