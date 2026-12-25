@@ -632,8 +632,8 @@ test('Kết quả chạy: chọn 2 lần để so sánh, nút Chạy lại lỗi
   assert.match(await page.innerText('#compare'), /\(2\/2\)/);
   assert.equal(await page.getAttribute('#compare', 'aria-disabled'), 'false');
   await page.click('#compare');
-  assert.equal(compareCalls, 1);
   await page.waitForSelector('#cmp:not([hidden])');
+  assert.equal(compareCalls, 1);
   assert.match(await page.innerText('#cmp'), /Lỗi mới 1/);
   assert.match(await page.innerText('#cmp'), /Đã hết lỗi 1/);
   await page.click('[data-retry="20261101-000002"]');
