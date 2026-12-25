@@ -223,3 +223,16 @@ test('Sửa dòng khi hộp thoại đang mở: sửa bảng trong hộp thoại
   await expect(page.locator('#dialog')).toHaveAttribute('data-picked', 'yes'); // đã bấm gợi ý, không chỉ gõ chữ
   await expect(page.locator('#behind')).toHaveValue('');
 });
+
+test('Chọn gợi ý khi tooltip của ô đang che danh sách: đưa chuột ra khỏi ô rồi bấm', async ({ page }) => {
+  await page.setContent(`<style>body { margin: 40px } #tip { position: fixed; inset: 60px 0 0 0; display: none } #cell:hover ~ #tip { display: block }</style>
+    <input id="cell" style="display:block;height:20px"><div class="o-autocomplete--dropdown-menu"><div class="o-autocomplete--dropdown-item">Hộp mực</div></div><div id="tip"></div>`);
+  await page.evaluate(() => {
+    const menu = document.querySelector<HTMLElement>('.o-autocomplete--dropdown-menu')!;
+    menu.addEventListener('click', () => { menu.style.display = 'none'; });
+  });
+  await page.locator('#cell').click();
+  await expect(page.locator('#tip')).toBeVisible();
+  page.setDefaultTimeout(5_000);
+  await new FormView(page).pickAutocomplete(page.locator('#cell'), 'Hộp mực');
+});
