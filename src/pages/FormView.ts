@@ -54,6 +54,8 @@ export class FormView {
     const candidates = await exact.count() ? exact : (await byCode.count()) ? byCode : matches;
     if (await candidates.count() !== 1) throw new Error(`Có nhiều gợi ý khớp "${text}". Nhập tên đầy đủ để chọn đúng bản ghi.`);
     const item = candidates.first();
+    // chuột còn nằm trên ô vừa bấm thì tooltip của Odoo hiện ra che gợi ý: đưa chuột đi chỗ khác
+    await this.page.mouse.move(0, 0);
     await item.click();
     await expect(menu).toBeHidden();
     // Auto-Complete trên hóa đơn mua nạp dữ liệu từ đơn mua rồi tự xóa ô nên không so lại giá trị
